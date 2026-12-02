@@ -97,6 +97,14 @@ file path to a (zipped or raw) \code{.ivt}:
 cached Parquet; the value is fetched (URL) or copied in place (local path,
 never moved), sniffed so a \code{.zip} is unzipped and a raw \code{.ivt} used as-is,
 then decoded.
+
+The pre-2021 tables come from \code{www12.statcan.gc.ca}, behind a Cloudflare
+browser check; with the \code{safeconduct} package installed canivt fetches them
+through a browser, and when every headless try is refused it falls back to a
+download in a browser window, where a "Verify you are human" box may want a
+click. If that is refused too, the warning names the URL to download by hand
+and the path to save the \code{.ivt} at, \verb{<ivt cache>/<id>/<id>.ivt}; the next call
+picks it up from there.
 }
 \examples{
 # Downloads, decodes and caches. Returns NULL with a warning if offline

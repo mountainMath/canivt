@@ -27,6 +27,14 @@
 #' never moved), sniffed so a `.zip` is unzipped and a raw `.ivt` used as-is,
 #' then decoded.
 #'
+#' The pre-2021 tables come from `www12.statcan.gc.ca`, behind a Cloudflare
+#' browser check; with the `safeconduct` package installed canivt fetches them
+#' through a browser, and when every headless try is refused it falls back to a
+#' download in a browser window, where a "Verify you are human" box may want a
+#' click. If that is refused too, the warning names the URL to download by hand
+#' and the path to save the `.ivt` at, `<ivt cache>/<id>/<id>.ivt`; the next call
+#' picks it up from there.
+#'
 #' @param catalogue A StatCan catalogue number (e.g. `"98-10-0241-01"`,
 #'   `"95F0436XCB2001003"`), a Borealis id (a filename like `"CD1T29M3"`, its
 #'   DOI-qualified key like `"SP3/6DGOTF/CD1T29M3"`, or a numeric `file_id`), or a
@@ -703,6 +711,23 @@ ivt_statcan_download_impl <- function(download_url, key = NULL, dest_dir = NULL,
   if (!quiet) cli::cli_inform("Downloading {.url {download_url}}")
   tmp <- tempfile(fileext = ".bin")
   on.exit(unlink(tmp), add = TRUE)
-  ivt_download_to(download_url, tmp, quiet = quiet)
+  ivt_download_to(download_url, tmp, quiet = quiet,
+                  manual = ivt_manual_deposit_hint(key))
   ivt_store_download(tmp, dest_dir, paste0(key, ".ivt"))
+}
+
+# Where a hand-downloaded .ivt for `key` is picked up, for the error raised when
+# the server refuses the file (#4): `get_statcan_ivt()` finds it through
+# `ivt_find_cached_ivt()` and `statcan_ivt_download()` through its default
+# `dest_dir`, both `ivt_cache_dir("ivt")/<key>/`. A zip is unzipped first. When
+# the ivt cache is the per-session tempdir, say how to make it last.
+ivt_manual_deposit_hint <- function(key) {
+  dir <- file.path(ivt_cache_dir("ivt", create = FALSE), key)
+  c(i = paste0("Save the {.file .ivt} (unzipped) as {.path ",
+               file.path(dir, paste0(key, ".ivt")),
+               "} and run the call again; canivt picks it up from there."),
+    if (!ivt_cache_is_set("ivt"))
+      c(i = paste0("That folder is temporary and goes with this R session; set ",
+                   "{.code options(canivt.ivt_cache = \"~/canivt-ivt\")} (or ",
+                   "{.envvar CANIVT_IVT_CACHE}) to keep downloads.")))
 }

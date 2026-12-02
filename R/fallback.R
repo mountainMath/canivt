@@ -68,10 +68,16 @@ ivt_quietly <- function(expr) {
 # Internal cross-calls use the non-grace `_impl` cores so the signal reaches the
 # right boundary; any error that is NOT a connection failure propagates normally.
 
-ivt_offline_abort <- function(resource, parent = NULL, hint = NULL) {
+# `connection = FALSE` drops the "check your internet connection" line, for a
+# failure that is known to be the server's doing (a browser check that was not
+# passed, an endpoint switched off), where that line sends people looking in
+# the wrong place (#4).
+ivt_offline_abort <- function(resource, parent = NULL, hint = NULL,
+                              connection = TRUE) {
   cli::cli_abort(
     c("Could not reach {.url {resource}}.",
-      i = "Check your internet connection; the resource may also be unavailable.",
+      if (connection)
+        c(i = "Check your internet connection; the resource may also be unavailable."),
       hint),
     class = "canivt_offline", parent = parent, call = NULL)
 }
@@ -91,6 +97,12 @@ ivt_offline_grace <- function(expr) {
 # Download `url` to `destfile`, converting any connection failure into
 # `canivt_offline`. The transport (safeconduct when installed, base R otherwise)
 # is chosen in net.R; `headers` is passed through (e.g. the Borealis API key).
-ivt_download_to <- function(url, destfile, quiet = FALSE, headers = NULL) {
-  ivt_fetch_file(url, destfile, quiet = quiet, headers = headers)
+#
+# `manual` is what to tell the user when the server itself refuses the file:
+# the bullets saying where a hand-downloaded copy is picked up (see
+# `ivt_manual_deposit_hint()`), shown only for a refusal, not a lost connection.
+ivt_download_to <- function(url, destfile, quiet = FALSE, headers = NULL,
+                            manual = NULL) {
+  ivt_fetch_file(url, destfile, quiet = quiet, headers = headers,
+                 manual = manual)
 }

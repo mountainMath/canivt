@@ -151,3 +151,91 @@ test_that("on a challenging host a file is the bytes of an in-page read, a page 
   expect_null(ivt_download_redirect_hint("https://www12.statcan.gc.ca/datasets/Download.cfm?PID=1",
                                          "https://www12.statcan.gc.ca/datasets/Download.cfm?PID=1"))
 })
+
+test_that("when every fresh browser is refused, the file comes from an escorted download (#4)", {
+  skip_if_not_installed("safeconduct")
+  local_mocked_bindings(ivt_has_safeconduct = function() TRUE)
+  fetched <- NULL
+  local_mocked_bindings(
+    read_page = function(url, ...) list(url = url, status_code = 403L,
+                                        type = "text/html", headers = list(),
+                                        content = raw()),
+    fetch = function(url, destfile, ..., timeout) {
+      fetched <<- list(url = url, timeout = timeout)
+      writeBin(as.raw(c(4, 0, 32, 0, 9)), destfile)
+      invisible(destfile)
+    },
+    .package = "safeconduct")
+  dest <- withr::local_tempfile(fileext = ".bin")
+  url <- "https://www12.statcan.gc.ca/datasets/Download.cfm?PID=55702"
+  expect_message(ivt_fetch_file(url, dest), "escorted download")
+  expect_identical(readBin(dest, "raw", 10L), as.raw(c(4, 0, 32, 0, 9)))
+  expect_identical(fetched$url, url)
+  expect_identical(fetched$timeout, IVT_ESCORT_TIMEOUT)
+})
+
+test_that("a refused escorted download says it was the browser check, and where a hand download goes (#4)", {
+  skip_if_not_installed("safeconduct")
+  local_mocked_bindings(ivt_has_safeconduct = function() TRUE)
+  local_mocked_bindings(
+    read_page = function(url, ...) list(url = url, status_code = 403L,
+                                        type = "text/html", headers = list(),
+                                        content = raw()),
+    fetch = function(...) stop("did not pass the check in time"),
+    .package = "safeconduct")
+  cache <- withr::local_tempdir()
+  withr::local_options(canivt.ivt_cache = cache)
+  url <- "https://www12.statcan.gc.ca/datasets/Download.cfm?PID=55702"
+
+  # through the exported downloader: a warning and NULL, as for any offline case
+  expect_warning(res <- statcan_ivt_download(url, key = "97-570-X1981005", quiet = TRUE),
+                 class = "canivt_offline_warning")
+  expect_null(res)
+  cnd <- tryCatch(ivt_statcan_download_impl(url, key = "97-570-X1981005", quiet = TRUE),
+                  canivt_offline = function(e) e)
+  msg <- paste(cli::ansi_strip(conditionMessage(cnd)), collapse = "\n")
+  expect_match(msg, "refused the file with its browser check (HTTP 403)", fixed = TRUE)
+  expect_match(msg, "in your own browser", fixed = TRUE)
+  expect_match(msg, file.path("97-570-X1981005", "97-570-X1981005.ivt"), fixed = TRUE)
+  expect_no_match(msg, "internet connection")
+  # a persistent cache needs no advice on making it last
+  expect_no_match(msg, "goes with this R session")
+  expect_false(file.exists(file.path(cache, "97-570-X1981005", "97-570-X1981005.ivt")))
+
+  # the tempdir cache is pointed out
+  withr::local_options(canivt.ivt_cache = NULL)
+  expect_match(paste(cli::ansi_strip(unlist(ivt_manual_deposit_hint("k"))), collapse = " "),
+               "goes with this R session")
+})
+
+test_that("an escorted download that lands on a page is refused, not kept (#4)", {
+  skip_if_not_installed("safeconduct")
+  local_mocked_bindings(ivt_has_safeconduct = function() TRUE)
+  local_mocked_bindings(
+    read_page = function(url, ...) list(url = url, status_code = 429L,
+                                        type = "text/html", headers = list(),
+                                        content = raw()),
+    fetch = function(url, destfile, ...) {
+      writeLines("<!DOCTYPE html><html><body>index</body></html>", destfile)
+      invisible(destfile)
+    },
+    .package = "safeconduct")
+  dest <- withr::local_tempfile(fileext = ".bin")
+  cnd <- tryCatch(suppressMessages(
+    ivt_fetch_file("https://www12.statcan.gc.ca/datasets/Download.cfm?PID=1", dest)),
+    canivt_offline = function(e) e)
+  expect_s3_class(cnd, "canivt_offline")
+  expect_match(paste(cli::ansi_strip(conditionMessage(cnd)), collapse = "\n"),
+               "escorted download with a page")
+  expect_false(file.exists(dest))
+})
+
+test_that("the HTML sniff reads bytes, so a binary payload is never a page", {
+  f <- withr::local_tempfile()
+  writeBin(as.raw(c(4, 0, 32, 0, 0xff, 0xc3, 0x28, 0x80)), f)
+  expect_false(ivt_file_is_html(f))
+  writeBin(c(as.raw(c(0xef, 0xbb, 0xbf)), charToRaw("\n <HTML><body>")), f)
+  expect_true(ivt_file_is_html(f))
+  writeBin(raw(), f)
+  expect_false(ivt_file_is_html(f))
+})

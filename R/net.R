@@ -32,7 +32,8 @@
 # On 2026-12-02 `safeconduct::fetch()` got a www12 zip through its navigation
 # route, but in 132 s against the read's 7 s, and it still cannot fetch a www12
 # PAGE (a navigation to an index page never finishes), so the file branch in
-# `ivt_fetch_file()` stays. Measured
+# `ivt_fetch_file()` stays, with `fetch()` as its last resort once every fresh
+# browser has been refused (`ivt_fetch_file_escorted()`, #4). Measured
 # on `www12` (2026-11-01/02): a headless pass at the host root takes ~1.6 s, the
 # browser's first in-page read of a `/datasets/` page then gets through about
 # half the time, and every further read from that same browser is challenged
@@ -59,7 +60,8 @@ ivt_has_safeconduct <- function() {
 # `Alternative.cfm` landing pages still link to it. A "page, not the file"
 # failure that lands on the index is that server-side state, not a transport
 # problem, and the error says so (`ivt_download_redirect_hint()`).
-ivt_fetch_file <- function(url, destfile, quiet = FALSE, headers = NULL) {
+ivt_fetch_file <- function(url, destfile, quiet = FALSE, headers = NULL,
+                           manual = NULL) {
   if (is.null(headers) && ivt_has_safeconduct()) {
     if (ivt_host_needs_browser(url)) {
       # the host lets a fresh browser's first in-page read through and
@@ -68,13 +70,21 @@ ivt_fetch_file <- function(url, destfile, quiet = FALSE, headers = NULL) {
       # response, which for `Download.cfm` is the bare .ivt
       resp <- tryCatch(ivt_read_page(url),
                        error = function(e) ivt_offline_abort(url, parent = e))
+      if (isTRUE(resp$status_code %in% c(403L, 429L))) {
+        # every fresh browser was refused: last, the escorted download
+        return(ivt_fetch_file_escorted(url, destfile, resp$status_code,
+                                       quiet = quiet, manual = manual))
+      }
       if (!identical(resp$status_code, 200L))
         ivt_offline_abort(url, hint = c(x = paste0("'", ivt_url_host(url),
           "' answered HTTP status ", resp$status_code, ".")))
-      if (grepl("html", resp$type %||% "", fixed = TRUE))
-        ivt_offline_abort(url, hint = c(x = paste0("'", ivt_url_host(url),
-          "' answered with a page, not the file."),
-          ivt_download_redirect_hint(url, resp$url)))
+      if (grepl("html", resp$type %||% "", fixed = TRUE)) {
+        redirect <- ivt_download_redirect_hint(url, resp$url)
+        ivt_offline_abort(url, connection = is.null(redirect),
+          hint = c(x = paste0("'", ivt_url_host(url),
+                              "' answered with a page, not the file."),
+                   redirect))
+      }
       writeBin(resp$content, destfile)
       return(invisible(destfile))
     }
@@ -131,6 +141,58 @@ ivt_fetch_final_url <- function(url) {
   loc <- grep("^[Ll]ocation:", h, value = TRUE)
   if (!length(loc)) return(NA_character_)
   trimws(sub("^[Ll]ocation:", "", loc[length(loc)]))
+}
+
+# The last resort on a challenging host, when every fresh browser's in-page read
+# was refused (#4): `safeconduct::fetch()`, which -- in its default `headed =
+# "auto"` -- passes the check AT THE FILE'S URL, escalating to a browser window
+# where a "Verify you are human" box may want a click, and downloads under
+# escort. It got 97-570-X1981005 and 006 on 2026-11-10 when the reads never
+# did, and a 134 MB www12 zip in 132 s on 2026-12-02. It cannot fetch a PAGE
+# there (a navigation to an HTML answer runs until its timeout), hence the
+# bounded `IVT_ESCORT_TIMEOUT` and the refusal of an HTML payload. A failure
+# says the browser check refused the file, where to get it by hand, and --
+# `manual`, from the caller that knows the cache key -- where to put it.
+IVT_ESCORT_TIMEOUT <- 600
+
+ivt_fetch_file_escorted <- function(url, destfile, status, quiet = FALSE,
+                                    manual = NULL) {
+  host <- ivt_url_host(url)
+  if (!quiet)
+    cli::cli_inform(c(
+      "{.val {host}} refused {IVT_READ_TRIES} fresh browsers (HTTP {status}); trying an escorted download.",
+      i = "If a browser window opens with a {.emph Verify you are human} box, click it."))
+  got <- tryCatch({
+    safeconduct::fetch(url, destfile, quiet = quiet, timeout = IVT_ESCORT_TIMEOUT)
+    TRUE
+  }, error = function(e) e)
+  if (isTRUE(got) && file.exists(destfile) && !ivt_file_is_html(destfile))
+    return(invisible(destfile))
+  page <- isTRUE(got) && file.exists(destfile)
+  if (file.exists(destfile)) unlink(destfile)
+  ivt_offline_abort(url, parent = if (!isTRUE(got)) got, connection = FALSE,
+    hint = c(
+      x = if (page)
+        paste0("'", host, "' answered the escorted download with a page, not the file.")
+      else
+        paste0("'", host, "' refused the file with its browser check (HTTP ",
+               status, "), in ", IVT_READ_TRIES,
+               " fresh browsers and in an escorted download."),
+      i = paste0("Open {.url ", url, "} in your own browser to download it by hand."),
+      manual))
+}
+
+# Does a downloaded file hold an HTML page rather than the payload? Sniffs the
+# first bytes, skipping a BOM and leading whitespace.
+ivt_file_is_html <- function(path) {
+  head <- readBin(path, "raw", n = 512L)
+  bom <- as.raw(c(0xef, 0xbb, 0xbf))
+  if (length(head) >= 3L && identical(head[1:3], bom)) head <- head[-(1:3)]
+  # bytes, not text: a binary payload is not valid in any encoding
+  head <- head[head != as.raw(0)]
+  if (!length(head)) return(FALSE)
+  grepl("^[[:space:]]*<(!doctype html|html|head|body|!--)",
+        rawToChar(head), ignore.case = TRUE, useBytes = TRUE)
 }
 
 # One page read through safeconduct, as `safeconduct::read_page()` returns it

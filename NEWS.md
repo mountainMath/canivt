@@ -7,6 +7,15 @@
   once (2026-11-01, and again on 2026-12-02), so the fix is to try again later
   rather than to check the connection.
 
+* **A www12 file that every headless browser is refused falls back to an
+  escorted download** (`safeconduct::fetch()`, which passes the check at the
+  file's own URL and may open a browser window wanting one click), bounded at
+  10 minutes and refused if it lands on a page (#4). When that is refused too,
+  the error says the server's browser check refused the file -- not "check your
+  internet connection" -- and gives the URL to download by hand and the exact
+  path in the ivt cache where `get_statcan_ivt()` / `statcan_ivt_download()`
+  pick the `.ivt` up, with how to make that cache outlast the session.
+
 * **The dimension descriptor and the table title are read as records, not as
   text.** Every `81 01` / `81 02` block of the master directory is a block of
   fixed-width records stored zero-suppressed -- a mask with one bit per record
