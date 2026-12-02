@@ -1,6 +1,7 @@
 # msweep.R -- corpus-wide cell-status (missing-data) sweep.
 #
-# Reads every SUPPORTED table in the corpus ledger with `missing = TRUE` and
+# Reads every SUPPORTED table in the corpus ledger with `missing = TRUE`
+# (`complete = FALSE`: a contract about the store, like the status ledger) and
 # collects, per table, the page-class tally from `attr(x$missing, "pages")`
 # (see R/status.R) plus the missing-cell count. It also re-asserts the cheapest
 # whole-pipeline invariant -- `nrow(x$cells)` against the ledger -- so a change
@@ -54,7 +55,7 @@ res <- parallel::mclapply(seq_len(nrow(led)), function(i) {
   if (is.na(f)) return(NULL)
   o <- list(key = k, want = led$n_cells[i])
   ws <- character()
-  v <- tryCatch(withCallingHandlers(read_ivt(f, missing = TRUE),
+  v <- tryCatch(withCallingHandlers(read_ivt(f, missing = TRUE, complete = FALSE),
         warning = function(w) { ws <<- c(ws, class(w)[1L]); invokeRestart("muffleWarning") }),
         error = function(e) { o$err <<- conditionMessage(e); NULL })
   if (is.null(v)) return(o)
