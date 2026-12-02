@@ -3084,8 +3084,22 @@ ivt_f2_descriptor_offset <- function(raw) {
   # relocation is not a content heuristic and stays quiet (custom-order exports
   # legitimately point @32 at the identity block). Only the signature scan below,
   # a content search, is a loud fallback.
-  md <- tryCatch(ivt_f2_master_dir(raw), error = function(e) NULL)
-  if (!is.null(md)) {
+  # The strict directory read takes a `[used][allocated]` entry for the end of
+  # the table; the 1986 EA profiles store their descriptor head as 14 bytes used
+  # of 120 allocated, so the strict read stops at row 2 and never reaches it.
+  # When the strict directory names no descriptor, re-read it accepting any
+  # allocation >= the used length: still the header-anchored directory, still
+  # bounded to its 24 entries, and every row still has to pass the signature.
+  md_read <- function(relaxed) {
+    if (!relaxed) return(tryCatch(ivt_f2_master_dir(raw), error = function(e) NULL))
+    ptr <- rd_u32(raw, IVT_HDR_MASTER_SLOT)
+    if (is.na(ptr) || ptr < 1L) return(NULL)
+    tryCatch(ivt_f2_read_dir_at(raw, ptr, max_entries = 24L, relaxed = TRUE),
+             error = function(e) NULL)
+  }
+  for (relaxed in c(FALSE, TRUE)) {
+    md <- md_read(relaxed)
+    if (is.null(md)) next
     for (r in seq_len(nrow(md))) {
       off <- as.integer(md[r, "off"])
       if (ivt_f2_is_descriptor(raw, off)) {

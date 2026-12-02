@@ -67,23 +67,14 @@ no snapshot; the regeneration picks them up.
 
 ## 2. `test-corpus.R:50` — "every corpus folder has a ledger row" — 1 failure
 
-13 folders in `~/data/ivt_raw` have no row in `fixtures/corpus-ledger.csv`:
+14 folders in `~/data/ivt_raw` have no row (2026-12-02; the 1986 EA profiles were ledgered for #5) in `fixtures/corpus-ledger.csv`:
 
 | folder | note |
 |--------|------|
-| `ea_profile_1986_2A`, `ea_profile_1986_2B` | issue #5; decode, geography validated against the 1986 GAF. Ready to ledger. |
 | `ea_profile_1981_2B` | issue #6; decodes, but rows 418–422 are wrong in the source file past EA 4,096 — ledger with that caveat (see `decode-history.md`). |
 | `98100044` | `61687b4` dropped this as a **duplicate** corpus folder; it is back on disk (`.ivt` + `.zip`). Probably delete the folder again rather than ledger it. |
 | `98-10-0023-01` | holds `98100023.ivt` — looks like a second copy of an already-ledgered table under a different folder name. Check, then delete or ledger. |
-| `1004521`, `93-337-X`, `93-338-X`, `94-581-XCB2006007`, `95F0168X`, `95F0171X`, `98F0173X`, `98F0174X` | not looked at. Run the onboarding recipe (`onboarding-backlog.md`). |
+| `1004521`, `93-337-X`, `93-338-X`, `94-581-XCB2006004`, `94-581-XCB2006007`, `95F0168X`, `95F0171X`, `95F0182XDB`, `95F0495XCB2001004`, `98F0173X`, `98F0174X` | not looked at (`94-581-XCB2006004`, `95F0182XDB`, `95F0495XCB2001004` arrived after 2026-11-10). Run the onboarding recipe (`onboarding-backlog.md`). |
 
 Each ledgered table also needs its `status-ledger.csv` / `complete-ledger.csv`
 rows (`dev/msweep.R`, `dev/csweep.R`) and a `coverage.md` line.
-
-## 3. Not a test failure, but open: 17× `canivt_descriptor_reloc` on the 1986 EA profiles
-
-Both `ea_profile_1986_2A` and `_2B` raise `canivt_descriptor_reloc` 17 times per
-read. It predates the #5 change and the decode is correct, but the same
-fallback firing 17 times suggests a probe that should be quiet
-(`ivt_quietly()`) or memoised, or a descriptor that should be found by the
-records path without relocating at all.

@@ -20,7 +20,9 @@ Rscript dev/msweep.R out.csv   # from the package root; CANIVT_IVT_CACHE,
 Reads every supported ledger table with `missing = TRUE` and reports the
 per-page-class tally (`attr(x$missing, "pages")`, see `R/status.R`) plus the
 missing-cell count, re-asserting `nrow(x$cells)` against the corpus ledger as it
-goes. Re-run it after any change to `status.R` or `decode.R`. The two columns
+goes. Re-run it after any change to `status.R` or `decode.R`. Set `CANIVT_SWEEP_KEYS` (comma-separated ledger keys) to measure only those
+rows -- the way to produce a newly onboarded table's ledger row; the same
+variable works for `csweep.R`. The two columns
 that must never move are `unreadable == 0` (the index accounts for every mask
 page's tail byte-exactly) and `contradictory == 0` (no mask bit lands on a cell
 that carries a value).

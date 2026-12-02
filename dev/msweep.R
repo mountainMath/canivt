@@ -36,6 +36,9 @@ led <- utils::read.csv(
   file.path(pkg, "tests", "testthat", "fixtures", "corpus-ledger.csv"),
   stringsAsFactors = FALSE)
 led <- led[led$supported %in% c(TRUE, "TRUE", "true"), ]
+# CANIVT_SWEEP_KEYS: comma-separated ledger keys, to measure only those rows
+keys <- Sys.getenv("CANIVT_SWEEP_KEYS")
+if (nzchar(keys)) led <- led[led$key %in% strsplit(keys, ",", fixed = TRUE)[[1L]], ]
 
 cf <- function(k) {
   h <- list.files(file.path(cache, k), pattern = "\\.ivt$", ignore.case = TRUE,
