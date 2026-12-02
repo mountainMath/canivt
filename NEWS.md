@@ -1,5 +1,12 @@
 # canivt 0.5.2
 
+* **`safeconduct` 0.1.1 is on CRAN and is now the Suggests floor**; install it
+  with `install.packages("safeconduct")`. When `Download.cfm?PID=` answers with
+  the datasets index instead of the file, the error now says so: StatCan has
+  turned that redirect on for every client, a real browser included, more than
+  once (2026-11-01, and again on 2026-12-02), so the fix is to try again later
+  rather than to check the connection.
+
 * **The dimension descriptor and the table title are read as records, not as
   text.** Every `81 01` / `81 02` block of the master directory is a block of
   fixed-width records stored zero-suppressed -- a mask with one bit per record

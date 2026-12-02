@@ -30,7 +30,7 @@ Suggests:
     rlang,
     rmarkdown,
     rvest,
-    safeconduct (>= 0.1.0.9000),
+    safeconduct (>= 0.1.1),
     testthat (>= 3.0.0),
     withr,
     xml2

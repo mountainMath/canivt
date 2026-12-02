@@ -25,11 +25,14 @@
 # to the file) is challenged every time there, its read route gets through
 # once per browser (a `Download.cfm` answer is the bare .ivt, 2026-11-02). The
 # read carries a body up to 16 MB as base64 inside one DevTools message and
-# spills a larger one to a browser download (safeconduct >= 0.1.0.9000, the
-# Suggests floor): tables of 49 KB to 27.8 MB arrive in 5-40 s. With an older
-# safeconduct a read above ~24 MB hangs past its timeout (2026-11-02). Once
-# `safeconduct::fetch()` itself falls back to that in-page route on a
-# challenged navigation, the file branch in `ivt_fetch_file()` goes. Measured
+# spills a larger one to a browser download (safeconduct >= 0.1.1, the
+# Suggests floor and the first CRAN release that does): tables of 49 KB to
+# 27.8 MB arrive in 5-40 s, a 134 MB boundary zip in ~7 s (2026-12-02). With an
+# older safeconduct a read above ~24 MB hangs past its timeout (2026-11-02).
+# On 2026-12-02 `safeconduct::fetch()` got a www12 zip through its navigation
+# route, but in 132 s against the read's 7 s, and it still cannot fetch a www12
+# PAGE (a navigation to an index page never finishes), so the file branch in
+# `ivt_fetch_file()` stays. Measured
 # on `www12` (2026-11-01/02): a headless pass at the host root takes ~1.6 s, the
 # browser's first in-page read of a `/datasets/` page then gets through about
 # half the time, and every further read from that same browser is challenged
@@ -51,8 +54,11 @@ ivt_has_safeconduct <- function() {
 # Note on `Download.cfm?PID=` (the pre-2021 census tables): on 2026-11-01 the
 # server answered it with a 301 to the datasets index for every client, a
 # cleared real browser included; on 2026-11-02 it served the file again (to a
-# real browser and to the in-page read below). A "page, not the file" failure
-# here is that server-side state, not a transport problem.
+# real browser and to the in-page read below); on 2026-12-02 it redirected to
+# the index again, for a real cleared browser too, while the index and the
+# `Alternative.cfm` landing pages still link to it. A "page, not the file"
+# failure that lands on the index is that server-side state, not a transport
+# problem, and the error says so (`ivt_download_redirect_hint()`).
 ivt_fetch_file <- function(url, destfile, quiet = FALSE, headers = NULL) {
   if (is.null(headers) && ivt_has_safeconduct()) {
     if (ivt_host_needs_browser(url)) {
@@ -67,7 +73,8 @@ ivt_fetch_file <- function(url, destfile, quiet = FALSE, headers = NULL) {
           "' answered HTTP status ", resp$status_code, ".")))
       if (grepl("html", resp$type %||% "", fixed = TRUE))
         ivt_offline_abort(url, hint = c(x = paste0("'", ivt_url_host(url),
-          "' answered with a page, not the file.")))
+          "' answered with a page, not the file."),
+          ivt_download_redirect_hint(url, resp$url)))
       writeBin(resp$content, destfile)
       return(invisible(destfile))
     }
@@ -146,13 +153,27 @@ ivt_read_page <- function(url) {
   resp
 }
 
+# `Download.cfm?PID=` answering with the datasets index is a server state that
+# StatCan has switched on and off (2026-11-01 on, 11-02 off, 12-02 on): every
+# client, a real cleared browser included, lands on the index. Nothing on this
+# side gets past it, so say that instead of suggesting the connection.
+ivt_download_redirect_hint <- function(url, final) {
+  if (!grepl("/datasets/Download\\.cfm", url, ignore.case = TRUE) ||
+      !isTRUE(grepl("/datasets/Index-eng\\.cfm", final %||% "", ignore.case = TRUE)))
+    return(NULL)
+  c(i = paste0("StatCan is redirecting {.code Download.cfm} to the datasets ",
+               "index, for a real browser as well: the file is not being ",
+               "served at the moment. This has come and gone before; try ",
+               "again later."))
+}
+
 # The hint attached to a failure on a host known to refuse plain requests, when
 # safeconduct is not there to get past the refusal.
 ivt_net_hint <- function(url) {
   if (ivt_has_safeconduct() || !ivt_host_needs_browser(url)) return(NULL)
   c(i = paste0("'", ivt_url_host(url), "' refuses requests that do not come ",
                "from a browser. Install the {.pkg safeconduct} package ",
-               "({.code pak::pak(\"mountainMath/safeconduct\")}) and canivt ",
+               "({.code install.packages(\"safeconduct\")}) and canivt ",
                "will fetch through one."))
 }
 

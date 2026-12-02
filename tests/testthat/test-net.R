@@ -145,4 +145,9 @@ test_that("on a challenging host a file is the bytes of an in-page read, a page 
   expect_s3_class(cnd, "canivt_offline")
   expect_match(paste(cli::ansi_strip(conditionMessage(cnd)), collapse = "\n"), "a page, not the file")
   expect_false(file.exists(dest2))
+  # ... and it says that the server, not the connection, is refusing
+  expect_match(paste(cli::ansi_strip(conditionMessage(cnd)), collapse = "\n"),
+               "redirecting .?Download.cfm.? to the datasets index")
+  expect_null(ivt_download_redirect_hint("https://www12.statcan.gc.ca/datasets/Download.cfm?PID=1",
+                                         "https://www12.statcan.gc.ca/datasets/Download.cfm?PID=1"))
 })

@@ -27,13 +27,13 @@ remotes::install_github("mountainMath/canivt")
 StatCan's census datasets host (`www12.statcan.gc.ca`: the catalogue index,
 `Download.cfm` and the Beyond 20/20 viewer) sits behind a Cloudflare browser
 check that refuses plain HTTP requests. Install the
-[`safeconduct`](https://github.com/mountainMath/safeconduct) package and canivt
-fetches from that host through a real browser when, and only when, a plain
+[`safeconduct`](https://CRAN.R-project.org/package=safeconduct) package (0.1.1
+or later) and canivt fetches from that host through a real browser when, and only when, a plain
 request is refused; without it those fetches fail with a message saying so.
 The `www150.statcan.gc.ca` Beyond 20/20 zips and Borealis need no browser.
 
 ```r
-remotes::install_github("mountainMath/safeconduct")
+install.packages("safeconduct")
 ```
 
 ## Usage
