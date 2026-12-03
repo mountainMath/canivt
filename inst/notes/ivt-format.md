@@ -282,7 +282,7 @@ pages** as first measured standalone — and, re-measured through the decoder ov
 every directory entry, on **1,810,626 of 1,810,626 mask pages of the 170-table
 corpus, with 0 unreadable**. Sizing the index as the
 `rec_bytes / (8·width)` words a full mask needs — the obvious reading — truncates
-it on every page that also carries the second block (below) and drops 6 tables.
+it on every page that also carries words past the mask (below) and drops 6 tables.
 
 The mask bytes are **not** pair-swapped (the one bitmap in the container that
 is not), are read MSB-first, and are addressed at the **padded presence-grid
@@ -410,40 +410,61 @@ NaN-shaped words: **0 contradictory pages** in 1,810,626.
 This form is **universal across every vintage** in the corpus (1981 and 1991
 profiles, 1996/2001/2006 census, 2011/2016, Borealis surveys, 2021).
 
-### The second tail block (OPEN)
+### Words past the mask: a stale 16-bit copy
 
-On **8 corpus tables** the page's word index addresses words *past* the mask's
-`rec_bytes`, i.e. the same index also addresses a further array:
-`97-555-XCB2006058` (11,463 words), `SP3_AVQOPM_97F0007XCB2001042` (6,877),
-`97F0015X` (3,113), `97-563-XCB2006072` (1,567), `SP3_APKNWC_100801` (47),
-`SP3_BJFWAP_95F0377XCB01005` (10), `pid59227` (805), `95f0491xcb01004` (3).
-Only on `b3 = 0x0c` pages (the 128-byte index) — coherent, since a page needs
-the biggest index exactly when it has extra words to address. The array starts
-at the padded `rec_bytes` boundary (97-555 entry 123 sets index bits 0–39 then
-64–76, an explicit gap).
+On **11 corpus tables** some pages' word index sets bits *past* the mask's
+`rec_bytes / width` words: `97-555-XCB2006058` (11,463 words),
+`SP3_AVQOPM_97F0007XCB2001042` (6,877), `97F0015X` (3,113),
+`97-563-XCB2006072` (1,567), `94-581-XCB2006004` (904), `pid59227` (805),
+`95F0495XCB2001004` (591), `95F0171X` (473), `SP3_APKNWC_100801` (47),
+`SP3_BJFWAP_95F0377XCB01005` (10), `95f0491xcb01004` (3) — 25,853 words on
+2,322 pages, all `b3 = 0x0c` (the 128-byte index), all value width 4 or 8.
 
-What is known:
+Such a word, at index `j`, is **the mask's own bytes `2j, 2j + 1` again**:
 
-- Its entries are **packed flag words, not data**. The value vocabulary is
-  identical across tables and across value widths: `0x3333`, `0x1111`, `0x33FF`,
-  `0x33F3`, `0x3033`, all-ones. Every nibble is drawn from {0,1,3,7,b,f}. On the
-  float64 table they are written as genuine doubles holding those integers
-  (1,051/1,051 finite and integral), so the writer stores them as numbers in the
-  page's own value type.
-- It is **not** the `0xa` array: no `[form][02][W]` descriptor at its start.
-- It is **not a per-cell code array** under any tested encoding. All 16
-  combinations of `W ∈ {2,4}` bits per code × MSB/LSB-first × plain/pair-swapped
-  bytes × padded-grid-bit/real-cell addressing were swept against the structural
-  requirement that a code be `0` wherever a value is present. Best result 3/400
-  pages; `97F0007` scores 0/107 on every variant.
-- Its **size correlates with nothing** per-cell: against `nvf`, cell count,
-  present, absent, masked, unmasked and the real straddle width, r ≈ 0.05–0.21
-  and no exact match.
+- It is a 16-bit integer written as a *number* in the page's value type: a
+  sign-extended int32 (`d8 80 ff ff` for `0x80d8`) or a double (`-1.0` for
+  `0xffff`). 25,853 of 25,853.
+- Its 16 bits are a **subset of the mask's u16 at byte `2j`** — 25,853 of
+  25,853; equal on about 94 % of the words first measured (22,476 of 23,885).
+  The index bits run from `rec_bytes / width` up, so the words cover the
+  mask from bit `16 · rec_bytes / width` on (its upper half at width 4, upper
+  three quarters at width 8), and never reach its end.
+- Where a word falls short of the mask, the missing bits are at the END of the
+  run: on 2,135 of the 2,322 pages the words together are an exact
+  **bit-prefix** of the mask (`.` = neither, `1` = both, `x` = mask only;
+  97-555 entry 173, bits 1024–1183):
 
-The decoder counts these words (`extra_words`) and warns
-(`canivt_status_extra_block`); it never reads them. Cracking it likely needs
-external ground truth on one of the eight tables — the structural tests are
-exhausted.
+  ```
+  ......11..11..11..111.11..11......11..11..11..11..11..11..11..11
+  ..11..11..11..11..11..11..11..11..11..11..11..11..11......11..11
+  ..11..11..11..11..11..11..xx..xx
+  ```
+
+  The other 187 pages (139 of them on the two Census of Agriculture tables)
+  are a subset that is not a prefix.
+
+So the words are an **earlier state of the same mask, in 16-bit words**. The
+reading that fits all of it: the page was first written with int16 values —
+where a tail word is 2 bytes and index bit `j` addresses mask bytes `2j, 2j + 1`
+— and was widened when a value outgrew int16; the tail words were converted
+with the values (hence sign-extended numbers), the mask was rewritten in the new
+width over index bits `0 … rec_bytes/width − 1`, and the old index bits above
+that were never cleared. That cause is an inference — nothing in the file
+declares it — but the content is not: the words say nothing the mask does not.
+
+This is also why the earlier per-cell-code sweep (16 encodings of `W ∈ {2,4}`
+bits per code) found nothing, and why the block's size correlated with no
+per-cell quantity: it is a 1-bit plane, addressed by the index and not from the
+block's start, and its length is wherever the copy stopped. The "flag word
+vocabulary" (`0x3333`, `0x1111`, `0x33FF`, nibbles from {0,1,3,7,b,f}) is the
+mask of a table whose innermost dimension has four members.
+
+The decoder checks every such word (`ivt_status_stale()`: an int16-valued
+number whose bits lie inside the mask's bytes `2j, 2j + 1`) and counts the ones
+that pass as `stale_words`, quietly. A word that fails is counted as
+`extra_words` and warned about (`canivt_status_extra_block`) — 0 corpus-wide.
+Neither ever moves a status bit: the mask is the rebuilt first `rec_bytes`.
 
 ### `b0` high nibble `0xa` — the self-describing status array
 

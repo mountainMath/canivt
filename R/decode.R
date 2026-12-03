@@ -862,8 +862,8 @@ ivt_decode <- function(raw, lay = NULL, missing = FALSE, complete = FALSE,
   extra_vals <- 0L; extra_nz <- 0L
   miss_acc <- list(); miss_st <- list(); miss_sy <- list(); mi <- 0L
   st_tally <- c(mask = 0L, none = 0L, status = 0L, unreadable = 0L,
-                extra = 0L, nan_words = 0L, contradictory = 0L, beyond = 0L,
-                status_unread = 0L, status_unknown = 0L)
+                extra = 0L, stale = 0L, nan_words = 0L, contradictory = 0L,
+                beyond = 0L, status_unread = 0L, status_unknown = 0L)
   unk_tal <- integer(IVT_STATUS_NCODE)         # cells per UNINTERPRETED code
   # What the file itself says its reason codes mean. The numbering is per-file,
   # so this -- not a constant -- is what names a code; the NDM vocabulary is
@@ -915,6 +915,7 @@ ivt_decode <- function(raw, lay = NULL, missing = FALSE, complete = FALSE,
       st <- ivt_page_status(raw, off, lay, s1, nvf = nvf)
       st_tally[[st$kind]] <- st_tally[[st$kind]] + 1L
       st_tally[["extra"]] <- st_tally[["extra"]] + st$extra_words
+      st_tally[["stale"]] <- st_tally[["stale"]] + st$stale_words
       st_tally[["nan_words"]] <- st_tally[["nan_words"]] + st$nan_words
       if (st$kind == "mask") {
         mb <- ivt_mask_bits(st$mask_bytes, lay$grid)
@@ -1214,9 +1215,9 @@ ivt_status_report <- function(tally, unk_tal, leg_declared, n_missing,
   }
   if (tally[["extra"]] > 0L) {
     ivt_fallback(paste(
-      "{tally[['extra']]} tail word{?s} sit past the absent mask (a second,",
-      "UNDECODED block that shares the page's word index); {?it was/they were}",
-      "ignored."), class = "canivt_status_extra_block")
+      "{tally[['extra']]} tail word{?s} sit past the absent mask and {?does/do}",
+      "not restate it (not the stale 16-bit copy such words are elsewhere);",
+      "{?it was/they were} ignored."), class = "canivt_status_extra_block")
   }
   if (tally[["beyond"]] > 0L) {
     ivt_fallback(paste(

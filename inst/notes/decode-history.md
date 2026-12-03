@@ -1403,6 +1403,22 @@ quantity. Two false leads are recorded so they are not re-run: it does **not**
 resemble the `0xa` `W = 4` form, and it is **not** the cause of `97F0015X`'s
 implausible missing count. Left counted (`extra_words`) and reported.
 
+**The second block, cracked (2026-12-03).** The sweep above asked the wrong
+question — it looked for a per-cell *code* array laid out from the block's
+start. Comparing each word with the mask at the word's own INDEX settled it in
+one pass: the word at index `j`, read as a number in the page's value type, is
+the mask's u16 at byte `2j` (22,476 of the 23,885 words equal, every one a
+subset). The mismatches were then all cleared bits at the end of the run — a
+bit-prefix of the mask on 2,135 of 2,322 pages — and the words are
+sign-extended (`d8 80 ff ff`, `-1.0`), i.e. int16 values converted with the
+page's values. A stale copy of the mask from before the page was widened;
+three further tables the ledger had since gained (`94-581-XCB2006004`,
+`95F0171X`, `95F0495XCB2001004`) passed the same per-word check unchanged.
+What stays unexplained and is not needed: where exactly the copy stops (it
+ends before the first value that does not fit int16 on most pages, but not at
+it), and why the two Census of Agriculture tables' copies are subsets rather
+than prefixes. `ivt_status_stale()`; `stale_words` quiet, `extra_words` loud.
+
 **Wiring it in.** `R/status.R` + `read_ivt(missing = TRUE)` → `x$missing`, a
 coordinate tibble shaped like `cells` minus the value, with a per-page-class
 tally attached. Off by default for two reasons: the corpus ledger asserts exact

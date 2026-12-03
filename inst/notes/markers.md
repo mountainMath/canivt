@@ -197,8 +197,13 @@ page = [4B marker][rec_bytes presence][ INDEX = the whole pre-value region ][val
   the container the mask bytes are **not pair-swapped** — MSB-first only — and are
   addressed at the same padded presence-grid bit as the presence record
   (`lay$grid$bit`).
-- Index bits **past** `rec_bytes / width` address a further, undecoded array — see
-  `ivt-format.md`, "The second tail block (OPEN)". Counted as `extra_words`.
+- Index bits **past** `rec_bytes / width` address a **stale 16-bit copy of the
+  mask**: the word at index `j` is an int16-valued number in the page's value
+  type (sign-extended int32, or a double) whose bits are a subset of the mask's
+  bytes `2j, 2j + 1` — 25,853 of 25,853 words, 11 tables, `b3 = 0c` pages of
+  width 4/8 only. Gate `ivt_status_stale()`; counted as `stale_words`, a word
+  failing it as `extra_words` (loud, 0 corpus-wide). See `ivt-format.md`,
+  "Words past the mask: a stale 16-bit copy".
 
 Recognizer: `ivt_page_status()` (status.R), reader `ivt_mask_bits()`; reached only
 via `read_ivt(missing = TRUE)`.
@@ -739,8 +744,9 @@ layout.
   page. Gate passes on 1,273,173 / 1,273,173 corpus `0xa` pages; present ⇒ code
   0 everywhere, padding ⇒ code 1 on 166,965,381 cells. **Shipped at every `W`**
   (same day): the vocabulary is width-independent, `1` also meaning `..` where
-  it lands on a real cell. Still open and counted rather than guessed: reason
-  codes `≥ 4`, and the second tail block that index bits past the mask address.
+  it lands on a real cell. Still open then and counted rather than guessed: reason
+  codes `≥ 4`, and the words that index bits past the mask address (both since
+  closed: the `@698` legend, and the stale 16-bit mask copy above).
 
 - **2026-07-26** — **A page whose presence record is all zero is an ABSENCE.** Not
   a new marker: the page is a perfectly ordinary `[b0][01][00][08]` page with a

@@ -117,14 +117,18 @@
 #'   survive in 63,582 `width = 8` mask words, against 374 of 94,893 (5.9% of
 #'   the NaN-shaped ones) on `width = 4`, where no such quieting applies.
 #'   Counted as `nan_words`.
-#' - **A second, undecoded block.** On 8 corpus tables some `b3 == 0x0c` pages
-#'   address words PAST the mask's `rec_bytes`, i.e. the same index also
-#'   addresses a further array. Its content is packed flag words (`0x3333`,
-#'   `0x1111`, `0x33FF`, all-ones -- nibbles confined to {0,1,3,7,b,f}, written
-#'   as numbers in the page's own value type), but it is not a per-cell code
-#'   array under any tested encoding, and its size correlates with no per-cell
-#'   quantity. Counted as `extra_words` and reported loudly; see
-#'   `inst/notes/ivt-format.md`, "The second tail block".
+#' - **Words past the mask.** On 8 corpus tables some `b3 == 0x0c` pages set
+#'   index bits PAST the mask's `rec_bytes / width` words. Such a word at index
+#'   `j` is a 16-bit integer written as a number in the page's value type
+#'   (sign-extended int32, or a double), and its bits are a subset of the mask's
+#'   own bytes `2j, 2j + 1` -- 23,885 of 23,885 words; on 2,060 of the 2,108
+#'   pages the words together are an exact bit-prefix of the mask from bit
+#'   `16 * rec_bytes / width` on. They are an earlier copy of the mask in
+#'   16-bit words, carried along when the page's values were widened, and say
+#'   nothing the mask does not. A word that passes that test is counted as
+#'   `stale_words`, quietly; one that does not is counted as `extra_words` and
+#'   reported loudly (0 corpus-wide). See `inst/notes/ivt-format.md`, "Words
+#'   past the mask".
 #'
 #' @keywords internal
 #' @noRd
@@ -254,10 +258,11 @@ ivt_f2_status_legend <- function(raw) {
 #   "mask"       decoded; `mask_bytes` holds the reconstructed 1-bit absent mask
 #
 # plus `nan_words` (mask words whose bytes are NaN-shaped, so one status bit may
-# have been destroyed by the writer) and `extra_words` (index bits addressing
-# words past the mask -- the undecoded second block).
+# have been destroyed by the writer), `stale_words` (index bits addressing
+# words past the mask that restate the mask, `ivt_status_stale()`) and
+# `extra_words` (words past the mask that do not).
 ivt_page_status <- function(raw, off, lay, size = NA_integer_, nvf = NULL) {
-  none <- list(kind = "none", nan_words = 0L, extra_words = 0L)
+  none <- list(kind = "none", nan_words = 0L, extra_words = 0L, stale_words = 0L)
   n <- length(raw)
   b0 <- as.integer(raw[off + 1L])
   if (b0 < 0x80L) return(none)                    # dense variant: no tail at all
@@ -276,7 +281,8 @@ ivt_page_status <- function(raw, off, lay, size = NA_integer_, nvf = NULL) {
   # `tl > 0` is required, not merely tolerated: a lineage that writes no tail at
   # all would otherwise read as "every absent cell is missing".
   if (tl <= 0L || off + ts + tl > n) return(none)
-  bad <- list(kind = "unreadable", nan_words = 0L, extra_words = 0L)
+  bad <- list(kind = "unreadable", nan_words = 0L, extra_words = 0L,
+              stale_words = 0L)
   if (tr <= 0L) return(bad)
 
   # THE INDEX IS THE WHOLE PRE-VALUE REGION, not a prefix of it: bits past the
@@ -295,7 +301,7 @@ ivt_page_status <- function(raw, off, lay, size = NA_integer_, nvf = NULL) {
 
   # Words whose bytes are NaN-shaped in the page's value type: the writer may
   # have quieted them, destroying the top mantissa bit. Counted over the MASK
-  # words only (the second block is reported separately).
+  # words only (the words past it are reported separately).
   nanw <- 0L
   if (any(inmask) && w %in% c(4L, 8L)) {
     m <- matrix(tail, nrow = w)[, inmask, drop = FALSE]
@@ -314,13 +320,45 @@ ivt_page_status <- function(raw, off, lay, size = NA_integer_, nvf = NULL) {
   # measures the second. Corpus-wide the index always reaches the whole grid
   # (1,810,626 / 1,810,626 mask pages), so nothing is ever past it.
   cov_bits <- min(tr * 8L, nw) * w * 8L
+  stale <- 0L
+  if (!all(inmask))
+    stale <- sum(ivt_status_stale(wi[!inmask],
+                                  matrix(tail, nrow = w)[, !inmask, drop = FALSE],
+                                  w, buf))
   list(kind = "mask", mask_bytes = buf, nan_words = as.integer(nanw),
-       extra_words = sum(!inmask), covered_bits = cov_bits)
+       extra_words = sum(!inmask) - stale, stale_words = stale,
+       covered_bits = cov_bits)
+}
+
+# Which of the words the index addresses PAST the mask merely restate it. Such
+# a word, at index `j`, is a 16-bit integer stored as a NUMBER in the page's
+# value type -- a sign-extended int32, or a double -- and its 16 bits are a
+# subset of the mask's own bytes `2j, 2j + 1`: an earlier copy of the mask from
+# when the page's values (and so its tail words) were 16 bits wide, converted
+# with the values and never cleared from the index. All 23,885 such words of the
+# corpus pass; one that does not is something else and stays loud. `m` holds the
+# words as columns of `w` bytes, `buf` is the rebuilt mask.
+ivt_status_stale <- function(j, m, w, buf) {
+  u <- if (w == 4L) {
+    neg <- m[2L, ] >= 128L
+    ifelse(m[3L, ] == m[4L, ] & m[3L, ] == ifelse(neg, 255L, 0L),
+           m[1L, ] + 256L * m[2L, ], NA_integer_)
+  } else if (w == 8L) {
+    v <- readBin(as.raw(as.vector(m)), "double", ncol(m), size = 8L,
+                 endian = "little")
+    ok <- is.finite(v) & v == round(v) & v >= -32768 & v <= 32767
+    v[!ok] <- NA
+    as.integer((v + 65536) %% 65536)
+  } else rep(NA_integer_, length(j))
+  inside <- 2L * j + 2L <= length(buf)
+  a <- rep(0L, length(j))
+  a[inside] <- buf[2L * j[inside] + 1L] + 256L * buf[2L * j[inside] + 2L]
+  !is.na(u) & inside & bitwAnd(u, bitwNot(a)) == 0L
 }
 
 # Scatter the written words back to the byte positions their index bits name,
 # into a buffer of `nbytes` bytes. Words addressed past the end are dropped --
-# the caller counts them (the mask's second block) or sizes the buffer to hold
+# the caller counts them (the words past the mask) or sizes the buffer to hold
 # them (the status array). An unwritten word stays zero, which is the file's own
 # statement about it, not a gap.
 #
@@ -343,7 +381,8 @@ ivt_status_scatter <- function(wi, tail, w, nbytes) {
 # caller's job -- `IVT_STATUS_VOCAB` covers 1..3, and anything above that is
 # counted and reported, never translated.
 ivt_status_array <- function(wi, tail, w, tr, lay) {
-  out <- list(kind = "status", nan_words = 0L, extra_words = 0L, codes = NULL)
+  out <- list(kind = "status", nan_words = 0L, extra_words = 0L,
+              stale_words = 0L, codes = NULL)
   blk <- ivt_status_scatter(wi, tail, w, (max(wi) + 1L) * w)
   if (length(blk) < 8L) return(out)
   form <- blk[1L]; wid <- blk[3L]
@@ -435,5 +474,6 @@ ivt_cell_status <- function(tally, legend, n_missing) {
     legend = legend,
     nan_words = g("nan_words"),
     extra_words = g("extra"),
+    stale_words = g("stale"),
     verdict = verdict)
 }

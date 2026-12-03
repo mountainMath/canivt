@@ -295,19 +295,22 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
     be published (`SP3_RHUXA9_*`). The hunt for published ground truth was the
     wrong search: 98-400-X2016203's Beyond 20/20 viewer is retired and the `SP*`
     deposits ship the `.ivt` alone, but neither is needed — the file says it.
-- [ ] **The SECOND tail block is not decoded** (gap OPENED 2026-07-27). On 8 corpus
-  tables some pages' index bits address words **past** the mask's `rec_bytes`, so
-  the same index also addresses a further array: `SP3_1H8SBB_97-555` (11,463
-  words), `SP3_AVQOPM_97F0007XCB2001042` (6,877), `97F0015X` (3,113), `97-563`
-  (1,567), `pid59227` (805), `SP3_APKNWC_100801` (47),
-  `SP3_BJFWAP_95F0377XCB01005` (10), `95f0491xcb01004` (3). Its content is packed
-  flag words (`0x3333`, `0x1111`, `0x33FF`, all-ones — nibbles confined to
-  `{0,1,3,7,b,f}`, written as numbers in the page's own value type), but it is
-  **not a per-cell code array under any of 16 tested encodings** (best 3/400
-  pages; `97F0007` 0/107 everywhere) and its size correlates with no per-cell
-  quantity. Counted as `extra_words` and reported loudly
-  (`canivt_status_extra_block`). Write-up: [`ivt-format.md`](ivt-format.md),
-  "The second tail block (OPEN)".
+- [x] **The words past the mask are a stale 16-bit copy of it** (opened
+  2026-07-27 as "the second tail block", closed 2026-12-03). On 11 corpus
+  tables some `b3 = 0c` pages of width 4/8 set index bits past the mask's
+  `rec_bytes / width` words — 25,853 words on 2,322 pages (`97-555` 11,463,
+  `97F0007XCB2001042` 6,877, `97F0015X` 3,113, `97-563` 1,567, `94-581` 904,
+  `pid59227` 805, `95F0495` 591, `95F0171X` 473, `100801` 47, `95F0377` 10,
+  `95f0491` 3). Each word, at index `j`, is an int16-valued number in the
+  page's value type whose bits are a subset of the mask's bytes `2j, 2j + 1`
+  (25,853 / 25,853); on 2,135 pages the words are an exact bit-prefix of the
+  mask from bit `16 · rec_bytes / width`. An earlier state of the mask from
+  before the page's values were widened (the cause is inferred, the content
+  measured): it carries no cell the mask does not. Verified per word
+  (`ivt_status_stale()`), counted as `stale_words`, quiet; a word failing the
+  check is `extra_words` and loud (`canivt_status_extra_block`, 0 corpus-wide).
+  The rule was derived on 8 of the tables and held unchanged on the other 3.
+  Write-up: [`ivt-format.md`](ivt-format.md), "Words past the mask".
 - [x] **A dropped mask word is a STATEMENT, not a gap** (closed 2026-07-27, the
   same day it opened). All-zero words are not written, so a mask can stop short
   of the grid — but the **index** that addresses them is sized by the marker, and

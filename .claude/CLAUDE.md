@@ -63,7 +63,8 @@ Key semantics:
   header slot `@698` holds the table's own status legend (`ivt_f2_status_legend()`);
   seven distinct, mutually offset legends over the corpus, so a fixed table
   mislabels most of it. A code the legend does not name is counted, never
-  translated. See `status.R` in `code-map.md`, and `ivt-format.md`, "The
+  translated. Tail words the index addresses PAST the mask restate it
+  (`stale_words`) and never move a status bit. See `status.R` in `code-map.md`, and `ivt-format.md`, "The
   cell-status block".
 - **Geography is a dimension like any other, read from its field dictionary**
   (`geography.R`, `ivt_f2_geo_dict()`): the dictionary names every attribute
@@ -340,12 +341,15 @@ data-dimension labels and geography are **declared reads** (slot table, record
 `bits`, field dictionary); the type-00 sub-A module, the geography specializer
 chain and the descriptor byte walk are gone.
 
-- **The SECOND tail block is NOT decoded** (opened 2026-07-27). On 8 corpus
-  tables, index bits address words past the mask's `rec_bytes`. Content is packed
-  flag words, but **not a per-cell code array under any of 16 tested encodings**,
-  and its size correlates with no per-cell quantity. Counted as `extra_words`,
-  loud (`canivt_status_extra_block`). Two dead leads recorded so they are not
-  re-run — see `ivt-format.md`, "The second tail block (OPEN)".
+- **The "second tail block" is closed (2026-12-03): it is a stale 16-bit copy
+  of the mask.** On 11 tables, index bits past the mask's `rec_bytes / width`
+  words address int16-valued numbers whose bits are a subset of the mask's own
+  bytes `2j, 2j + 1` (25,853 / 25,853 words) — the mask as it stood before the
+  page's values were widened from int16. Checked per word
+  (`ivt_status_stale()`), counted as `stale_words`, quiet; a word that fails is
+  `extra_words`, loud (`canivt_status_extra_block`, 0 corpus-wide). The
+  widening is an inference; do not build on it. See `ivt-format.md`, "Words
+  past the mask".
 - **Mask completeness caveats, reported not hidden.** A mask that stops short of
   the grid is a **statement**, not a gap: an unwritten word inside the index's
   reach declares that word all-zero. `covered_bits` is that reach and

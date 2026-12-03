@@ -110,8 +110,10 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   mostly-ones is NaN-shaped and the writer's x87 quieting overwrites one
 #'   status bit per such word **in the source file**; those cells read as zeros
 #'   and cannot be recovered (`canivt_status_nan_quieted`). And on a few
-#'   2001/2006 vintages the page's word index also addresses a second, undecoded
-#'   block past the mask (`canivt_status_extra_block`).
+#'   2001/2006 vintages the page's word index also addresses words past the
+#'   mask: a stale 16-bit copy of part of it, which is checked against the mask
+#'   and counted (`stale_words`); a word that is not such a copy is reported
+#'   (`canivt_status_extra_block`).
 #'
 #'   The status travels out of the package with the data: [ivt_tidy_missing()]
 #'   labels the missing-cell table exactly as [ivt_tidy()] labels the values,
@@ -126,7 +128,7 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   `complete = TRUE`) the result also carries `cell_status`, the table-level
 #'   reading of them: `pages` (how many pages wrote a mask, a reason-code array,
 #'   no tail, an unreadable or a contradictory one), `n_missing`,
-#'   `reasons_stated`, the file's `legend`, `nan_words`, `extra_words` and a
+#'   `reasons_stated`, the file's `legend`, `nan_words`, `extra_words`, `stale_words` and a
 #'   one-line `verdict`. It is what separates "this file declares every absent
 #'   cell a zero" from "this file was not read for status": a file whose every
 #'   page carries a readable tail and yields no missing cell has *stated* that

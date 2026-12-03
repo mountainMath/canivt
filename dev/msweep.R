@@ -92,14 +92,14 @@ if ("err" %in% names(df)) {
 
 cat("\n-- totals --\n")
 for (c_ in c("mask", "none", "status", "status_unread", "status_unknown",
-             "unreadable", "extra", "nan_words", "contradictory", "beyond",
+             "unreadable", "extra", "stale", "nan_words", "contradictory", "beyond",
              "miss"))
   if (c_ %in% names(df)) cat(sprintf("%-14s %d\n", c_, sum(df[[c_]], na.rm = TRUE)))
 
 cat("\n-- tables with missing cells --\n")
 print(df[!is.na(df$miss) & df$miss > 0,
          c("key", "cells", "miss", "beyond", "mask", "none", "status",
-           "status_unread", "status_unknown", "extra", "nan_words", "legend")])
+           "status_unread", "status_unknown", "extra", "stale", "nan_words", "legend")])
 
 cat("\n-- 0xa pages with NO declared legend (must be empty) --\n")
 print(df[!is.na(df$status) & df$status > 0 & df$legend == 0L,

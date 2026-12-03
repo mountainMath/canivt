@@ -112,6 +112,24 @@ test_that("cell_status is only built when the status tails were read", {
                                                  complete = FALSE)$cell_status$pages)
 })
 
+test_that("a word past the mask is stale only when it restates the mask", {
+  # mask bytes 0..7; a word at index j restates bytes 2j, 2j + 1
+  buf <- c(0x33L, 0x33L, 0x80L, 0xd8L, 0xffL, 0xffL, 0x00L, 0x0fL)
+  m4 <- cbind(c(0x33L, 0x33L, 0x00L, 0x00L),    # j 0: equal
+              c(0x80L, 0xd8L, 0xffL, 0xffL),    # j 1: equal, sign-extended
+              c(0x80L, 0xd8L, 0x00L, 0x00L),    # j 1: not a sign-extended int16
+              c(0x00L, 0xfcL, 0xffL, 0xffL),    # j 2: a subset (a cut-off copy)
+              c(0x01L, 0x0fL, 0x00L, 0x00L),    # j 3: a bit the mask lacks
+              c(0x33L, 0x33L, 0x00L, 0x00L))    # j 4: past the mask's bytes
+  expect_identical(ivt_status_stale(c(0L, 1L, 1L, 2L, 3L, 4L), m4, 4L, buf),
+                   c(TRUE, TRUE, FALSE, TRUE, FALSE, FALSE))
+  d <- function(x) as.integer(writeBin(x, raw(), size = 8L, endian = "little"))
+  m8 <- cbind(d(-1), d(0x3333), d(0.5), d(70000))
+  expect_identical(ivt_status_stale(c(2L, 0L, 2L, 2L), m8, 8L, buf),
+                   c(TRUE, TRUE, FALSE, FALSE))
+  expect_identical(ivt_status_stale(0L, matrix(c(0x33L, 0x33L), 2L), 2L, buf), FALSE)
+})
+
 test_that("ivt_cell_status reads the tally into a verdict", {
   t0 <- c(mask = 3L, none = 0L, status = 0L, unreadable = 0L, extra = 0L,
           nan_words = 2L, contradictory = 0L, beyond = 0L, status_unread = 0L,
@@ -363,6 +381,7 @@ test_that("the corpus cell-status tallies match the ledger", {
     expect_identical(t[["status_unknown"]], as.integer(row$n_unknown),
                      info = r$key)
     expect_identical(t[["extra"]], as.integer(row$extra_words), info = r$key)
+    expect_identical(t[["stale"]], as.integer(row$stale_words), info = r$key)
     expect_identical(t[["nan_words"]], as.integer(row$nan_words), info = r$key)
     expect_identical(t[["beyond"]], as.integer(row$n_beyond), info = r$key)
     expect_identical(r$n_missing, as.integer(row$n_missing), info = r$key)

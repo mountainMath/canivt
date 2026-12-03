@@ -174,8 +174,10 @@ Two limits are reported rather than hidden. On float64 pages a mask word of
 mostly-ones is NaN-shaped and the writer's x87 quieting overwrites one
 status bit per such word \strong{in the source file}; those cells read as zeros
 and cannot be recovered (\code{canivt_status_nan_quieted}). And on a few
-2001/2006 vintages the page's word index also addresses a second, undecoded
-block past the mask (\code{canivt_status_extra_block}).
+2001/2006 vintages the page's word index also addresses words past the
+mask: a stale 16-bit copy of part of it, which is checked against the mask
+and counted (\code{stale_words}); a word that is not such a copy is reported
+(\code{canivt_status_extra_block}).
 
 The status travels out of the package with the data: \code{\link[=ivt_tidy_missing]{ivt_tidy_missing()}}
 labels the missing-cell table exactly as \code{\link[=ivt_tidy]{ivt_tidy()}} labels the values,
@@ -190,7 +192,7 @@ Whenever the tails are read (\code{missing = TRUE} or the default
 \code{complete = TRUE}) the result also carries \code{cell_status}, the table-level
 reading of them: \code{pages} (how many pages wrote a mask, a reason-code array,
 no tail, an unreadable or a contradictory one), \code{n_missing},
-\code{reasons_stated}, the file's \code{legend}, \code{nan_words}, \code{extra_words} and a
+\code{reasons_stated}, the file's \code{legend}, \code{nan_words}, \code{extra_words}, \code{stale_words} and a
 one-line \code{verdict}. It is what separates "this file declares every absent
 cell a zero" from "this file was not read for status": a file whose every
 page carries a readable tail and yields no missing cell has \emph{stated} that

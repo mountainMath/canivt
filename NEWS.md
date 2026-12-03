@@ -1,5 +1,12 @@
 # canivt (development version)
 
+* **The "second tail block" is identified, and no longer warns.** On 11 corpus
+  tables some pages carry tail words past the absent mask. They are an older
+  copy of part of that mask, in 16-bit words, left behind when the page's
+  values were widened; every one of the 25,853 is a subset of the mask it
+  sits beside. They are now checked against the mask and counted as
+  `cell_status$stale_words`; `canivt_status_extra_block` fires only for a word
+  that fails the check (none in the corpus). No value or status changes.
 * **Geography codes read out of a display label are checked against the
   file's own identifier.** On every table whose labels read
   `"name (code) …"` or `"code - name"` the code equals the member's declared
