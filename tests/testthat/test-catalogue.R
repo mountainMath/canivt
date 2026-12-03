@@ -98,3 +98,55 @@ test_that("ivt_find_cached_ivt locates a deposited custom file", {
   g <- file.path(sub, "x.IVT"); writeBin(as.raw(c(4, 0, 32, 0)), g)
   expect_equal(normalizePath(ivt_find_cached_ivt("Other")), normalizePath(g))
 })
+
+test_that("the bundled catalogue snapshot is well-formed", {
+  catl <- ivt_bundled_catalogue()
+  expect_true(isTRUE(attr(catl, "bundled")))
+  expect_s3_class(attr(catl, "scraped"), "Date")
+  expect_named(catl, c("census_year", "temporal", "catalogue", "archived",
+                       "release_date", "date", "topic", "title", "pid",
+                       "ivt_url", "download_url", "http_url"))
+  expect_gt(nrow(catl), 1000L)
+  expect_true(all(c("2021", "2016", "2001", "1991") %in% catl$temporal))
+})
+
+test_that("an unreachable index with no cache falls back to the bundled snapshot", {
+  cache <- withr::local_tempdir()
+  withr::local_options(canivt.data_cache = cache)
+  .ivt_session$catalogue_bundled <- NULL
+  withr::defer(.ivt_session$catalogue_bundled <- NULL)
+  scrapes <- 0L
+  local_mocked_bindings(
+    ivt_have_scrape_pkgs = function() TRUE,
+    ivt_require_scrape_pkgs = function() invisible(),
+    ivt_scrape_catalogue = function(...) {
+      scrapes <<- scrapes + 1L
+      ivt_offline_abort("https://example.invalid/")
+    })
+
+  expect_warning(catl <- statcan_ivt_catalogue(temporal = 2021),
+                 class = "canivt_bundled_catalogue")
+  expect_true(isTRUE(attr(catl, "bundled")))
+  expect_true(all(catl$temporal == "2021"))
+  expect_gt(nrow(catl), 0L)
+  # the snapshot is not cached, and the session does not retry the scrape
+  expect_false(file.exists(file.path(cache, "statcan_ivt_catalogue.parquet")))
+  expect_no_warning(catl2 <- statcan_ivt_catalogue())
+  expect_equal(scrapes, 1L)
+  expect_gt(nrow(catl2), nrow(catl))
+  # a catalogue-number lookup resolves against it
+  expect_equal(ivt_lookup_catalogue("98-10-0044", quiet = TRUE)$catalogue[1],
+               "98-10-0044-01")
+})
+
+test_that("without rvest/xml2 the bundled snapshot is used, but refresh still aborts", {
+  cache <- withr::local_tempdir()
+  withr::local_options(canivt.data_cache = cache)
+  .ivt_session$catalogue_bundled <- NULL
+  withr::defer(.ivt_session$catalogue_bundled <- NULL)
+  local_mocked_bindings(ivt_have_scrape_pkgs = function() FALSE,
+                        ivt_require_scrape_pkgs = function() stop("needs rvest"))
+  expect_warning(catl <- statcan_ivt_catalogue(), class = "canivt_bundled_catalogue")
+  expect_true(isTRUE(attr(catl, "bundled")))
+  expect_error(statcan_ivt_catalogue(refresh = TRUE), "needs rvest")
+})

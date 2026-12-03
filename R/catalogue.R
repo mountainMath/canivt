@@ -58,6 +58,13 @@ ivt_scrape_years <- function() {
 #' catalogue is a month or more old a warning (once per session) suggests
 #' refreshing it.
 #'
+#' When there is no cached catalogue and the live index cannot be scraped (no
+#' connection, StatCan's browser check refusing the request, or \pkg{rvest} /
+#' \pkg{xml2} not installed), the catalogue snapshot bundled with the package
+#' is returned instead, with a warning naming the date it was scraped. Products
+#' released since then are missing from it. The snapshot is not written to the
+#' cache, so the next session tries the live index again.
+#'
 #' @param temporal Optional character/numeric vector of census versions to
 #'   return (the `temporal` values from [statcan_ivt_years()], e.g. `2001` or
 #'   `c(2021, 2016)`). When `NULL` (default) the whole catalogue is returned.
@@ -69,11 +76,12 @@ ivt_scrape_years <- function() {
 #'   `download_url` and `http_url`. `ivt_url` is the link as published (the
 #'   `Alternative.cfm` intermediate page or a direct b2020 `.zip`);
 #'   `download_url` is the resolved direct-download URL (see
-#'   [statcan_ivt_resolve_url()]). `NULL` (invisibly, with a warning) if the
-#'   index had to be scraped and could not be reached.
+#'   [statcan_ivt_resolve_url()]). When the bundled snapshot is returned it
+#'   carries `attr(, "bundled") = TRUE` and its scrape date in
+#'   `attr(, "scraped")`.
 #' @examples
-#' # Scrapes the StatCan datasets index (and caches it). Returns NULL with a
-#' # warning if offline (no error), so no try() is needed.
+#' # Scrapes the StatCan datasets index (and caches it). If the index cannot be
+#' # reached it warns and returns the bundled snapshot, so no try() is needed.
 #' \donttest{
 #' catl <- statcan_ivt_catalogue(temporal = 2021)
 #' head(catl)
@@ -89,29 +97,82 @@ statcan_ivt_catalogue <- function(temporal = NULL, refresh = FALSE, quiet = FALS
 # ivt_lookup_catalogue() calls it directly so the offline signal reaches
 # get_statcan_ivt()'s grace boundary.
 ivt_build_catalogue <- function(temporal = NULL, refresh = FALSE, quiet = FALSE) {
-  ivt_require_scrape_pkgs()
   cache_file <- file.path(ivt_cache_dir("data"), "statcan_ivt_catalogue.parquet")
 
   if (!refresh && file.exists(cache_file) &&
       requireNamespace("arrow", quietly = TRUE)) {
     catl <- tibble::as_tibble(arrow::read_parquet(cache_file))
     ivt_warn_stale_catalogue(cache_file)
+  } else if (!refresh && isTRUE(.ivt_session$catalogue_bundled)) {
+    # the scrape already failed this session and said so: don't retry it on
+    # every lookup
+    catl <- ivt_bundled_catalogue()
+  } else if (!refresh && !ivt_have_scrape_pkgs()) {
+    catl <- ivt_use_bundled_catalogue(
+      "Packages {.pkg rvest} and {.pkg xml2} are needed to scrape the live index.")
   } else {
-    years <- ivt_scrape_years()
-    parts <- lapply(seq_len(nrow(years)), function(i) {
-      if (!quiet) cli::cli_inform("Scraping {years$census[i]} ({years$temporal[i]})")
-      ivt_scrape_index(years$temporal[i], years$census_year[i])
-    })
-    catl <- tibble::as_tibble(do.call(rbind, parts))
-    if (requireNamespace("arrow", quietly = TRUE)) {
+    ivt_require_scrape_pkgs()
+    catl <- tryCatch(
+      ivt_scrape_catalogue(quiet = quiet),
+      canivt_offline = function(cnd) {
+        ivt_use_bundled_catalogue(conditionMessage(cnd), parent = cnd)
+      })
+    if (!isTRUE(attr(catl, "bundled", exact = TRUE)) &&
+        requireNamespace("arrow", quietly = TRUE)) {
       arrow::write_parquet(catl, cache_file)
     }
   }
 
   if (!is.null(temporal)) {
+    keep <- attributes(catl)[c("bundled", "scraped")]
     catl <- catl[catl$temporal %in% as.character(temporal), , drop = FALSE]
+    for (a in names(keep)) if (!is.null(keep[[a]])) attr(catl, a) <- keep[[a]]
   }
   catl
+}
+
+# Scrape every census version's Index page into one catalogue (raises
+# `canivt_offline` when the index cannot be reached).
+ivt_scrape_catalogue <- function(quiet = FALSE) {
+  years <- ivt_scrape_years()
+  parts <- lapply(seq_len(nrow(years)), function(i) {
+    if (!quiet) cli::cli_inform("Scraping {years$census[i]} ({years$temporal[i]})")
+    ivt_scrape_index(years$temporal[i], years$census_year[i])
+  })
+  tibble::as_tibble(do.call(rbind, parts))
+}
+
+# The catalogue snapshot shipped in inst/extdata (rebuilt by
+# dev/bundle-catalogue.R), as a tibble flagged `attr(, "bundled")` and carrying
+# the date it was scraped in `attr(, "scraped")`.
+ivt_bundled_catalogue <- function() {
+  f <- system.file("extdata", "statcan_ivt_catalogue.rds", package = "canivt")
+  if (!nzchar(f)) cli::cli_abort("The bundled StatCan IVT catalogue is missing from the installation.")
+  snap <- readRDS(f)
+  catl <- tibble::as_tibble(snap)
+  attr(catl, "scraped") <- attr(snap, "scraped", exact = TRUE)
+  attr(catl, "bundled") <- TRUE
+  catl
+}
+
+# Fall back to the bundled snapshot when the live index cannot be scraped, and
+# say so (classed `canivt_bundled_catalogue`, once per session: later lookups in
+# the session reuse the snapshot without retrying the scrape). The snapshot is
+# NOT written to the cache, so a later session tries the live index again.
+ivt_use_bundled_catalogue <- function(why, parent = NULL) {
+  catl <- ivt_bundled_catalogue()
+  .ivt_session$catalogue_bundled <- TRUE
+  scraped <- attr(catl, "scraped", exact = TRUE)
+  cli::cli_warn(c(
+    "Could not scrape the live StatCan IVT catalogue; using the snapshot bundled with {.pkg canivt} (scraped {format(scraped)}, {nrow(catl)} products).",
+    x = why,
+    i = "Products released since then are missing from it. Call {.code statcan_ivt_catalogue(refresh = TRUE)} once the index is reachable."
+  ), class = "canivt_bundled_catalogue", parent = parent)
+  catl
+}
+
+ivt_have_scrape_pkgs <- function() {
+  requireNamespace("rvest", quietly = TRUE) && requireNamespace("xml2", quietly = TRUE)
 }
 
 # Warn (once per session, per source) when a cached catalogue is a month or more

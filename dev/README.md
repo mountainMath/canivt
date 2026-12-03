@@ -8,6 +8,7 @@
 | `msweep.R` | corpus-wide cell-status (missing-data) sweep — the measurement behind the figures in `coverage.md` / `decode-history.md`, and the source of `tests/testthat/fixtures/status-ledger.csv` |
 | `csweep.R` | corpus-wide sweep of the COMPLETED grid — the source of `tests/testthat/fixtures/complete-ledger.csv` |
 | `mvalidate.R` | semantic validation of the `0x8` absent mask from a table's **own arithmetic** — no external ground truth |
+| `bundle-catalogue.R` | refreshes `inst/extdata/statcan_ivt_catalogue.rds`, the catalogue snapshot `statcan_ivt_catalogue()` falls back to when the live index cannot be scraped (`--refresh` re-scrapes first; otherwise the cached catalogue is bundled, dated by its mtime) |
 | `wtruth.R` (+ `wprobe-core.R`, `wprobe.R`, `wcoord.R`) | whole-corpus census of `0xa` reason codes × cell class × code width — the measurement that made the code vocabulary width-independent |
 
 ## msweep.R — the cell-status sweep

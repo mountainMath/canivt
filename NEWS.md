@@ -1,5 +1,14 @@
 # canivt 0.5.2
 
+* **A catalogue snapshot ships with the package** (#1). When there is no cached
+  catalogue and the live index cannot be scraped -- no connection, StatCan's
+  browser check refusing a client without `safeconduct`, or `rvest` / `xml2`
+  not installed -- `statcan_ivt_catalogue()` and the catalogue-number lookup in
+  `get_statcan_ivt()` fall back to the bundled snapshot (3,016 products, scraped
+  2026-12-02) with a `canivt_bundled_catalogue` warning naming its date, instead
+  of returning `NULL`. The snapshot is never written to the cache, so the next
+  session tries the live index again. `dev/bundle-catalogue.R` refreshes it.
+
 * **`safeconduct` 0.1.1 is on CRAN and is now the Suggests floor**; install it
   with `install.packages("safeconduct")`. When `Download.cfm?PID=` answers with
   the datasets index instead of the file, the error now says so: StatCan has

@@ -22,8 +22,9 @@ A tibble with columns \code{census_year}, \code{temporal}, \code{catalogue},
 \code{download_url} and \code{http_url}. \code{ivt_url} is the link as published (the
 \code{Alternative.cfm} intermediate page or a direct b2020 \code{.zip});
 \code{download_url} is the resolved direct-download URL (see
-\code{\link[=statcan_ivt_resolve_url]{statcan_ivt_resolve_url()}}). \code{NULL} (invisibly, with a warning) if the
-index had to be scraped and could not be reached.
+\code{\link[=statcan_ivt_resolve_url]{statcan_ivt_resolve_url()}}). When the bundled snapshot is returned it
+carries \code{attr(, "bundled") = TRUE} and its scrape date in
+\code{attr(, "scraped")}.
 }
 \description{
 Scrapes the StatCan census datasets index into a tidy catalogue of every IVT
@@ -34,9 +35,17 @@ is scraped only once; pass \code{refresh = TRUE} to rebuild it. When the cached
 catalogue is a month or more old a warning (once per session) suggests
 refreshing it.
 }
+\details{
+When there is no cached catalogue and the live index cannot be scraped (no
+connection, StatCan's browser check refusing the request, or \pkg{rvest} /
+\pkg{xml2} not installed), the catalogue snapshot bundled with the package
+is returned instead, with a warning naming the date it was scraped. Products
+released since then are missing from it. The snapshot is not written to the
+cache, so the next session tries the live index again.
+}
 \examples{
-# Scrapes the StatCan datasets index (and caches it). Returns NULL with a
-# warning if offline (no error), so no try() is needed.
+# Scrapes the StatCan datasets index (and caches it). If the index cannot be
+# reached it warns and returns the bundled snapshot, so no try() is needed.
 \donttest{
 catl <- statcan_ivt_catalogue(temporal = 2021)
 head(catl)
