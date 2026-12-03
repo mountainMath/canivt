@@ -50,6 +50,10 @@ ivt_f2_geo_dict_role <- function(name) {
     r <- ivt_f2_stem_col(stem)
     if (!is.na(r)) return(if (r == "dguid") "geo_uid" else r)
     if (grepl("^type$", trimws(nm), ignore.case = TRUE)) return("geo_type_abbr")
+    # "Unof. / Non-of.": the label column of the table's third, language-neutral
+    # ("unofficial") language -- declared on every dimension, written only for
+    # geography
+    if (grepl("^unof", trimws(nm), ignore.case = TRUE)) return("geo_label_unof")
     ivt_f2_geo_field_role(nm)
   }, character(1), USE.NAMES = FALSE)
 }
@@ -210,6 +214,11 @@ ivt_f2_geo_dict_impl <- function(raw) {
         !all(grepl("^[0-9]+([.,][0-9]+)?$", v[!is.na(v) & nzchar(v)]))) next
     g[[r]] <- if (is.null(g[[r]])) v else ifelse(is.na(v) | !nzchar(v), g[[r]], v)
   }
+  # the unofficial-language label, verbatim: what it holds is the table
+  # author's choice (the bare name, the name and type, or a code), so it is
+  # surfaced as declared and feeds no other column
+  v <- pick("geo_label_unof")
+  if (!is.null(v)) g$geo_label_unof <- trimws(v)
   # a dictionary that declares a code and no separate identifier column: the
   # code IS the member's identifier (one column, not two copies)
   if (is.null(uid) && !is.null(g[["geo_code"]]) && all(is.na(g$geo_uid))) {

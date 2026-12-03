@@ -526,7 +526,8 @@ ivt_f2_attach_legacy_refs <- function(footnotes, dims, geo_names) {
 # does not store are skipped; decoded columns outside the set (the flow sides
 # geo_res_*/geo_work_*, has_data) follow in their own order.
 IVT_GEO_COLS <- c("member_id", "geo_label", "geo_name", "geo_uid",
-                  "geo_label_fr", "geo_name_fr", "geo_level", "geo_depth",
+                  "geo_label_fr", "geo_name_fr", "geo_label_unof", "geo_level",
+                  "geo_depth",
                   "geo_parent_id", "geo_type",
                   "geo_type_abbr", "prov_abbr", "alt_geo_code", "pr_code",
                   "dqf_code", "dqf_note", "dqf_note_truncated", "tnr_short_form")

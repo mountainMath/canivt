@@ -70,7 +70,9 @@ Key semantics:
   column, the `Code` column says which record is which member. One reader for
   all 159 geography-bearing tables; `metadata$geographies` packs every declared
   per-member column (bilingual labels, `geo_uid`, level/type, geocodes,
-  `dqf_code`, `dqf_note`, `tnr_short_form`; all-NA columns dropped) on the
+  `dqf_code`, `dqf_note`, `tnr_short_form`, and `geo_label_unof` — the
+  "unofficial language" label, verbatim, content varies by product; all-NA
+  columns dropped) on the
   DEFAULT path. `geo_attributes = TRUE` adds nothing now (same reader; it only
   keeps the tibble shape with all-NA columns).
   **A declared column always wins over a token parsed from a label**; only the

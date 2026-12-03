@@ -501,7 +501,9 @@ test_that("1991 inline geography codebook decodes GEOUIDs and bilingual names", 
   expect_equal(nrow(g), 41859L)
   expect_equal(names(g), c("member_id", "geo_label", "geo_name", "geo_name_fr",
                            "geo_uid", "geo_type_abbr", "dqf_code",
-                           "tnr_short_form"))
+                           "tnr_short_form", "geo_label_unof"))
+  # the "unofficial language" label: on this table the accent-folded name
+  expect_false(anyNA(g$geo_label_unof))
 
   # GEOUIDs are bare codes (no year/area-type DGUID prefix); the stored display
   # label is the bilingual combined string, split into its EN/FR halves.

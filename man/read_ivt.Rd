@@ -52,6 +52,9 @@ the geography type / municipal status (\code{geo_type}, \code{geo_type_abbr}), p
 abbreviation and codes (\code{prov_abbr}, \code{alt_geo_code}, \code{pr_code}), the
 data-quality flag (\code{dqf_code}, with \code{dqf_note} and the table-level
 \code{dqf_legend}), and the total non-response rate (\code{tnr_short_form}).
+\code{geo_label_unof} is the file's "unofficial language" label where it holds
+one (57 pre-2021 tables): a language-neutral short label whose content
+varies by product -- the bare name, the name and type, or a code.
 
 Where \code{dqf_note} is present it is accompanied by a \code{dqf_note_truncated}
 logical flag: StatCan's writer stores each note in a single-byte-length

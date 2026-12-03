@@ -150,6 +150,9 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   abbreviation and codes (`prov_abbr`, `alt_geo_code`, `pr_code`), the
 #'   data-quality flag (`dqf_code`, with `dqf_note` and the table-level
 #'   `dqf_legend`), and the total non-response rate (`tnr_short_form`).
+#'   `geo_label_unof` is the file's "unofficial language" label where it holds
+#'   one (57 pre-2021 tables): a language-neutral short label whose content
+#'   varies by product -- the bare name, the name and type, or a code.
 #'
 #'   Where `dqf_note` is present it is accompanied by a `dqf_note_truncated`
 #'   logical flag: StatCan's writer stores each note in a single-byte-length

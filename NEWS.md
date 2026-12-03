@@ -41,6 +41,12 @@
     `CDCSDNAIC3dec2006` no longer reads `(Part)` / `(Labrador)` as a code on 35
     members and keeps its label verbatim; `97-563-XCB2006058` member 1 is
     `Canada` with `dqf_code` `20000` rather than one fused string.
+  - New column `geo_label_unof`: the file's "unofficial language" label
+    (`Unof. / Non-of.`), which 57 pre-2021 tables fill for geography. It is a
+    language-neutral short label — the bare name, the name and type, or a code
+    — surfaced verbatim. On a few 2001 and 1986 tables it is the only place a
+    second identifier is stored (the 7-digit CSD code beside a CMA-prefixed
+    uid, the census-tract name).
   - Six geography dimensions do not declare their member slots and are read
     from the first *n* slots, with a `canivt_geo_undeclared` warning. A
     dictionary that does not parse yields no geography and a

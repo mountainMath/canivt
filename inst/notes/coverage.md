@@ -220,17 +220,6 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   of known block types that the parser reaches by other routes, not a new
   structure. Reading the directory instead of the three named slots would be a
   simplification, not a capability.
-- [~] **The geography dictionary's `Unof. / Non-of.` column** (57 corpus
-  tables, a value for every member). Declared, read by
-  `ivt_f2_dim_field_table()`, mapped to no output column. Its content varies by
-  vintage — the bare name plus type on the 2016 tables (`"Taloyoak HAM"`
-  beside the label `"Taloyoak (6208087) HAM 00101 (  8.5%)"`), the bare code on
-  the 2001 ones (`"24J1K"`) — so it is not one attribute. Where it is the name
-  it is a declared witness for the name the combined-label split derives, and
-  40 of these tables also declare `UID/IDU` (the code; already preferred over
-  the parsed token) and several a `GNR…(%)` column: on those the split is
-  reduced to the type abbreviation and quality flag. Comparing the split
-  against these columns table by table is the way to retire it.
 - [~] `_Sort`, `_Description`, `_ItemNotes2`, `Order`, `Cansim_sort` — the
   dictionary's system (`_`) and ordering columns.
 
@@ -1010,6 +999,29 @@ An untagged dictionary (every `lang` 0 — the `02` generation's `Description_E`
 two label columns hold a value for any member**. EDDTAB16's second dimension has
 eight (`Geocode2`, `ProvName`, `CARName` …): that is an attribute table, the
 read declines, and the dimension keeps its old labels.
+
+**The `Unof. / Non-of.` column (surfaced 2026-12-03 as `geo_label_unof`).** A
+third label column, language tag 0, that the dictionary of 190 corpus
+dimensions declares and only geography ever writes (57 tables, a value for
+every one of 480,528 members; 0 of 133 data dimensions). It is the label of
+the table's language-neutral "unofficial" language, and what it holds is the
+author's choice, measured per member against the split of the display label
+at its declared code:
+
+| content | members | where |
+|---|---|---|
+| the label's text before `(code)` (accents folded in the 1991/1996 files, the bilingual `EN / FR` pair kept whole) | 377,040 | most vintages |
+| that text plus the type abbreviation (`"Taloyoak HAM"`) | 41,667 | 1981/1986 and 2006/2016 CSD tables |
+| the label minus only its `(code)` (`"Trepassey T 00001"`) | 5,541 | `b34csd_1` |
+| the member's code, equal to `geo_uid` | 47,384 | 2001 tables, 1981 EA, 2011 |
+| a DIFFERENT code or name: the 7-digit SGC CSD code beside a CMA-prefixed uid (`1001485` / `0011001485`), a province+CMA code (`10001` / `00110`), the census-tract name (`0001.00`) | 8,893 | `95f0490xcb01006`, `95f0491xcb01004`, `95F0495XCB2001004`, `97-570-X1986004/005` |
+| the same text cut two characters shorter by the writer (three long riding names) | 3 | `94-581-XCB2006007` |
+
+So it is not one attribute and feeds no other column: it is surfaced verbatim.
+It does **witness the split**: over the 424,248 name-form members the name
+parsed out of the display label is the declared text (or its English half)
+with **0 disagreements**. It cannot retire the split — the type abbreviation
+and quality flag exist only inside the combined label.
 
 **Ledger movement of the geography step (same day):** `corpus-ledger.csv` 36
 rows `strict_clean` FALSE → TRUE and two TRUE → FALSE (`93-337-X`, `93-338-X`:
