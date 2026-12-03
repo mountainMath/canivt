@@ -73,7 +73,10 @@ Key semantics:
   `dqf_code`, `dqf_note`, `tnr_short_form`, and `geo_label_unof` — the
   "unofficial language" label, verbatim, content varies by product; all-NA
   columns dropped) on the
-  DEFAULT path. `geo_attributes = TRUE` adds nothing now (same reader; it only
+  DEFAULT path. **No declared text column is dropped**: the name vocabulary
+  only names columns; a French copy is `<column>_fr`, an unrecognised column
+  is passed through as `geo_<slug of its field name>`, and only a value-for-value
+  duplicate of a surfaced column is left out. `geo_attributes = TRUE` adds nothing now (same reader; it only
   keeps the tibble shape with all-NA columns).
   **A declared column always wins over a token parsed from a label**; only the
   split of a combined display label (`"name (code) type flag"`) is

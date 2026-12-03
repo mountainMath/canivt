@@ -47,6 +47,16 @@
     — surfaced verbatim. On a few 2001 and 1986 tables it is the only place a
     second identifier is stored (the 7-digit CSD code beside a CMA-prefixed
     uid, the census-tract name).
+  - **Every declared geography text column is now surfaced.** A column whose
+    field name the reader does not recognise used to be read and dropped. Now:
+    the French copy of a surfaced attribute is `<column>_fr` (`geo_type_fr`,
+    `geo_type_abbr_fr`, `geo_level_fr`, `prov_abbr_fr`, `dqf_note_fr`,
+    `tnr_short_form_fr` -- about 50 tables); the 2021 long-form non-response
+    rate is `tnr_long_form` / `tnr_long_form_fr` (40 tables); anything else is
+    passed through verbatim as `geo_<slug of the field name>` -- on the 2011 and
+    2016 commuting-flow tables the per-side labels and non-response rates
+    (`geo_por_gnr2al`, `geo_pow_gnr2al`, ...). A column that repeats a surfaced
+    one value for value (the `_FR` copy of a code) is left out.
   - Six geography dimensions do not declare their member slots and are read
     from the first *n* slots, with a `canivt_geo_undeclared` warning. A
     dictionary that does not parse yields no geography and a

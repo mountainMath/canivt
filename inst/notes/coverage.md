@@ -1023,6 +1023,21 @@ parsed out of the display label is the declared text (or its English half)
 with **0 disagreements**. It cannot retire the split — the type abbreviation
 and quality flag exist only inside the combined label.
 
+**Every declared text column is surfaced (2026-12-03).** The name vocabulary
+(`ivt_f2_geo_dict_role()`) only decides what a column is CALLED; a column it
+does not know, or a second column of a known role, is no longer dropped
+(`extras()` in `ivt_f2_geo_dict_impl()`):
+
+| output | rule | tables |
+|---|---|---|
+| `<column>_fr` (`geo_type_fr`, `geo_type_abbr_fr`, `geo_level_fr`, `prov_abbr_fr`, `dqf_note_fr`, `tnr_short_form_fr`) | the one French-tagged column of a role whose other-language column was surfaced | 46-53 |
+| `tnr_long_form`, `tnr_long_form_fr` | `TNR_LONG_FORM_EN/_FR`, now in the vocabulary | 40 |
+| `geo_<slug>` | any other column holding a value, named by its own field name (`"POR GNR2AL (%)"` -> `geo_por_gnr2al`) | 9: the four flow tables' per-side labels and rates, `accs`'s `Cansim_sort` / `French` / `Englais`, `CRO0163850_CT6`'s code under a `GNR (%)` heading |
+| *(left out)* | a column equal value for value to a surfaced one (`DGUID_FR`, `PR_CODE_FR`, the flow side codes) | - |
+
+Still not surfaced on geography: the non-text columns `_Decimals` (51
+dictionaries), `_Sort` (33), `_Description` / `_ItemNotes2` (12), `Order` (1).
+
 **Ledger movement of the geography step (same day):** `corpus-ledger.csv` 36
 rows `strict_clean` FALSE → TRUE and two TRUE → FALSE (`93-337-X`, `93-338-X`:
 geography read at slots `1..n` without a `Code` declaration — unchanged

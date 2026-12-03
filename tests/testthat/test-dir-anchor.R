@@ -31,3 +31,13 @@ test_that("ivt_gcd is the plain gcd over positive integers", {
   expect_true(is.na(ivt_gcd(integer(0))))
   expect_true(is.na(ivt_gcd(c(NA_integer_, 0L))))
 })
+
+test_that("passed-through geography columns are named by their own field name", {
+  expect_equal(ivt_f2_geo_extra_names(c("POR GNR2AL (%)", "Cansim_sort", "Geocode2")),
+               c("geo_por_gnr2al", "geo_cansim_sort", "geocode2"))
+  # accents fold, an empty slug still gets a name, names stay distinct from
+  # each other and from the columns already there
+  expect_equal(ivt_f2_geo_extra_names("Fran\u00e7ais"), "geo_francais")
+  expect_equal(ivt_f2_geo_extra_names(c("(%)", "Geo Code", "Geo-Code"), "geo_code"),
+               c("geo_field", "geo_code_1", "geo_code_2"))
+})

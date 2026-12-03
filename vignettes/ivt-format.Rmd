@@ -386,7 +386,11 @@ non-response rate — decodes exactly for all 63,404 geographies, and is part of
 the default metadata. Each attribute is a named column of the geography
 dimension's field dictionary (`GEO_NAME_EN`, `DGUID_EN`, `DQF_CODE_EN` …), read
 at the member's slot like any other dimension's label (see "Dimensions"
-above).
+above). No declared text column is dropped: the French copy of an attribute
+is surfaced as `<column>_fr`, and a column outside the known field names is
+passed through under a slug of its own name (`geo_<name>`) — among them the
+third, language-neutral label column older tables carry (`Unof. / Non-of.`,
+surfaced as `geo_label_unof`).
 
 ## Case B — a data dimension straddles: per-geography directories (98-10-0241)
 

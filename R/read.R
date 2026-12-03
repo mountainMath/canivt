@@ -153,6 +153,12 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   `geo_label_unof` is the file's "unofficial language" label where it holds
 #'   one (57 pre-2021 tables): a language-neutral short label whose content
 #'   varies by product -- the bare name, the name and type, or a code.
+#'   No declared geography column is dropped: the French copy of an attribute
+#'   is `<column>_fr` (`geo_type_fr`, `dqf_note_fr`, `tnr_short_form_fr` ...),
+#'   the long-form non-response rate is `tnr_long_form`, and a column whose
+#'   field name is not one of the above is passed through verbatim as
+#'   `geo_<name>`, a slug of the file's own field name (for example the
+#'   per-side non-response rates of the commuting-flow tables).
 #'
 #'   Where `dqf_note` is present it is accompanied by a `dqf_note_truncated`
 #'   logical flag: StatCan's writer stores each note in a single-byte-length

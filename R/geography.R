@@ -47,6 +47,7 @@ ivt_f2_dim_field_table <- function(raw, k, pos) {
 ivt_f2_geo_dict_role <- function(name) {
   vapply(name, function(nm) {
     stem <- sub("_(EN|FR)$", "", nm)
+    if (startsWith(stem, "TNR_LONG")) return("tnr_long_form")
     r <- ivt_f2_stem_col(stem)
     if (!is.na(r)) return(if (r == "dguid") "geo_uid" else r)
     if (grepl("^type$", trimws(nm), ignore.case = TRUE)) return("geo_type_abbr")
@@ -82,11 +83,42 @@ ivt_f2_geo_dict_impl <- function(raw) {
   role <- ivt_f2_geo_dict_role(f$name)
   # the first column carrying a role, preferring one that holds values and is
   # not the French copy of a bilingual attribute pair
+  # `used` collects the columns an output column was read from: whatever is
+  # left over is passed through under its own field name (`extras()`)
+  used <- integer(0)
   pick <- function(r, lang = NULL) {
     i <- which(!is.na(role) & role == r & has)
     if (!is.null(lang)) i <- i[f$lang[i] == lang]
     else if (any(f$lang[i] != 2L)) i <- i[f$lang[i] != 2L]
-    if (length(i)) cols[[i[1L]]] else NULL
+    if (!length(i)) return(NULL)
+    used <<- c(used, i[1L])
+    cols[[i[1L]]]
+  }
+  # Every declared text column that holds a value and fed no output column,
+  # verbatim: nothing the dictionary declares about a member is dropped
+  # because its name is outside the vocabulary above. The French copy of a
+  # surfaced attribute is `<column>_fr`; any other column is named by a slug
+  # of the file's own field name. A column that repeats a surfaced one value
+  # for value (the `_FR` copy of a code) carries nothing and is left out.
+  extras <- function(g) {
+    i <- setdiff(which(has), used)
+    if (!length(i)) return(g)
+    nms <- rep(NA_character_, length(i))
+    for (j in seq_along(i)) {
+      r <- role[i[j]]
+      if (is.na(r) || f$lang[i[j]] != 2L || !(r %in% names(g))) next
+      if (sum(role[i] == r & f$lang[i] == 2L, na.rm = TRUE) == 1L &&
+          any(role[used] == r & f$lang[used] != 2L, na.rm = TRUE))
+        nms[j] <- paste0(r, "_fr")
+    }
+    free <- is.na(nms)
+    nms[free] <- ivt_f2_geo_extra_names(f$name[i[free]], c(names(g), nms[!free]))
+    for (j in seq_along(i)) {
+      v <- trimws(cols[[i[j]]])
+      if (any(vapply(g, function(o) identical(as.character(o), v), logical(1)))) next
+      g[[nms[j]]] <- v
+    }
+    g
   }
   # the member's display label: the dictionary's first English / first French
   # text column; an untagged dictionary names it by role
@@ -96,6 +128,7 @@ ivt_f2_geo_dict_impl <- function(raw) {
   lab_fr <- if (!is.na(fr_i)) cols[[fr_i]] else NULL
   # the label columns are spoken for: they carry no attribute role
   role[c(en_i, fr_i)[!is.na(c(en_i, fr_i))]] <- NA_character_
+  used <- c(en_i, fr_i)[!is.na(c(en_i, fr_i))]
   if (!isTRUE(dim$declared))
     ivt_fallback(paste(
       "The geography dimension's `Code` column does not declare its member",
@@ -115,10 +148,11 @@ ivt_f2_geo_dict_impl <- function(raw) {
     g <- list(geo_label = label, geo_label_fr = lab_fr,
               geo_name = pick("geo_name", 1L), geo_name_fr = pick("geo_name", 2L))
     for (r in c("geo_uid", "geo_level", "geo_type", "geo_type_abbr", "prov_abbr",
-                "alt_geo_code", "pr_code", "dqf_code", "dqf_note", "tnr_short_form"))
+                "alt_geo_code", "pr_code", "dqf_code", "dqf_note", "tnr_short_form",
+                "tnr_long_form"))
       g[[r]] <- pick(r) %||% rep(NA_character_, n)
     g <- g[!vapply(g, is.null, logical(1))]
-    return(tibble::as_tibble(c(list(member_id = seq_len(n)), g)))
+    return(extras(tibble::as_tibble(c(list(member_id = seq_len(n)), g))))
   }
   uid_col <- pick("geo_uid")
   uid <- if (is.null(uid_col)) NULL else trimws(uid_col)
@@ -132,9 +166,10 @@ ivt_f2_geo_dict_impl <- function(raw) {
                    vapply(cols, function(v)
                      mean(grepl("\\([0-9]{3,9}\\)", v[!is.na(v)])) >= 0.8 &&
                      !any(grepl(" / ", v, fixed = TRUE), na.rm = TRUE), logical(1)))
-    return(ivt_f2_flow_table(trimws(cols[[fl_i]]), trimws(label),
+    used <- c(used, fl_i)       # the side columns stay: they are passed through
+    return(extras(ivt_f2_flow_table(trimws(cols[[fl_i]]), trimws(label),
                              if (is.null(lab_fr)) rep(NA_character_, n) else trimws(lab_fr),
-                             cols[sides]))
+                             cols[sides])))
   }
   pe <- ivt_f2_parse_inline(label)
   seen <- !is.na(label)
@@ -205,13 +240,16 @@ ivt_f2_geo_dict_impl <- function(raw) {
   }
   # declared attribute columns win over anything parsed out of the label
   for (r in c("geo_code", "geo_level", "geo_type_abbr", "dqf_code", "tnr_short_form")) {
+    u0 <- used
     v <- pick(r)
     if (is.null(v)) next
     v <- trimws(v)
     # a rate column that holds no numbers is not a rate (CRO0163850_CT6 keeps
-    # a geography code under its "GNR (%)" heading)
+    # a geography code under its "GNR (%)" heading); it is passed through
     if (r == "tnr_short_form" &&
-        !all(grepl("^[0-9]+([.,][0-9]+)?$", v[!is.na(v) & nzchar(v)]))) next
+        !all(grepl("^[0-9]+([.,][0-9]+)?$", v[!is.na(v) & nzchar(v)]))) {
+      used <- u0; next
+    }
     g[[r]] <- if (is.null(g[[r]])) v else ifelse(is.na(v) | !nzchar(v), g[[r]], v)
   }
   # the unofficial-language label, verbatim: what it holds is the table
@@ -224,7 +262,20 @@ ivt_f2_geo_dict_impl <- function(raw) {
   if (is.null(uid) && !is.null(g[["geo_code"]]) && all(is.na(g$geo_uid))) {
     g$geo_uid <- g$geo_code; g$geo_code <- NULL
   }
-  g
+  extras(g)
+}
+
+# Output column names for passed-through dictionary columns: `geo_` + the
+# field name lower-cased, accents folded, every run of other characters one
+# underscore (`"GNR2AL (%)"` -> `geo_gnr2al`), kept distinct from each other
+# and from the columns already there (`taken`).
+ivt_f2_geo_extra_names <- function(name, taken = character(0)) {
+  s <- iconv(enc2utf8(name), "UTF-8", "ASCII//TRANSLIT", sub = "")
+  s[is.na(s)] <- ""
+  s <- gsub("^_+|_+$", "", gsub("[^a-z0-9]+", "_", tolower(s)))
+  s[!nzchar(s)] <- "field"
+  s <- ifelse(startsWith(s, "geo"), s, paste0("geo_", s))
+  utils::tail(make.unique(c(taken, s), sep = "_"), length(s))
 }
 
 # The origin-destination flow table from the dictionary's columns: `uids` the

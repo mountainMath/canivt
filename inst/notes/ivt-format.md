@@ -1177,7 +1177,14 @@ store, and what a member carries is whatever columns the dictionary names:
 
 A declared column always wins over a token parsed out of a label: a custom
 extract whose label ends in the quality flag and whose dictionary also has a
-`UID/IDU` column takes its identifier from the column. `canivt` has one reader
+`UID/IDU` column takes its identifier from the column. And no declared text
+column is dropped: a field name only decides what a column is called. The
+French copy of an attribute is surfaced as `<column>_fr`, a column outside the
+known names under a slug of its own field name (`"POR GNR2AL (%)"` becomes
+`geo_por_gnr2al`), and the third label column older tables carry
+(`Unof. / Non-of.`, language tag 0 — the bare name, the name and type, or a
+code, depending on the product) as `geo_label_unof`. Only a column that repeats
+another value for value is left out. `canivt` has one reader
 for all of this (`ivt_f2_geo_dict()`, `R/geography.R`); when a dictionary does
 not parse there is no second, content-driven reader — the geography is left
 empty with a warning.
