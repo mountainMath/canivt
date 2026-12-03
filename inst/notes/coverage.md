@@ -221,7 +221,7 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   structure. Reading the directory instead of the three named slots would be a
   simplification, not a capability.
 - [~] (`_Sort` and `_Decimals` are surfaced since 2026-12-03, `_Description`
-  and `_ItemNotes2` before that; what remains is `Order` beside a `_Sort` and
+  and `_ItemNotes2` before that; `Order` as `order`; what remains is
   the extra text columns of DATA dimensions.) `_Sort`, `_Description`, `_ItemNotes2`, `Order`, `Cansim_sort` — the
   dictionary's system (`_`) and ordering columns.
 
@@ -1038,10 +1038,9 @@ does not know, or a second column of a known role, is no longer dropped
 | *(left out)* | a column equal value for value to a surfaced one (`DGUID_FR`, `PR_CODE_FR`, the flow side codes) | - |
 
 **The numeric columns are surfaced too (2026-12-03):** `_Decimals` (65
-dimensions) as `decimals` / `metadata$decimals`, `_Sort` (162; `Order` only
-where a dimension has no `_Sort` -- none in the corpus: the accs table's five
-`Order` columns sit beside a `_Sort`, differ from it on two dimensions, and
-are not surfaced) as `sort` / `geo_sort` -- `ivt_f2_dim_field_nums()`; 232 of 232 numeric columns
+dimensions) as `decimals` / `metadata$decimals`, `_Sort` (162) as `sort` / `geo_sort`, and the numeric `Order` (the accs
+table's five dimensions, beside a `_Sort` it differs from on two) as `order` /
+`geo_order` -- both kept where both exist -- `ivt_f2_dim_field_nums()`; 232 of 232 numeric columns
 parse. Measured: the geography `_Decimals` is constant on all 51 tables that
 have it and equals the least number of decimals at which every stored value is
 exact on 40 of 40 tables read (17 at 0, 18 at 1, 4 at 2, 1 at 3). `_Sort`

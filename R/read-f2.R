@@ -322,7 +322,7 @@ ivt_f2_dimensions <- function(raw) {
          count = dim$count, type = dim$type, is_geography = is_geo,
          members = members, members_fr = members_fr, ordinal = ordinal,
          description = description, description_fr = description_fr,
-         decimals = nums$decimals, sort = nums$sort)
+         decimals = nums$decimals, sort = nums$sort, order = nums$order)
   })
 }
 
@@ -652,6 +652,8 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
   if (length(gdim)) {
     gs <- gdim[[1L]]$sort; gdec <- gdim[[1L]]$decimals
     if (!is.null(gs) && length(gs) == n_members) geographies$geo_sort <- gs
+    go <- gdim[[1L]]$order
+    if (!is.null(go) && length(go) == n_members) geographies$geo_order <- go
     if (!is.null(gdec) && length(gdec) == n_members) {
       if (length(unique(gdec)) == 1L) geo_decimals <- gdec[1L]
       else geographies$geo_decimals <- gdec
@@ -659,7 +661,7 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
   }
   # (kept once here, not twice: the geography dimension entry carries neither)
   dims <- lapply(dims, function(d) {
-    if (isTRUE(d$is_geography)) d$decimals <- d$sort <- NULL
+    if (isTRUE(d$is_geography)) d$decimals <- d$sort <- d$order <- NULL
     d
   })
   glab <- if (!is.null(geographies$geo_label)) geographies$geo_label

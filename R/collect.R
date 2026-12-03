@@ -47,7 +47,8 @@
 #'   the rate members of a dimension mixing counts and percentages; `NA` when
 #'   the dimension declares none; values are never rounded by it), `sort` (the
 #'   file's display rank for the member, its `_Sort` column, verbatim; `NA`
-#'   when none), and `description`/`description_fr` (the member's
+#'   when none), `order` (the file's `Order` column, a second rank a few
+#'   tables carry beside `_Sort`, verbatim; `NA` when none), and `description`/`description_fr` (the member's
 #'   `_Description` prose -- the indicator definition carried by the facet /
 #'   quantity dimension of the older survey tables, e.g. a total fertility rate's
 #'   "... the number of children born per 1,000 women ...", which states the
@@ -107,7 +108,8 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
       description = desc_col(d$members, d$description),
       description_fr = desc_col(d$members, d$description_fr),
       decimals = num_col(d$members, d$decimals),
-      sort = num_col(d$members, d$sort))
+      sort = num_col(d$members, d$sort),
+      order = num_col(d$members, d$order))
   }
   # Geography is deliberately NOT levelled here. It is an identity axis, not a
   # category: `geo_uid` is the language-neutral join key, the member list runs to
@@ -122,7 +124,8 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
     member_id = integer(0), ordinal = integer(0), label = character(0),
     level = character(0), level_fr = character(0), depth = integer(0),
     parent_id = integer(0), description = character(0),
-    description_fr = character(0), decimals = integer(0), sort = integer(0)))
+    description_fr = character(0), decimals = integer(0), sort = integer(0),
+    order = integer(0)))
   do.call(rbind, out)
 }
 

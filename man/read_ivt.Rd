@@ -61,7 +61,7 @@ the long-form non-response rate is \code{tnr_long_form}, and a column whose
 field name is not one of the above is passed through verbatim as
 \verb{geo_<name>}, a slug of the file's own field name (for example the
 per-side non-response rates of the commuting-flow tables). \code{geo_sort}
-is the geography dictionary's display rank where it declares one.
+(and \code{geo_order}) are the geography dictionary's \verb{_Sort} and \code{Order} ranks where declared.
 \code{metadata$decimals} is the number of decimals the table's cells are
 published with, where the file declares one for the whole table (the
 2021 tables; \code{NULL} otherwise); a dimension whose members differ carries

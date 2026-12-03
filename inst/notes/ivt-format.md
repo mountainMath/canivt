@@ -1161,7 +1161,7 @@ The index entry is a directory entry number; that entry is `04 01 <u16 n>` and
     11 columns values with zeros, repeats or an offset whose meaning is not
     established. Equal to the member `ordinal` wherever both exist except on
     three dimensions, so it is surfaced beside it, verbatim, as `sort`
-    (`geo_sort` for geography).
+    (`geo_sort` for geography); `Order` separately as `order`.
 
 One distinction the `Code` column draws that the old read could not: a slot can
 be **used but not live**. The Business-Register NAICS axes mark 104 of 1,366

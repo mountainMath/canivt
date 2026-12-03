@@ -142,7 +142,8 @@ test_that("collect_ivt ignores the geography rows of an older sidecar", {
     level = c("Canada", "Ontario"), level_fr = NA_character_,
     depth = 0L, parent_id = NA_integer_,
     description = NA_character_, description_fr = NA_character_,
-    decimals = NA_integer_, sort = NA_integer_))
+    decimals = NA_integer_, sort = NA_integer_,
+    order = NA_integer_))
   df <- collect_ivt(x, members = old)
   expect_type(df$geo_name, "character")
   expect_s3_class(df$age, "factor")

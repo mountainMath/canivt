@@ -66,7 +66,8 @@
     the whole table, reported as `metadata$decimals`: the precision of the
     table's cells (every stored value exact at that many decimals on 40 of 40
     tables measured). `_Sort` becomes `sort` (`geo_sort` in
-    `metadata$geographies`). Values are never rounded by either.
+    `metadata$geographies`), and a numeric `Order` column `order`
+    (`geo_order`), both kept where a dimension has both. Values are never rounded by either.
   - Six geography dimensions do not declare their member slots and are read
     from the first *n* slots, with a `canivt_geo_undeclared` warning. A
     dictionary that does not parse yields no geography and a

@@ -256,12 +256,13 @@ ivt_f2_field_num <- function(raw, f, i) {
 }
 
 # The per-member NUMERIC columns of dimension `k`, at its member slots:
-# `list(decimals, sort)`, each an integer vector or NULL when the dictionary
+# `list(decimals, sort, order)`, each an integer vector or NULL when the dictionary
 # does not declare the column or it does not parse.
 #   decimals  `_Decimals` -- the number of decimals the member is displayed with
-#   sort      `_Sort` (else `Order`) -- the member's display rank
+#   sort      `_Sort` -- the member's display rank
+#   order     `Order` -- a second, user-level rank some tables carry beside it
 ivt_f2_dim_field_nums <- function(raw, k, dim) {
-  out <- list(decimals = NULL, sort = NULL)
+  out <- list(decimals = NULL, sort = NULL, order = NULL)
   f <- ivt_f2_dim_fields(raw, k)
   n <- as.integer(dim$count)
   if (is.null(f) || is.na(n) || n < 1L) return(out)
@@ -274,7 +275,8 @@ ivt_f2_dim_field_nums <- function(raw, k, dim) {
     as.integer(v[pos])
   }
   out$decimals <- rd("_Decimals")
-  out$sort <- rd("_Sort") %||% rd("Order")
+  out$sort <- rd("_Sort")
+  out$order <- rd("Order")
   out
 }
 

@@ -159,7 +159,7 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   field name is not one of the above is passed through verbatim as
 #'   `geo_<name>`, a slug of the file's own field name (for example the
 #'   per-side non-response rates of the commuting-flow tables). `geo_sort`
-#'   is the geography dictionary's display rank where it declares one.
+#'   (and `geo_order`) are the geography dictionary's `_Sort` and `Order` ranks where declared.
 #'   `metadata$decimals` is the number of decimals the table's cells are
 #'   published with, where the file declares one for the whole table (the
 #'   2021 tables; `NULL` otherwise); a dimension whose members differ carries
