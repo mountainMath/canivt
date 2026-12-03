@@ -505,6 +505,36 @@ Register table tagged 9, and it is exact. The reading that fits: bit 0 is
 on all 99 dimensions, but nothing in the file states it, so the group is
 surfaced as membership with its `kind` verbatim and never used as arithmetic.
 
+**Declared groups against label indentation** (measured 2026-12-03, every
+group of the corpus). The two are complementary, and neither replaces the
+other:
+
+| | dimensions | groups |
+|---|---|---|
+| no indentation at all — the group is the only hierarchy | 71 | 802 |
+| indented; group == the indentation children | | 1,095 |
+| indented; group == only the LEADING RUN of them | 3 | 235 |
+| indented; group names members indentation cannot nest | | 28 |
+
+- *Leading run* — the three Census of Agriculture geographies (00040200,
+  00040207, 00040231); 00040200's industry axis does the same with a total
+  at its components' level (counted in the last row). A group there lists the
+  members that follow its parent **consecutively** at the child level and
+  stops at the first deeper label: Canada → Newfoundland and Labrador only;
+  a province → its first agricultural region only; a census division → all
+  its consolidated subdivisions (they are consecutive). No second block
+  exists (every group-shaped block of the directory is pointed at by exactly
+  one slot record). The cells side with indentation: the indentation children
+  sum to their parent on 92 % / 72 % / 81 % of cells (the same rate as the
+  groups that agree), the declared run on 6 % / 4 % / 3 %. So on these files
+  the declared group is **incomplete**, and `parent_id` is the fuller reading.
+- *Cannot nest* — a total written at the SAME indentation as its components
+  (LFS "Total employed" over ten flat occupation groups; UCR "Total" as the
+  last member), or the Business Register size classes, whose leading blanks
+  are layout ("Total (A)" is the deepest label and the group parent). Here
+  the group is the only statement. Two UCR groups are a strict subset of the
+  indentation children (a total that leaves a component out).
+
 ## F. Directory value-entry framings (block-directory entries)
 
 A codebook block directory entry `[u32 off][u16 len][u16 len]` (§I) points at a

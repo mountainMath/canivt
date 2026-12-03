@@ -81,7 +81,10 @@ and a cross-cutting aggregate), which the indentation-derived
 On every table measured, \code{kind} 1 marks a group whose cells are exactly
 the sum of its members' cells, and \code{kind} 9 a group that holds values of
 its own (rates, rounded or suppressed counts, overlapping categories);
-canivt reports the tag and computes nothing from it.
+canivt reports the tag and computes nothing from it. A declared group
+is not guaranteed complete: on the Census of Agriculture geographies it
+lists only the members that directly follow their parent, where
+\code{parent_id} gives all of them. Read the two together.
 
 Where \code{dqf_note} is present it is accompanied by a \code{dqf_note_truncated}
 logical flag: StatCan's writer stores each note in a single-byte-length

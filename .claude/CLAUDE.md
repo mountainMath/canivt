@@ -365,10 +365,14 @@ chain and the descriptor byte walk are gone.
   (markers.md §E.1b): `kind` 1 = the group cell is the exact sum of its
   members' cells (33 dimensions, 8.2 M cells, none failing); `kind` 9 = the
   group member holds its own values (57 of 66 disagree with the sum). Surfaced
-  verbatim, never used as arithmetic. Still unknown beside it: declared groups
-  and label indentation disagree on some parents (0004 geographies: 2,148
-  agree, 408 differ — both are surfaced, neither reconciled), and one retained
-  slot (PRVNAIC1dec1998 SECTORS) carries a non-zero `_Sort` rank against 3,833
+  verbatim, never used as arithmetic. **Groups and label indentation are complementary; keep both**: 71 of
+  99 group dimensions have no indentation at all; where both exist 1,095
+  groups equal the indentation children, 235 (the three Census of Agriculture
+  geographies) list only the leading consecutive run of them — the writer's
+  list is INCOMPLETE there and the cells side with indentation — and 28 name
+  members indentation cannot nest (a total at its components' level). Never
+  derive one from the other. Still unknown: one retained slot
+  (PRVNAIC1dec1998 SECTORS) carries a non-zero `_Sort` rank against 3,833
   ranked 0.
 - **`Rcpp` fast path** — only if pure-R decode becomes a bottleneck (~5 s for
   7.5 M cells is fine).

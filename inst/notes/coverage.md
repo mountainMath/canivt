@@ -1127,11 +1127,16 @@ of its members (33 dimensions, 8,192,106 cells, none failing); 9 = the group
 member carries its own values (57 of 66 dimensions disagree with the sum).
 Consistent on all 99 dimensions; not stated by the file, so not acted on.
 
-**Open on the declared groups:** why
-declared parents and indentation-derived parents differ on
-408 of 2,556 members of the 0004 geographies (the group names the agricultural
-region where indentation gives the province; some members have no group); and
-the one retained slot with a non-zero rank (PRVNAIC1dec1998 SECTORS).
+**Declared groups against indentation, measured** (markers.md §E.1b): 71 of
+the 99 group dimensions have no indentation (the group is the only hierarchy);
+on the 28 that have both, 1,095 groups equal the indentation children, 235
+list only the leading consecutive run of them (the three Census of
+Agriculture geographies — the writer's list is incomplete there, and the
+cells side with indentation), and 28 name members indentation cannot nest
+(totals written at their components' level). Both stay surfaced; neither is
+derived from the other.
+
+**Open on the declared groups:** the one retained slot with a non-zero rank (PRVNAIC1dec1998 SECTORS).
 
 Still on the old paths, and why:
 

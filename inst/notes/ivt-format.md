@@ -1197,6 +1197,15 @@ that is an observation over the corpus, not something the file spells out.
 Surfaced verbatim as `metadata$dimensions[[k]]$groups` (`member_id`,
 `child_id`, `kind`); `parent_id` / `depth` remain the indentation reading.
 
+The two hierarchies are complementary. 71 of the 99 group dimensions carry
+no indentation, so the group is all there is. Where both exist they agree on
+1,095 groups; 28 groups name what indentation cannot nest (a total written
+at the same level as its components); and on the three Census of Agriculture
+geographies 235 groups list only the run of members that directly follows
+the parent (Canada → its first province), where the cells show the
+indentation children to be the full set. A declared group is therefore not
+guaranteed complete, and canivt derives neither reading from the other.
+
 ### Geography is a dimension: its attributes are dictionary columns
 
 Nothing about a geography is stored specially. Its directory is the same column
