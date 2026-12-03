@@ -86,6 +86,43 @@ GEO_SNAP_FULL <- c(
   "98100019", "98100010"
 )
 
+# A canonical TEXT form of a read's returned value, hashed with md5. Not
+# `rlang::hash()`: that hashes R's serialization, which is only promised
+# reproducible within one R version -- the R 4.6.1 -> 4.6.2 upgrade moved every
+# hash in the fixture with no change to the read (#8). The dump spells out each
+# node's type, class, length, names and other attributes, and every value
+# (doubles at 17 significant digits), so it moves only when the content does.
+geo_snap_canon <- function(x, path = "$") {
+  at <- attributes(x)
+  at <- at[setdiff(names(at), c("names", "class", "row.names", "levels"))]
+  head <- paste(path, typeof(x), paste(class(x), collapse = "/"), length(x),
+                if (!is.null(names(x))) paste(encodeString(names(x), quote = '"'), collapse = ","),
+                if (is.factor(x)) paste(encodeString(levels(x), quote = '"'), collapse = ","))
+  extra <- unlist(lapply(names(at), function(a) geo_snap_canon(at[[a]], paste0(path, "@", a))))
+  body <- if (is.null(x)) character() else if (is.list(x)) {
+    unlist(lapply(seq_along(x), function(i) geo_snap_canon(x[[i]], paste0(path, "[[", i, "]]"))))
+  } else {
+    v <- if (is.double(x)) {
+      ifelse(is.na(x) & !is.nan(x), "NA", sprintf("%.17g", unclass(x)))
+    } else if (is.character(x)) {
+      ifelse(is.na(x), "NA", encodeString(x, quote = '"'))
+    } else {
+      ifelse(is.na(x), "NA", as.character(unclass(x)))
+    }
+    paste(v, collapse = "\t")
+  }
+  c(head, extra, body)
+}
+
+geo_snap_hash <- function(x) {
+  f <- tempfile(fileext = ".txt")
+  on.exit(unlink(f))
+  con <- file(f, "wb")
+  writeLines(enc2utf8(geo_snap_canon(x)), con, useBytes = TRUE)
+  close(con)
+  unname(tools::md5sum(f))
+}
+
 # Collapse one table's capture to the committed-fixture row: a deterministic hash
 # of each read's returned value + the DISTINCT warning classes (first-appearance
 # order). NA hash means "path not captured" (full path of a non-GEO_SNAP_FULL
@@ -98,7 +135,7 @@ GEO_SNAP_FULL <- c(
 # fired (a new one appearing / an old one vanishing), not the replay count, so it
 # stores the distinct classes only.
 geo_snap_digest <- function(one) {
-  hash_or_na <- function(cap) if (is.null(cap)) NA_character_ else rlang::hash(cap$value)
+  hash_or_na <- function(cap) if (is.null(cap)) NA_character_ else geo_snap_hash(cap$value)
   warns_str  <- function(cap) if (is.null(cap)) NA_character_ else paste(unique(cap$warnings), collapse = "|")
   list(
     n_geo          = one$n_geo,

@@ -22,7 +22,6 @@ test suite has not seen, and warn loudly on every fallback.
 | [`unsupported-formats.md`](../inst/notes/unsupported-formats.md) | the UNSUPPORTED ledger: what the gate refuses and why. |
 | [`refactor-plan.md`](../inst/notes/refactor-plan.md) | consolidation backlog (open items only). |
 | [`onboarding-backlog.md`](../inst/notes/onboarding-backlog.md) | the repeatable per-table onboarding recipe. |
-| [`open-test-failures.md`](../inst/notes/open-test-failures.md) | pick-up note: the stale geography snapshot (#8; the unledgered-folders failure closed 2026-12-02, #7). Delete when closed. |
 
 ## What works today
 
