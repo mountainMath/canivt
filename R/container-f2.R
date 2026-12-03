@@ -119,115 +119,29 @@ ivt_dir_entry_blank <- function(raw, o, n = length(raw)) {
   rd_u32(raw, o) == 0 && rd_u16(raw, o + 4L) == 0L && rd_u16(raw, o + 6L) == 0L
 }
 
-# How many leading unwritten slots a candidate directory base may carry before we
-# stop believing it is a directory at all. Generous (8 KiB of records) but bounded,
-# so a run of header padding cannot be walked into an unrelated page marker.
-IVT_DIR_LEAD_BLANK_MAX <- 1024L
-
-# The first POPULATED entry at or after `off`, stepping over a bounded run of
-# unwritten slots. Returns NULL when the run is broken by bytes that are neither a
-# blank record nor a page entry -- that is not a directory.
+# The page directory as the file declares it (slot 1 of the header slot table,
+# `ivt_page_dir()`): every one of its `n` entry slots that holds a page. Returns
+# list(lo, hi, offsets, n_pages, n) -- `lo`/`hi` the byte offsets of the first
+# and last populated entry, `n` the declared slot count -- or NULL when the file
+# declares no page directory or it holds no page.
 #
-# The leading slots can legitimately be blank: entry indices are positional, so a
-# dimension whose live slots start above 0 (`Table-080`'s 3-member dimension
-# occupies slots 3..5 of its declared 8) leaves every entry below its first live
-# slot unwritten. Requiring entry 0 itself to be a page -- which is what this used
-# to do -- rejected the file's own correct pointer and sent the finder to the loud
-# marker scan, or, on the decode side, to `IVT_IDX0_DEFAULT`.
-ivt_f2_dir_first_entry <- function(raw, off, n = length(raw)) {
-  for (j in 0:IVT_DIR_LEAD_BLANK_MAX) {
-    o <- off + 8L * j
-    if (o + 8L > n) return(NULL)
-    if (ivt_f2_entry_valid(raw, o, n)) return(o)
-    if (!ivt_dir_entry_blank(raw, o, n)) return(NULL)
-  }
-  NULL
-}
-
-# Header field (0-based): u16 pointer to the page-directory start. The file states
-# where the directory is, so we do not have to scan for page markers to find it.
-IVT_HDR_DIR_PTR <- 558L
-
-# The directory anchor from the header pointer, when it validates. The u16 field
-# @558 holds only the LOW 16 BITS of the true offset, so tables whose directory
-# sits past 64 KiB wrap: recover the true start as the smallest offset sharing
-# that residue whose entry validates as a page-directory record (below 64 KiB
-# this is k = 0, the plain u16 read). This is the SAME unwrap `ivt_idx0()` does on
-# the decode side -- shared here so the metadata-side finder resolves a >64 KiB
-# directory positionally instead of falling to the loud marker scan.
-ivt_f2_dir_anchor_header <- function(raw) {
-  n <- length(raw)
-  if (n < IVT_HDR_DIR_PTR + 2L) return(NULL)
-  lo <- rd_u16(raw, IVT_HDR_DIR_PTR)
-  if (lo <= 0L) return(NULL)
-  ks <- 0:max(0L, (n - lo) %/% 65536L)
-  # Pass 1 -- entry 0 itself is a page. Every table onboarded before 2026-07-26
-  # resolves here, and taking this pass across ALL wraps first keeps the tolerant
-  # pass below from ever preferring a blank-led k to a populated one.
-  for (k in ks) {
-    off <- lo + k * 65536L
-    if (ivt_f2_entry_valid(raw, off, n)) return(off)
-  }
-  # Pass 2 -- the base is still the pointer; its leading slots are just unwritten.
-  for (k in ks) {
-    off <- lo + k * 65536L
-    if (!is.null(ivt_f2_dir_first_entry(raw, off, n))) return(off)
-  }
-  NULL
-}
-
-# Fallback only: locate a directory record by scanning for the first page marker
-# and the record that points at it (used if the header pointer is absent/invalid).
-ivt_f2_dir_anchor_scan <- function(raw) {
-  n <- length(raw)
-  win <- min(n, 600000L)
-  v <- as.integer(raw[1:win])
-  mk <- which(v[1:(win - 3L)] %in% ivt_f2_marker_b0 &
-                v[2:(win - 2L)] == 0x01L & v[4:win] %in% ivt_f2_marker_b3) - 1L
-  mk <- mk[mk >= 1e5]
-  if (!length(mk)) return(NULL)
-  target <- mk[1]
-  tb <- c(bitwAnd(target, 0xFF), bitwAnd(bitwShiftR(target, 8L), 0xFF),
-          bitwAnd(bitwShiftR(target, 16L), 0xFF), bitwAnd(bitwShiftR(target, 24L), 0xFF))
-  m <- win - 3L
-  hit <- which(v[1:m] == tb[1] & v[2:(m + 1L)] == tb[2] &
-                 v[3:(m + 2L)] == tb[3] & v[4:(m + 3L)] == tb[4]) - 1L
-  for (h in hit) if (ivt_f2_entry_valid(raw, h, n)) return(h)
-  NULL
-}
-
-# Locate the page directory from the header pointer (falling back to a marker
-# scan), then grow the maximal contiguous run of valid 8-byte records around the
-# anchor. Returns NULL when no family-2 directory is present.
+# Nothing is searched for and nothing is grown: unwritten slots (a suppressed
+# geography, a dimension whose live slots start above 0) are simply not pages,
+# wherever in the directory they fall.
 ivt_f2_find_directory <- function(raw)
   ivt_memo(raw, "find_directory", function() ivt_f2_find_directory_impl(raw))
 
 ivt_f2_find_directory_impl <- function(raw) {
+  pd <- ivt_page_dir(raw)
+  if (is.null(pd)) return(NULL)
   n <- length(raw)
-  anchor <- ivt_f2_dir_anchor_header(raw)
-  if (is.null(anchor)) {
-    anchor <- ivt_f2_dir_anchor_scan(raw)
-    if (!is.null(anchor)) {
-      ivt_fallback(paste(
-        "The header page-directory pointer (@558) did not validate;",
-        "the page directory was located by a marker scan instead."))
-    }
-  }
-  if (is.null(anchor)) return(NULL)
-  # The anchor is the directory BASE, whose leading slots may be unwritten; the
-  # contiguous-run walk below has to start from a populated record.
-  anchor <- ivt_f2_dir_first_entry(raw, anchor, n)
-  if (is.null(anchor)) return(NULL)
-
-  lo <- anchor
-  while (lo - 8L >= 0L && ivt_f2_entry_valid(raw, lo - 8L, n)) lo <- lo - 8L
-  hi <- anchor
-  while (ivt_f2_entry_valid(raw, hi + 8L, n)) hi <- hi + 8L
-
-  k <- 0:((hi - lo) %/% 8L)
-  o <- lo + 8L * k
+  o <- pd$base + 8L * (seq_len(pd$n) - 1L)
+  ok <- vapply(o, function(x) ivt_f2_entry_valid(raw, x, n), logical(1))
+  if (!any(ok)) return(NULL)
+  o <- o[ok]
   offsets <- vapply(o, function(x) rd_u32(raw, x), numeric(1))
-  list(lo = lo, hi = hi, offsets = offsets, n_pages = length(offsets))
+  list(lo = o[1L], hi = o[length(o)], offsets = offsets,
+       n_pages = length(offsets), n = pd$n)
 }
 
 # Geographies per page = geography member count / page count. Each contiguous

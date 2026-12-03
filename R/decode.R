@@ -156,9 +156,10 @@ ivt_dir_outer_count <- function(raw, dims) {
   # members. Only entries that DECODE AND CARRY CELLS extend the count; everything
   # between is skipped, and a garbage entry (an offset that cannot be a page) ends
   # the scan.
+  dn <- ivt_dir_n(raw)
   for (i in n0:(cap - 1L)) {
     k <- i * stride
-    if (!ivt_entry_addressable(k, idx0)) break
+    if (!ivt_entry_addressable(k, idx0) || k >= dn) break
     o <- idx0 + 8L * as.integer(k)
     if (o + 8L > n) break
     off <- rd_u32(raw, o); size <- rd_u16(raw, o + 4L)
@@ -272,20 +273,27 @@ ivt_layout_impl <- function(raw, d = NULL) {
     if (is.null(x$name) || is.na(x$name)) NA_character_ else as.character(x$name), "")
   slugs <- character(m); slugs[gd] <- "geo"
   if (length(didx)) slugs[didx] <- ivt_dim_slugs(dnms, didx)
-  # Each dimension's DECLARED slot allocation (the u16 of its codebook
-  # member-code / time-table block, `ivt_f2_dim_slot_alloc()`): the container
-  # pads every nesting level -- presence bits and directory strides alike -- to
-  # this allocated capacity. It is nextpow2(extent) for almost every table
-  # (making the padded geometry identical to the pow2 model), but can exceed it
-  # (Table-023's Hours allocates 32 slots for 10 members), and a dimension whose
-  # codebook is chunked past its block allocation declares none that can hold
-  # its members -- `pad` then falls back to the extent (nextpow2-padded by the
-  # nesting below, exact for the chunked layouts). `slots_tbl` is passed down so
-  # the read never re-enters the descriptor parse (the `02 00 20 00` count probe
-  # calls this while the descriptor compute is in flight).
-  slots_tbl <- ivt_f2_dim_slots(raw, m = m)
-  alloc <- vapply(seq_len(m), function(j)
-    ivt_f2_dim_slot_alloc(raw, j, ext[j], slots_tbl), integer(1))
+  # Each dimension's DECLARED slot allocation: `2^bits`, the coordinate width
+  # its dimension record states (`ivt_f2_dim_bits()`). The container pads every
+  # nesting level -- presence bits and directory strides alike -- to this
+  # capacity. It is nextpow2(extent) for almost every table, and where it is
+  # not the file means it (Table-023's Hours allocates 32 slots for 10 members;
+  # the Business-Register industry dimension 2048 for a few hundred).
+  #
+  # A file with no records block falls back to the u16 of the dimension's
+  # member-code / time-table block (`ivt_f2_dim_slot_alloc()`), which states
+  # the same thing but is capped at one 1024-slot chunk; and a declaration that
+  # cannot hold the members is not believed -- `pad` then falls back to the
+  # extent (nextpow2-padded by the nesting below). `slots_tbl` is passed down
+  # so the read never re-enters the descriptor parse.
+  bits <- ivt_f2_dim_bits(raw, m)
+  alloc <- if (is.null(bits)) rep(NA_integer_, m) else as.integer(2^bits)
+  alloc[!is.na(alloc) & alloc < ext] <- NA_integer_
+  if (anyNA(alloc)) {
+    slots_tbl <- ivt_f2_dim_slots(raw, m = m)
+    for (j in which(is.na(alloc)))
+      alloc[j] <- ivt_f2_dim_slot_alloc(raw, j, ext[j], slots_tbl)
+  }
   pad <- ifelse(is.na(alloc), ext, alloc)
 
   # Nest innermost (dim m) outward; find the dimension that overflows the record.
@@ -342,14 +350,6 @@ ivt_layout_impl <- function(raw, d = NULL) {
   ws <- ivt_f2_nextpow2(win)
   if (!is.na(alloc[straddle]))
     ws <- max(ws, alloc[straddle] %/% ipc_straddle)
-  # The type-00 sub-A Business-Patterns cluster carries a non-declared physical
-  # outer stride (`suba.R`); when the descriptor annotation measured it from the
-  # page directory, honour it (the DIVISIONS files use one window per geography
-  # but still stride by the full allocation).
-  # `exact = TRUE`: `attr()` partial-matches by default, and the sibling
-  # `suba_unverified` flag shares this prefix.
-  suba <- attr(d, "suba", exact = TRUE)
-  if (!is.null(suba) && !is.null(suba$stride)) ws <- max(ws, as.integer(suba$stride))
   ent_idx <- straddle; ent_counts <- win; ent_pad <- ws
   if (straddle > 1L) for (j in (straddle - 1L):1L) {
     ent_idx <- c(ent_idx, j); ent_counts <- c(ent_counts, ext[j])
@@ -506,10 +506,17 @@ ivt_decode_page_dense <- function(raw, off, lay, size, width, is_float) {
 ivt_page_preflight <- function(raw, lay = NULL, max_pages = 8L) {
   if (is.null(lay)) lay <- tryCatch(ivt_layout(raw), error = function(e) NULL)
   if (is.null(lay)) return(FALSE)
-  n <- length(raw); idx0 <- ivt_idx0(raw)
+  n <- length(raw); idx0 <- ivt_idx0(raw); dn <- ivt_dir_n(raw)
+  # no page directory the slot table declares: nothing to decode from
+  if (is.na(idx0)) return(FALSE)
+  # THE DECLARED LENGTH BOUNDS THE NESTING: the directory holds exactly `dn`
+  # entry slots (header slot 1), so a layout whose entry cartesian addresses a
+  # slot past them is not this file's layout -- the descriptor was misread.
+  if (sum((as.numeric(lay$ent_counts) - 1) * as.numeric(lay$estride)) >= dn)
+    return(FALSE)
   cap <- min(lay$ipc[1L], lay$counts[lay$straddle]) * prod(lay$ipc[-1L])
   seen <- 0L; valid <- 0L
-  for (k in 0:4095) {
+  for (k in 0:min(4095L, dn - 1L)) {
     o <- idx0 + 8L * k
     if (o + 8L > n) break
     en <- ivt_dir_entry(raw, o, n)
@@ -690,6 +697,8 @@ ivt_decode <- function(raw, lay = NULL, missing = FALSE, complete = FALSE,
     if (is.null(outer)) ivt_complete_budget(lay)
   }
   n <- length(raw); idx0 <- ivt_idx0(raw)
+  if (is.na(idx0))
+    stop("the header slot table declares no addressable page directory")
   m <- lay$n_dim; straddle <- lay$straddle; ipc1 <- lay$ipc[1L]
   ne <- length(lay$ent_counts)
 

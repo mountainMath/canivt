@@ -2219,7 +2219,7 @@ IVT_DESC_GEO_COUNT     <- 52L   # u16 within the descriptor: geography member co
 
 # Fixed header offsets (0-based) that map the file layout. Validated on the modern
 # (98-10-0023) and legacy (1003011) reference tables.
-IVT_HDR_GEO_FIELDS   <- 552L   # u32: geography field/attribute count (11 / 12)
+IVT_HDR_GEO_FIELDS   <- 552L   # u32: the master directory's entry count (slot 0's `n`)
 IVT_HDR_CODEBOOK_PTR <- 572L   # u32: codebook region start
 
 #' Map the file layout from the header alone (no marker scanning).
@@ -2254,7 +2254,7 @@ ivt_f2_header_layout <- function(raw) {
     title_en        = if (legacy) en else NA_real_,
     title_fr        = if (legacy) fr else NA_real_,
     field_count     = rd_u32(raw, IVT_HDR_GEO_FIELDS),
-    directory       = rd_u16(raw, IVT_HDR_DIR_PTR),
+    directory       = ivt_idx0(raw),
     n_pages         = if (!is.null(dir)) dir$n_pages else NA_integer_,
     value_pages     = if (!is.null(dir)) min(dir$offsets) else NA_real_,
     codebook        = rd_u32(raw, IVT_HDR_CODEBOOK_PTR),
@@ -3533,12 +3533,22 @@ ivt_f2_dim_slot_table <- function(raw, dir) {
     hit <- unname(c(off, len))
   }
   if (is.null(hit)) return(NULL)
-  off <- hit[[1L]]; len <- hit[[2L]]
+  ivt_f2_slot_block(raw, hit[[1L]], hit[[2L]])
+}
+
+# One `81 02 <alloc> 16 00` block, parsed as documented above
+# `ivt_f2_dim_slot_table()`. NULL when the bytes at `off` are not one.
+ivt_f2_slot_block <- function(raw, off, len) {
+  n <- length(raw)
+  if (is.na(off) || is.na(len) || len < 8L || off + len > n) return(NULL)
+  if (as.integer(raw[off + 1L]) != 0x81L || as.integer(raw[off + 2L]) != 0x02L ||
+      as.integer(raw[off + 5L]) != 0x16L || as.integer(raw[off + 6L]) != 0x00L)
+    return(NULL)
   alloc <- rd_u16(raw, off + 2L)
   if (is.na(alloc) || alloc < 1L || bitwAnd(alloc, alloc - 1L) != 0L) return(NULL)
   nb <- as.integer(ceiling(alloc * 22 / 8))
   if (nb %% 2L == 1L) nb <- nb + 1L
-  if (6L + nb >= len) return(NULL)
+  if (6L + nb > len) return(NULL)
 
   b <- as.integer(raw[(off + 7L):(off + 6L + nb)])
   ev <- seq.int(1L, nb, 2L)
@@ -3555,7 +3565,7 @@ ivt_f2_dim_slot_table <- function(raw, dir) {
   code_len <- as.integer(colSums(cp))
 
   # the member-code array: walking it is the validation
-  tl <- as.integer(raw[(off + 7L + nb):(off + len)])
+  tl <- if (6L + nb < len) as.integer(raw[(off + 7L + nb):(off + len)]) else integer(0)
   codes <- rep(NA_character_, alloc)
   p <- 1L; ok <- TRUE
   for (s in which(used)) {
@@ -3570,7 +3580,8 @@ ivt_f2_dim_slot_table <- function(raw, dir) {
     p <- p + L
     if (extra[s]) {
       if (p > length(tl)) { ok <- FALSE; break }
-      p <- p + 1L
+      # the extra is a compact integer: a byte with its high bit set continues
+      p <- p + if (tl[p] >= 128L) 2L else 1L
     }
   }
   if (ok && p - 1L != length(tl)) ok <- FALSE
@@ -3978,8 +3989,8 @@ ivt_f2_02_schema_name <- function(raw, dir) {
 ivt_f2_02_desc_reference_name <- function(raw, D) {
   n <- length(raw)
   vb <- tryCatch({
-    a <- ivt_f2_dir_anchor_header(raw)
-    if (is.null(a)) NA_integer_ else rd_u32(raw, a)
+    a <- ivt_f2_find_directory(raw)
+    if (is.null(a)) NA_integer_ else rd_u32(raw, a$lo)
   }, error = function(e) NA_integer_)
   hi <- if (!is.na(vb) && vb > D + 32L && vb <= n) vb else min(D + 2000L, n)
   v <- as.integer(raw[(D + 1L):hi])
@@ -4041,7 +4052,9 @@ ivt_f2_descriptor_02 <- function(raw) {
     # recover the true count from the chunk-run geometry (inverse of the codebook
     # chunk layout). Fires only when capped exactly at 256 and a >256 count is
     # recoverable, so it never touches a single-chunk dimension.
-    if (!is.na(cnt) && cnt == 256L) {
+    # A dimension whose `Code` field declares its members (adopted below) has
+    # no use for that arithmetic.
+    if (!is.na(cnt) && cnt == 256L && is.null(ivt_f2_dim_code_slots(raw, k))) {
       cc <- ivt_f2_slot_chunked_count(raw, dir)
       if (!is.na(cc) && cc > 256L) {
         ivt_fallback(sprintf(paste(
@@ -4064,6 +4077,11 @@ ivt_f2_descriptor_02 <- function(raw) {
         !identical(tm$slots, seq_len(cnt)))
       dims[[k]]$slots <- tm$slots
   }
+  # The dimension's own `Code` field is the declaration (`fields.R`): where it
+  # parses, its live slots ARE the members, whatever the member-array lengths
+  # above suggested.
+  dims <- ivt_f2_dim_slot_declared(raw, dims, slots)
+  unsized <- which(vapply(dims, function(d) is.na(d$count), logical(1)))
   # A reference-period / time dimension sometimes carries NO member array in its
   # codebook (no code list, no labels -- just a field-schema block), so its count
   # is absent from the metadata. It is recoverable from the VALUE DATA: the count
@@ -4107,7 +4125,7 @@ ivt_f2_descriptor_02 <- function(raw) {
 
 ivt_f2_descriptor <- function(raw)
   ivt_memo(raw, "descriptor",
-           function() ivt_f2_suba_annotate(raw, ivt_f2_descriptor_impl(raw)))
+           function() ivt_f2_descriptor_impl(raw))
 
 # The descriptor as the dimension records block declares it (records.R), or NULL
 # when the file has no such block at the place asked: the master directory
@@ -4374,8 +4392,8 @@ ivt_f2_descriptor_impl <- function(raw) {
     # when the page directory does not resolve, preserving prior behaviour for any
     # other FACET04-less supported file.
     vb <- tryCatch({
-      a <- ivt_f2_dir_anchor_header(raw)
-      if (is.null(a)) NA_integer_ else rd_u32(raw, a)
+      a <- ivt_f2_find_directory(raw)
+      if (is.null(a)) NA_integer_ else rd_u32(raw, a$lo)
     }, error = function(e) NA_integer_)
     if (!is.na(vb) && vb > D + 32L && vb <= n) min(vb - D, length(v)) else length(v)
   }
@@ -4665,10 +4683,6 @@ ivt_f2_decodable <- function(raw) {
   # 1996 EA table 95F0200XDB96003 reads n_dim = 1026 with 4 clean dimensions),
   # and the truly incompatible variants recover no data dimensions at all.
   if (is.null(d) || length(d$dims) < 2L || length(d$dims) > 32L) return(FALSE)
-  # The type-00 sub-A cluster stores its outer directory stride nowhere; when the
-  # page directory could not confirm the modelled one (`suba.R`), the container
-  # geometry is unverified and no decode from it may be published.
-  if (isTRUE(attr(d, "suba_unverified"))) return(FALSE)
   dd <- ivt_f2_data_dims(raw)
   if (!(length(dd$counts) >= 1L && all(!is.na(dd$counts) & dd$counts >= 1L)))
     return(FALSE)

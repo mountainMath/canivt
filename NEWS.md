@@ -1,3 +1,26 @@
+# canivt (development version)
+
+* **The container is read as the file declares it.** Four things the parser
+  used to infer are now read from structures every table carries:
+  the page directory (record 1 of the header slot table at `@544`, with its
+  entry count — no pointer unwrapping, anchor validation or marker scan), the
+  padding of every nesting level (the coordinate width in each dimension
+  record), a dimension's members and slot positions (the `Code` column of its
+  field dictionary, across all its chunks), and data-dimension member labels
+  (the dictionary's label columns, read at each member's slot). Stored cell
+  counts are unchanged on all 192 corpus tables.
+* **The provincial Business Patterns tables (1997–98) decode on the ordinary
+  path.** Their industry axis is declared like any other, so the dedicated
+  stride-measuring, reconciliation-gated reader is removed along with its
+  `canivt_suba` / `canivt_suba_labels` warnings. Their industry labels are
+  unchanged — read by slot they match the provisional assignment on every
+  member — and five of the tables gain French labels. `CACMA3-2`'s industry
+  dimension has 322 members (nine cell-less phantom members are gone).
+* **Label corrections from the dictionary's language tag.** `EMPLOY1` returned
+  French labels as `members` and no `members_fr`; `accs` had its fiscal-year
+  dimension's English and French swapped; `00060221` returned English labels as
+  `members_fr`. `EO2654_2011_Van`'s first dimension gains its 1,245 labels.
+
 # canivt 0.5.3
 
 * **Full dimension names on the 2021-era tables.** The writer cuts every

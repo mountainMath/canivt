@@ -257,7 +257,7 @@ modern and legacy formats) returns these as byte offsets:
 | `u32 @32` | dimension descriptor (per-dimension count, type, name + title) |
 | `u32 @40` / `u32 @48` | French / English title blocks — **set in the legacy format, zero in the modern one** (the version indicator) |
 | `u32 @552` | geography field/attribute count (11 modern / 12 legacy) |
-| `u16 @558` | page-directory start — **low 16 bits only** (the true start is `u16 + k·65536` for the smallest `k` whose first entry validates; `k = 0` for the reference tables, `k > 0` for a few large tables) |
+| `u32 @558` | page-directory start, with its entry count at `u32 @566` — record 1 of the header slot table (below) |
 | `u32 @572` | codebook region start |
 
 A further **section-pointer region** (`≈ @544..1080`) is read the same way, each
@@ -271,6 +271,18 @@ header**, with bounded tail scans surviving only as fallbacks.
 The page directory itself is a contiguous run of `[u32 offset][u16 size][u16 size]`
 records (the two sizes agree; the size is the page's *allocated* length), in
 geography member order. Each record points at a *page* of value data.
+
+### The header slot table
+
+Those section pointers are one table. `u32 @12` gives its offset (544), `u16 @16`
+its record count (32) and `u16 @18` the record size (14). Each record,
+`[u32 ptr][u32 alloc][u32 n][u16 chunked]`, declares a block directory of `n`
+8-byte entries, with `alloc == max(2, nextpow2(n))`; a directory larger than
+`u32 @20` (4096) entries is stored as a table of chunk offsets. Record 0 is the
+master directory, record 1 **the page directory**, record 11 the cell-status
+legend, record 12 the data-quality legend and records 20–31 the dimensions.
+`canivt` reads the page directory's base and length from record 1
+(`ivt_page_dir()`); it does not search for it.
 
 ## Dimensions
 
@@ -299,6 +311,23 @@ meta <- ivt_metadata(ivt_download("98100023"))
 data.frame(dimension = meta$dimension_names,
            members   = meta$dimension_counts)
 ```
+
+### What a dimension declares about itself
+
+Two declarations fix a dimension's geometry and members before any witness is
+needed:
+
+* its 82-byte record carries a **coordinate width** — the low 16 bits of the
+  type word. `2^bits` is the dimension's slot capacity, and every nesting level
+  (presence bits and directory strides) pads the dimension to it;
+* the first entry of its block directory is a **field dictionary**: one 34-byte
+  record per column, naming it, typing it, tagging its language and pointing at
+  the index of its chunks. The `Code` column's chunks are slot tables whose live
+  slots *are* the members; the text columns hold one value per slot, so a
+  member's label is simply the label column at the member's slot.
+
+The witnesses below are what remains for the handful of dimensions whose `Code`
+column does not settle the count (see `inst/notes/coverage.md`).
 
 ### Three witnesses to the member count
 
@@ -634,41 +663,17 @@ relevant member's description text, surfaced via `ivt_members()`'s
 See `inst/notes/ivt-format.md` ("The older `02 00 20 00` survey-generation
 container") and `inst/notes/markers.md` §E.1 for the exact byte framings.
 
-### Undeclared geometry: the provincial Business Patterns cluster
+### The provincial Business Patterns cluster
 
-One corner of this generation declares *less* than everything above assumes. The
-provincial Canadian Business Patterns releases (`PROVSIC*`, `PRVNAIC*`,
-`CACMA*`, 1997–2002; province/CMA × industry × employment-size class) carry **no
-`16 00` slot table for any dimension**, so the outer directory stride — the
-number of entry slots each geography occupies — is stated nowhere in the file and
-has to be *measured* from the page directory itself. It is measured as a
-**tiling**, not a progression: every geography occupies `S` consecutive entry
-slots and writes the same window residues inside them, and the smallest `S` that
-tiles the whole directory wins. That matters because a run need not start at
-window 0 — one file lays its 11 industry windows at slots 3..13 of a 16-slot
-group. A written page whose presence record is entirely zero is treated as an
-**absence**: it carries no cells, so it witnesses nothing about where members sit.
-
-Because the geometry is inferred rather than declared, it is **adopted only if
-the decoded values reconcile exactly** on the file's own arithmetic — the
-industry `Total` member equalling the sum of the detail members for every
-(geography, size class), or `Canada` equalling the sum of the provinces. A file
-whose geometry cannot be measured, or whose decode does not reconcile, is left
-**unsupported** rather than emitting unvalidated numbers.
-
-Two caveats travel with these tables, both raised as loud, classed warnings:
-
-* the industry **labels are provisional** (`canivt_suba_labels`) — reconciliation
-  validates the *sums*, not the code → member assignment, and a uniform relabel
-  would leave every sum unchanged. There is no published ground truth to settle
-  it against;
-* the recovered geometry itself is flagged (`canivt_suba`), so a caller can spot
-  these tables programmatically or promote the warnings to errors with
-  `options(canivt.strict = TRUE)`.
-
-Values and dimension structure are otherwise ordinary. See `R/suba.R` and the
-sub-A sections of `inst/notes/unsupported-formats.md` and
-`inst/notes/coverage.md`.
+A cluster of 1997–98 Business Register extracts (province × industry × employment
+size class) keeps its industry members at scattered slots — 1,577 of them from
+slot 96 to slot 1,672 in one file; twenty at the bottom and two at 1,363–1,364
+in another — and for a long time looked like a container whose geometry was not
+declared. It is declared, in the same two places as everywhere else: the
+industry dimension's record gives the coordinate width (11 bits, hence a
+directory stride of 16 windows), and the `Code` column of its field dictionary
+lists the live slots across its chunks. These tables decode on the ordinary
+path, and their industry labels are read from the label columns at those slots.
 
 ## How `canivt` maps to the format
 

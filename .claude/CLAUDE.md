@@ -77,17 +77,18 @@ Key semantics:
 |------|----------|
 | `utils-bytes.R` | low-level readers; **all offsets 0-based** |
 | `fallback.R` | `ivt_fallback()` — every heuristic raises a classed `canivt_fallback`; `canivt.strict` upgrades to error; `ivt_quietly()` for probes |
-| `container.R` | page-directory anchor `ivt_idx0()` (`u16@558`) |
+| `slots.R` | **the header slot table** (`@544`, 32 × 14 B): every block directory the file declares — `ivt_slot_dir()`, and `ivt_page_dir()` (slot 1, base + entry count) |
+| `container.R` | `ivt_idx0()` / `ivt_dir_n()` — the declared page directory's base and length |
 | `decode.R` | **the unified cell decoder**: `ivt_layout()` + `ivt_decode()`, plus `ivt_dir_outer_count()` (the container count witness) |
-| `container-f2.R` | page-directory finder + the page-marker byte model |
+| `container-f2.R` | the declared page directory's valid entries + the page-marker byte model |
 | `decode-f2.R` | presence-bitmap primitives; the grid carries its bit addressing precomputed |
 | `status.R` | the page cell-status tail + the `@698` reason-code legend |
 | `complete.R` | the published table: grid fold, code → `symbol`/`status` factors |
 | `records.R` | zero-suppressed fixed-width records (every `81 01` / `81 02` master-directory block): the title block and the 82-byte dimension records — **the primary descriptor read** |
+| `fields.R` | **the dimension field dictionary** (a dimension directory is a column store): `ivt_f2_dim_code_slots()` — the `Code` column, **the member declaration** — and `ivt_f2_dim_field_labels()` — labels addressed by slot |
 | `dimdir.R` | bilingual labels, dimension names, the `@824` header slot table, count reconcile |
 | `codebook-f2.R` | the unified codebook: geography dispatcher + specializer chain, slot/time declarations, slugs |
 | `read-f2.R` | unified metadata + tidy, dimensions, footnotes |
-| `suba.R` | the type-00 sub-A Business-Patterns module (reconciliation-gated, PROVISIONAL labels) |
 | `read.R` | public `read_ivt()` / `ivt_metadata()` / `ivt_tidy()`, family detector + support gate |
 | `net.R` | the one network transport: `ivt_fetch_file()` / `ivt_fetch_html()` / `ivt_fetch_final_url()` — through `safeconduct` when installed (www12 is behind a Cloudflare browser check that a cleared browser passes ONCE per browser; page reads AND file downloads there get a fresh browser per request, retried on a 403/429, `ivt_read_page()`; needs safeconduct ≥ 0.1.0.9000, whose read spills a body over 16 MB to a download; older hangs above ~24 MB), base R otherwise; failures are `canivt_offline` |
 | `stream.R` | chunked conversion — the published grid written a slice at a time |
@@ -114,9 +115,11 @@ and [`coverage.md`](../inst/notes/coverage.md).
   windows. The "family" is just *which* dimension straddles
   (`ivt_layout()$geo_in_page`). The walk never asks which dimension is geography.
 - **All nesting geometry — presence-bit AND directory strides — pads each
-  dimension to its DECLARED slot allocation** (`ivt_f2_dim_slot_alloc()`),
-  falling back to `nextpow2(extent)` only when the declaration cannot hold the
-  members.
+  dimension to `2^bits`**, the coordinate width in the low u16 of its 82-byte
+  record's type word (`ivt_f2_dim_bits()`; identical layouts on 192/192). The
+  `16 00` allocation (`ivt_f2_dim_slot_alloc()`), then `nextpow2(extent)`, are
+  the fallbacks for a file with no records block or a width that cannot hold
+  the members.
 - Presence bytes are **pair-swapped** (`bitwXor(i, 1)`) and read **MSB-first**;
   the value stream is **not** swapped.
 - **Value run start** = `4 + presence_len + trailer(b2) + 32·(b3 − 8)`
@@ -140,23 +143,41 @@ and [`coverage.md`](../inst/notes/coverage.md).
   **computed** (`geo_count / n_pages`), never assumed. Member id columns in
   `cells` are **1-based** (match StatCan Member IDs), as is the CSV ground
   truth's `Coordinate`.
-- The header dir pointer **`@558` stores only the LOW 16 BITS** — `ivt_idx0()`
-  unwraps it. The page-directory entry floor is **1024**.
+- **The page directory is DECLARED**: `@544` is a table of 32 slot records
+  `[u32 ptr][u32 alloc][u32 n][u16 chunked]` (`slots.R`), slot 1 is the page
+  directory, and its `n` bounds every walk. `alloc == max(2, nextpow2(n))` and
+  `chunked == (n > 4096)` are the gate; a slot failing them is a refusal — never
+  re-anchor by validating page markers or scanning. (`@558` read as a u16 was
+  the low half of slot 1's pointer.) The page-directory base floor is **1024**.
 
 ### Slots, counts and sparse directories
 
 - **The bitmap addresses members by SLOT, and slots can have holes.** A dimension
-  declares them in either its `81 02 <alloc> 16 00` mid-section
-  (`ivt_f2_dim_slot_table()`, 22-bit per-slot records — markers.md §E.1a) or the
-  `81 02 <alloc> 08 00` time-series table (`ivt_f2_time_members()`, §E.1) —
-  never both. `ivt_f2_dim_slot_declared()` adopts the declared count and slot
-  positions **quietly** (a declaration is not a fallback), gated on the codes it
-  predicts consuming the member-code array byte-exactly (`codes_ok`);
+  declares them in the **`Code` column of its field dictionary** (`fields.R`,
+  markers.md §E.0): the column's chunks are `81 02 <alloc> 16 00` slot tables
+  (22-bit per-slot records, ≤ 1024 slots each — §E.1a; an EMPTY chunk is valid)
+  or it is one `81 02 <alloc> 08 00` time-series table (§E.1) — never both.
+  `ivt_f2_dim_slot_declared()` adopts the live slots of ALL chunks as count and
+  slot positions **quietly** (a declaration is not a fallback), on every
+  descriptor path including the `02` generation's, gated on the codes each chunk
+  predicts consuming its code array byte-exactly (`codes_ok`). A declaration
+  with **hidden members** (used but not live — the Business-Register NAICS axes,
+  104 live of 1,366 used, cells stored for all) keeps `slot_used` and is the one
+  case where the chunk-run and container witnesses still size a declared
+  dimension;
   `ivt_f2_dim_time_declared()` supplies the same from the time table, gated on
   every populated slot resolving to a plausible date. `ivt_f2_dim_slot_expand()`
   is only the fallback where no table parses. Extents drive the geometry,
   `ivt_f2_cell_grid(pos=)` maps bits to slots, and a value at a deleted slot
   warns `canivt_slot_hole`.
+- **Member labels are read BY SLOT from the dictionary's text columns**
+  (`ivt_f2_dim_field_labels()`): a text chunk is `[u16 n_slots]` + one
+  `[len][text][00]` record per slot, plain (`01 01`) or zero-suppressed
+  (`81 01` — the old "bit-headed dense array"); label columns are the
+  non-`_` text fields, EN/FR by the `lang` tag; untagged → dictionary order, and
+  only when at most two hold values (else decline). Needs `dim$declared`.
+  The positional member-array read (`ivt_f2_dim_dir_label1()`) is the fallback,
+  and still the geography path.
 - **The declared slot map also addresses the CODEBOOK member arrays**, not only
   the presence bitmap: a label array may be written one record per allocated
   slot, so an interior hole defeats the trailing-NA trim.
@@ -194,15 +215,10 @@ and [`coverage.md`](../inst/notes/coverage.md).
 - **A "sparse" directory is a correct directory read against a wrong count.**
   Outer levels pad to `nextpow2()` and an unwritten window is a zero entry — the
   same absence as a suppressed geography. **The stride witnesses the count**
-  (16 entry slots per outer member declares an 11-window dimension). Likewise **a
-  directory BASE may open with unwritten entries**: `ivt_f2_dir_first_entry()`
-  walks up to `IVT_DIR_LEAD_BLANK_MAX` (1024) blanks, and
-  `ivt_f2_dir_anchor_header()` runs the strict pass across every wrap **first**,
-  so a blank-led candidate can never beat a populated one. **A failed anchor is
-  not evidence of a stale pointer** — on all five files once blamed on `@558`,
-  the pointer was right.
+  (16 entry slots per outer member declares an 11-window dimension). A directory BASE may likewise open with
+  unwritten entries (96 on Table-080) — the declared base is still the base.
 - **A written page whose presence record is all zero is an ABSENCE, not a
-  witness** (`ivt_f2_page_blank()`) — the same absence as an unwritten entry
+  witness** — the same absence as an unwritten entry
   slot, one level down, and it must be counted out of any stride measurement.
 - **An ordinal run indexes members, so it cannot exceed the member count**
   (`ivt_f2_is_ordinal(t, n)`) — without that bound a chunk of consecutive numeric
@@ -255,15 +271,6 @@ and [`coverage.md`](../inst/notes/coverage.md).
   misread**, not that the container is alien. **The gate always returns a
   verdict** — entry indices are screened by `ivt_entry_addressable()`, never an
   integer-overflow `NA`.
-- **In the type-00 sub-A cluster the outer directory stride is non-declared, so
-  an unmeasurable stride is a REFUSAL.** It is measured as a **TILING, not a
-  progression** (`ivt_f2_suba_dir_stride()`: the smallest `S` whose populated
-  entries fall into `geo_count` groups with an identical residue set, nothing
-  populated beyond `geo_count · S`), and the residues **gate the early return**
-  too. Placements — including the detached total — are adopted on **exact
-  reconciliation**, never on shape; where the bilingual member arrays and the
-  occupied-slot count agree, the members ARE the occupied slots. When nothing
-  confirms, `suba_unverified` and `ivt_f2_decodable()` returns `FALSE`.
 - **Fallbacks are LOUD** (`ivt_fallback()`): every content-heuristic path (stride
   walks, regex/dedup scans, count-keyed labels, marker-scan directory location,
   fixed slot orders, tail windows) raises a classed `canivt_fallback` warning when
@@ -295,7 +302,10 @@ CANIVT_CORPUS_TESTS=1 Rscript -e 'devtools::test(filter = "corpus")'
 The decoder, unified metadata, uniform geography parsing, the attribute table,
 commuting-flow decoding, footnote scope, geo-name completeness, the `16 00`
 mid-section, the `0xa` reason codes and their `@698` legend are all **done**; the
-onboarding backlog is cleared and the refusal ledger is empty.
+onboarding backlog is cleared and the refusal ledger is empty. Since
+2026-12-03 the page directory, the nesting padding, member counts/slots and
+data-dimension labels are **declared reads** (slot table, record `bits`, field
+dictionary); the type-00 sub-A module is gone.
 
 - **The SECOND tail block is NOT decoded** (opened 2026-07-27). On 8 corpus
   tables, index bits address words past the mask's `rec_bytes`. Content is packed
@@ -310,10 +320,13 @@ onboarding backlog is cleared and the refusal ledger is empty.
   sNaN artefact destroys one status bit per NaN-shaped `width = 8` word **in the
   source file** (`canivt_status_nan_quieted`, raised via `ivt_source_truncation()`
   so strict keeps it a warning).
-- **type-00 sub-A industry labels are PROVISIONAL** (`R/suba.R`) —
-  reconciliation validates sums, not the code→member assignment, and no published
-  ground truth exists. Manual leaf-code evidence supports the current assignment
-  but the parser deliberately does not run it, so the loud flag stays.
+- **Geography is not yet on the field dictionary.** Data-dimension members and
+  labels are declared reads (`fields.R`); the geography attributes still go
+  through the specializer chain in `codebook-f2.R`, though the dictionary names
+  every column. Move them over validating against `geo-snapshot.csv`, then
+  delete the specializers and the unreached descriptor byte walk.
+- **Eight dimensions have no parsable `Code` column** and three declare hidden
+  members — listed in `coverage.md`, "The declared container".
 - **`Rcpp` fast path** — only if pure-R decode becomes a bottleneck (~5 s for
   7.5 M cells is fine).
 

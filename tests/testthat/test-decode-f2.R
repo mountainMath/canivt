@@ -824,15 +824,15 @@ test_that("the 1991 legacy file carries the same dimension slot table", {
   expect_identical(lab[[3L]]$fr, ivt_f2_dimensions(raw)[[3L]]$members_fr)
 })
 
-test_that("the page directory is located from the header pointer (no marker scan)", {
+test_that("the page directory is the one the header slot table declares", {
   for (p in c(sample_ivt_f2(), sample_ivt_1991())) {
     if (p == "") next
     raw <- readBin(p, "raw", n = file.info(p)$size)
-    # the header pointer is the directory start; it must equal the grown directory
-    # `lo` that the (fallback) marker scan also resolves to.
-    hdr <- ivt_f2_dir_anchor_header(raw)
-    expect_false(is.null(hdr))
-    expect_equal(ivt_f2_find_directory(raw)$lo, hdr)
+    pd <- ivt_page_dir(raw)
+    expect_false(is.null(pd))
+    d <- ivt_f2_find_directory(raw)
+    expect_equal(d$lo, pd$base)
+    expect_lte(d$n_pages, pd$n)             # declared entries, blank ones included
   }
 })
 
@@ -843,7 +843,7 @@ test_that("small files' page directories are not truncated by an offset floor", 
   p <- locate_sample_ivt("", "98-400-X2016387", "98-400-X2016387.IVT")
   skip_if(p == "", "no 98-400-X2016387 sample in the ivt cache")
   raw <- readBin(p, "raw", n = file.info(p)$size)
-  expect_false(is.null(ivt_f2_dir_anchor_header(raw)))   # header pointer validates
+  expect_false(is.null(ivt_page_dir(raw)))               # the declared directory
   d <- ivt_f2_find_directory(raw)
   expect_equal(d$n_pages, 22L)                           # ceiling(174 geos / 8 per page)
   expect_equal(d$lo, ivt_idx0(raw))

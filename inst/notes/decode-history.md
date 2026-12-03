@@ -1945,7 +1945,65 @@ original bugs behind each rule.
   count members and matching the file's own published rate members (100 % over ~1.8 M
   comparisons).
 
+### The declared container (2026-12-03)
+
+A review of what the parser inferred against what the files state found that
+most of the hard-won heuristics were re-deriving three declarations.
+
+**The slot table.** `@544`, `@558`, `@572`, `@698`, `@712` and the `@824`
+dimension slots had each been discovered separately. They are records of one
+32 × 14-byte table whose location, count and record size sit at `@12..@19`.
+Record 1 is the page directory, with a u32 pointer (the "low 16 bits at `@558`"
+was a u16 read of it) and an entry count. Reading it removed the pointer unwrap,
+the first-entry validator, the blank-led base walk and the marker scan. First
+attempt refused 18 files: a one-entry directory is allocated two, so the
+identity is `alloc == max(2, nextpow2(n))`.
+
+**The coordinate width.** The dimension record's type word is `[u16 bits]
+[u16 class]`. Padding every nesting level to `2^bits` gave layouts identical to
+the existing ones on 192 / 192 — including the LFHR "doubled window" and the
+sub-A stride of 16, which had needed a declared-allocation read and a directory
+tiling measurement respectively.
+
+**The field dictionary.** Entry 0 of a dimension directory lists its columns;
+each column has a chunk index. Reading the `Code` column across ALL its chunks
+(the old read took a single `16 00` block) declared 764 of 830 dimensions at
+once. Two recognizer bugs hid the rest: a chunk with no members is a bare mask
+(the length check `>=` rejected it), and the per-slot "extra byte" is a compact
+integer that takes two bytes from `0x80` up (`ba 01` on CACMA3-2). With both,
+822 are declared — every sub-A industry axis among them, at exactly the slots
+the tiling-and-reconciliation module had recovered. That module was then
+switched off; seven files lost cells because the `02`-generation descriptor
+never consulted the declaration, and with that one call added the corpus was
+back to 192 / 192 on cell counts with the module gone.
+
+**Labels.** The "bit-headed dense array" (`81 01`, a bitstream, a single-bit
+marker byte, records with absent members skipped) is the plain member array
+stored zero-suppressed — the marker byte is the high byte of the slot count.
+One walk reads both, and because a text chunk has a record per SLOT, a label is
+found at its member's slot with nothing to align. Diffed against
+the previous parser on the 173 tables under 60 MB (710 dimensions), labels
+change on nine tables and every change is a correction: French gained on five
+sub-A tables and EMPLOY1, English/French confusion fixed on EMPLOY1 and accs
+(the dictionary's `lang` tag, where the old read matched field-name
+vocabularies), 00060221's upper-case labels replaced by the columns the
+dictionary addresses, EO2654's 1,245 labels gained, CACMA3-2 down nine phantom
+members. The sub-A industry labels — "provisional" since 2026-07-24 because
+nothing could check the code → member assignment — came out identical when read
+by slot.
+
+One trap on the way: the first comparison was run after the new read had been
+wired in, so it compared the reader with itself and reported a label shift on
+the CBP employment-size dimensions that does not exist. The numbers above are
+from a `git archive HEAD` copy of the old parser.
+
+Not done here: geography onto the dictionary, the eight dimensions with no
+parsable `Code` column, and deleting the descriptor byte walk.
+
 ### The sub-A outer stride is a TILING, not a progression (2026-07-26)
+
+> Superseded 2026-12-03 — see "The declared container" above.
+
 
 The last open onboarding-backlog item asked a specific question about
 `SP_VB0LLW_PROVSIC4dec1997`: its page directory lays **11 industry windows per

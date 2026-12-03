@@ -636,6 +636,12 @@ ivt_f2_dim_count_reconcile <- function(raw, dims) {
   for (k in seq_along(dims)) {
     c0 <- as.integer(dims[[k]]$count)
     if (is.na(c0) || isTRUE(dims[[k]]$double01)) next
+    # A dimension whose `Code` field declared every member needs no chunk-run
+    # arithmetic. The exception is a declaration with HIDDEN members (used but
+    # not live): the Business-Register industry axis presents 104 of its 1,366
+    # stored members and the pages carry cells for all of them, so there the
+    # chunk run and the container still have their say.
+    if (isTRUE(dims[[k]]$declared) && is.null(dims[[k]]$slot_used)) next
     dir <- ivt_f2_dim_dir(raw, k, slots)
     cc <- tryCatch(ivt_f2_slot_chunked_count(raw, dir), error = function(e) NA_integer_)
     if (!is.na(cc) && cc != c0) {
@@ -802,24 +808,19 @@ ivt_f2_dim_count_container <- function(raw, dims) {
 # can subset their per-USED-slot arrays back to the live members.
 ivt_f2_dim_slot_declared <- function(raw, dims, slots) {
   for (k in seq_along(dims)) {
-    dir <- tryCatch(ivt_f2_dim_dir(raw, k, slots), error = function(e) NULL)
-    if (is.null(dir)) next
-    st <- tryCatch(ivt_f2_dim_slot_table(raw, dir), error = function(e) NULL)
-    if (is.null(st) || !isTRUE(st$codes_ok)) {
-      st <- ivt_f2_dim_time_declared(raw, dir)
-      if (is.null(st)) next
-    }
+    st <- ivt_f2_dim_code_slots(raw, k)
+    if (is.null(st)) next
     live <- st$live; used <- st$used
     if (!length(live)) next
-    dense <- identical(live, seq_along(live)) && length(used) == length(live)
-    if (dense && identical(as.integer(dims[[k]]$count), length(live))) next
     dims[[k]]$count <- length(live)
     dims[[k]]$double01 <- FALSE
     dims[[k]]$declared <- TRUE
-    if (!dense) {
+    dims[[k]]$slots <- dims[[k]]$slot_used <- NULL
+    if (!identical(live, seq_along(live)) || length(used) > length(live))
       dims[[k]]$slots <- live
-      if (length(used) > length(live)) dims[[k]]$slot_used <- used
-    }
+    # used-but-not-live slots: members the file keeps (code and label) but does
+    # not present
+    if (length(used) > length(live)) dims[[k]]$slot_used <- used
   }
   dims
 }
@@ -1172,7 +1173,10 @@ ivt_f2_dim_dir_labels <- function(raw) {
   for (k in setdiff(seq_along(d$dims), gd)) {
     dir <- ivt_f2_dim_dir(raw, k, slots)
     if (is.null(dir)) next
-    lab <- ivt_f2_dim_dir_label1(raw, d$dims[[k]], dir)
+    # the dimension's own field dictionary names its label columns (`fields.R`);
+    # the positional member-array read below is for a dimension without one
+    lab <- ivt_f2_dim_field_labels(raw, k, d$dims[[k]], dir)
+    if (is.null(lab)) lab <- ivt_f2_dim_dir_label1(raw, d$dims[[k]], dir)
     # A dimension whose member ARRAYS do not resolve can still declare its French
     # NAME in the doubled-name marker entry of that same directory (the Business
     # Patterns / sub-A code-named dimensions, 801's profile dimensions). Keep that

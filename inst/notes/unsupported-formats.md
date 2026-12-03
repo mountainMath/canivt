@@ -40,6 +40,15 @@ ever silently starts accepting the file.
 **None.** As of 2026-07-26 every file in the local corpus carries
 `supported = TRUE`.
 
+> **2026-12-03:** the sub-A machinery described in the rest of this section is
+> gone. The cluster's geometry was never undeclared — the dimension record
+> carries the coordinate width and the industry dimension's `Code` column lists
+> its slots — so those files take the ordinary path and `R/suba.R`, its
+> reconciliation gate and the `suba_unverified` refusal are deleted. The
+> detection gate has one new refusal instead: a header slot table whose
+> page-directory record fails `alloc == max(2, nextpow2(n))` or the chunked
+> identity (`ivt_idx0()` is `NA`). No corpus file trips it.
+
 The last guard was the type-00 sub-A provincial Business-Patterns cluster
 (`byte 0 == 0x02`, no geography, `PROV/CAN|CA/CMA × INDUSTRY × EMPCLASS`).
 `R/suba.R` measures the directory stride from the page directory (it is a physical

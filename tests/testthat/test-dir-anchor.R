@@ -14,35 +14,6 @@ test_that("ivt_dir_entry_blank recognises only the all-zero 8-byte record", {
   expect_false(ivt_dir_entry_blank(as.raw(rep(0L, 4L)), 0L))
 })
 
-test_that("ivt_f2_dir_first_entry skips leading blanks but stays bounded", {
-  # a page at 4096 with a `88 01 20 08` marker, reached past three blank slots
-  page <- 4096L
-  raw <- as.raw(rep(0L, 8192L))
-  raw[page + 1:4] <- as.raw(c(0x88, 0x01, 0x20, 0x08))
-  put_entry <- function(raw, o, off, len) {
-    raw[o + 1:4] <- as.raw(c(bitwAnd(off, 255L), bitwAnd(bitwShiftR(off, 8), 255L),
-                             bitwAnd(bitwShiftR(off, 16), 255L), bitwShiftR(off, 24)))
-    raw[o + 5:6] <- as.raw(c(bitwAnd(len, 255L), bitwShiftR(len, 8)))
-    raw[o + 7:8] <- raw[o + 5:6]
-    raw
-  }
-  raw <- put_entry(raw, 24L, page, 256L)          # entry slot 3 (bytes 24..31)
-
-  # the base itself is blank, so the strict validator finds nothing there
-  expect_false(ivt_f2_entry_valid(raw, 0L, length(raw)))
-  # ... but the tolerant walk reaches slot 3
-  expect_equal(ivt_f2_dir_first_entry(raw, 0L, length(raw)), 24L)
-  # starting AT the populated slot returns it unchanged
-  expect_equal(ivt_f2_dir_first_entry(raw, 24L, length(raw)), 24L)
-  # an all-blank region declines rather than running off
-  expect_null(ivt_f2_dir_first_entry(as.raw(rep(0L, 4096L)), 0L))
-  # a non-blank, non-valid record stops the walk immediately (not a directory)
-  junk <- as.raw(rep(0L, 64L)); junk[1:8] <- as.raw(rep(0x7f, 8L))
-  expect_null(ivt_f2_dir_first_entry(junk, 0L))
-  # the bound is what keeps header padding from being walked into a stray marker
-  expect_true(IVT_DIR_LEAD_BLANK_MAX >= 1L && is.finite(IVT_DIR_LEAD_BLANK_MAX))
-})
-
 test_that("ivt_f2_slot_chunk_multiset resolves a run with a LEADING partial", {
   # SP_VB0LLW_PROVSIC4dec1997's SIC-4 industry codebook, EN + FR copies:
   # [94][256][256][256][256][137] per copy = 1255 members

@@ -73,12 +73,10 @@ u32 @48   → English title block, OUT OF LINE ┘ both set in the legacy format
             ⇒ the format VERSION indicator: modern (2016+/DGUID, inline identity)
               vs legacy (pre-DGUID, out-of-line "<id>\r\n<title>" blocks)
 u32 @552  → geography field/attribute count (11 modern / 12 legacy)
-u16 @558  → page directory start, LOW 16 BITS ONLY (35,950 / 2,019): the true
-            start is `u16 + k·65536` for the smallest k whose entry validates
-            (k=0 when the directory sits below 64 KiB — every early reference
-            table — but 98-10-0013 needs k=1 and 95F0250XDB96001 k=2; under the
-            plain u16 read 0013's cell decode was silently EMPTY).
-            u32 @558 = value-pages start − 16 on the reference tables.
+u32 @558  → page directory start — slot 1 of the header slot table at @544,
+            whose `n` field (@566) is the directory's entry count. See "The
+            declared container". (Historically read as a u16 and unwrapped
+            `+ k·65536`.)
 u32 @572  → codebook region start (~124.31M / 22.75M)
 ```
 
@@ -1075,6 +1073,82 @@ keep their record name, cut or not. Checked against WDS `getCubeMetadata`: 51/51
 tables pair; English 194/195 and French 188/195 names agree, and every residual
 is the file's own text (the typo above, curly apostrophes, a doubled space)
 except 98-10-0006's omitted dimension.
+
+## The declared container: slot table, coordinate widths, field dictionaries
+
+Three structures state what the decoder used to work out. Each was measured on
+the whole corpus (192 files, 830 dimensions) before anything was moved onto it.
+
+### The header slot table
+
+`u32 @12` → a table of `u16 @16` (32) records of `u16 @18` (14) bytes; on every
+file it sits at 544. A record describes one block directory:
+
+```
+[u32 ptr][u32 alloc][u32 n][u16 chunked]         alloc == max(2, nextpow2(n))
+```
+
+`n` 8-byte entries at `ptr` — or, when `chunked` is 1, `ptr` is a table of u32
+chunk offsets and each chunk holds `u32 @20` (4096) entries; the flag is set
+exactly when `n` exceeds the chunk size. Slot 0 is the master directory, slot 1
+**the page directory**, slot 2 presentation blocks, slot 11 the cell-status
+legend, slot 12 the DQF legend, slots 20–31 the dimensions. The header offsets
+known individually — `@544`, `@558`, `@572`, `@698`, `@712`, `@824 + 14·(k−1)` —
+are records 0, 1, 2, 11, 12 and 20 + (k − 1) of this one table.
+
+So the page directory is declared, base and length. `@558` is the low half of
+slot 1's u32 pointer (the "low 16 bits" reading was a u16 read of it), and the
+entry count next to it bounds every directory walk. Nothing validates the base
+against a page marker, steps over leading blank entries, or scans for the
+directory; a slot that fails the `alloc` / `chunked` identities is a refusal
+(`R/slots.R`).
+
+### The coordinate width
+
+The dimension record's type word (the second u32 of the 82-byte record) is two
+u16s: `[bits][class]`. `bits` is the width of the dimension's coordinate, and
+`2^bits` its slot capacity — the padding of that dimension at every nesting
+level, in the presence record and in the directory strides. `ivt_layout()` pads
+by it; the result is identical to the previous layout on all 192 files, and the
+straddling dimension's "doubled window", the survey lineage's oversized
+allocation and the sub-A cluster's stride of 16 are all the same statement. The
+sum of the widths, less the 11 bits a page holds, is the log2 of the page
+directory's allocation on 187 of the 192.
+
+### A dimension directory is a column store
+
+Entry 0 of a dimension's directory is its **field dictionary**: a
+zero-suppressed block of 34-byte records (`81 02 <n> 22 00`), one per column.
+
+```
+[u8 len][name 17][u16 flags][u16 type][u16 lang][u16][u32 index entry][u16 width][u16]
+```
+
+The index entry is a directory entry number; that entry is `04 01 <u16 n>` and
+`n` u32 entry numbers, the column's **chunks**, 0 for a chunk never written.
+
+- The **`Code`** column (type 10) is chunked by 1,024 slots, each chunk a
+  `81 02 <alloc> 16 00` slot table (or the whole column is one `08 00` time
+  table). Its live slots, over all chunks, are the dimension's members: how
+  many there are, and at which slots. `n_chunks × alloc == 2^bits` on all 822
+  dimensions that have the column. This replaces the member-array length, the
+  chunk-run arithmetic and, for the type-00 sub-A cluster, the whole
+  stride-tiling and reconciliation module: PROVSIC3june1997's industry axis is
+  declared at slots 96..1672, PRVNAIC1dec1998's at {1..20, 1363, 1364}.
+- A **text** column (type 8) is chunked by 256 slots. A chunk is `[u16 n_slots]`
+  and one `[len][text][00]` record per slot (`00 00` for none), stored plain
+  (`01 01`) or zero-suppressed (`81 01`). The value for a member is the value at
+  its slot, so a deleted slot or a member list spread over chunks shifts
+  nothing. The label columns are the text columns not prefixed `_`; `lang` says
+  which is English (1) and which French (2). Where a file tags neither,
+  dictionary order decides — but only when at most two label columns hold a
+  value for any member; more is an attribute table, and the read declines.
+
+One distinction the `Code` column draws that the old read could not: a slot can
+be **used but not live**. The Business-Register NAICS axes mark 104 of 1,366
+used slots live; the other 1,262 keep their code and label and their cells are
+in the pages. `live` there means "presented", so those dimensions are still
+sized by the chunk-run and container witnesses, loudly.
 
 ## The older `02 00 20 00` survey-generation container
 

@@ -11,6 +11,31 @@ Every step was gated on the same net: the corpus ledger
 (`CANIVT_CORPUS_TESTS=1`, exact cell counts *and* that known fallbacks still
 warn) FAIL 0, plus the geography snapshot (§7.1) `identical()`.
 
+## 0. The declared container — steps 1–3a DONE (2026-12-03), rest OPEN
+
+Done: header slot table (`slots.R`), record `bits` geometry, `Code`-column
+member declaration and slot-addressed data-dimension labels (`fields.R`);
+`suba.R`, the `@558` anchor helpers and the directory marker scan deleted.
+
+Open, in order:
+
+1. **Geography on the field dictionary.** The dictionary names every attribute
+   column (`GEO_UID`, `GEO_LEVEL`, DGUID, names, DQF …) and its chunks are the
+   same text/code chunks. Build one `ivt_f2_dim_field_table(raw, k)` returning
+   every column by slot, diff it against `geo-snapshot.csv` per table, then
+   retire the specializers one at a time (attrs / inline / flow / bare-codes).
+2. **The eight undeclared dimensions** and the three hidden-member NAICS axes
+   (`coverage.md`, "The declared container") — once settled,
+   `ivt_f2_slot_chunked_count()`, `ivt_f2_slot_chunk_multiset()`, the chunk
+   veto and the container count witness lose their last callers.
+3. **Delete the descriptor byte walk** (`walk_records`, `ivt_f2_descriptor_name`,
+   the inverted / prose-bleed handling) and `ivt_f2_descriptor_from_slots()` —
+   measure first which corpus files still reach them (expected: none with a
+   records block).
+4. `ivt_f2_dim_dir()` → `ivt_slot_dir()` (same matrix, one implementation);
+   `ivt_f2_dim_dir_label1()` and `ivt_f2_dir_entry_members()` go when geography
+   no longer needs them; `ivt_f2_dim_slot_alloc()` when no file lacks `bits`.
+
 ## 1. Correctness-adjacent fixes — DONE
 
 - [x] **Reserved the `geo`/`value` slugs** (`ivt_dim_slugs()`, codebook-f2.R).

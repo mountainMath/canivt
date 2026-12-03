@@ -341,9 +341,11 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   CompleteName`) has six fields mapping to `geo_name`, which the shared reader
   cannot disambiguate, so it stays an ordinary data dimension (like sibling
   `EMPLOY1`'s GEOGRAPHY). The names are present in the codebook, just not surfaced.
-- [ ] **Type-00 sub-A industry labels are PROVISIONAL** — the reconciliation gate
-  validates SUMS, not the SIC-code → member assignment (a uniform relabel leaves
-  the sums unchanged) and there is no ground truth. Loud `canivt_suba_labels`.
+- [x] **Type-00 sub-A industry labels** (closed 2026-12-03) — no longer
+  provisional and no longer reconciled: the industry dimension's `Code` column
+  declares its members and slots, and its label columns are read at those slots
+  (`fields.R`). `R/suba.R` and `canivt_suba` / `canivt_suba_labels` are gone;
+  all eight files are strict-clean.
 - [ ] The remaining **UNSUPPORTED** files — see
   [`unsupported-formats.md`](unsupported-formats.md).
 
@@ -568,7 +570,7 @@ each lineage (narrative + validation records in
 | LFHR long series (Table-023) | u16 `alloc` read + the declared slot allocation rule (see below); `0x20` post-bitmap dense-array marker → Hours = 10 |
 | 1996 chunked gen02 (b34csd_1, EDDTAB16) | `ivt_f2_slot_chunked_count()` — the inverse of the codebook chunk layout |
 | 2016 Census of Agriculture (00040200, 00040207) | the `[type][count] 01 02 <doubled name>` facet framing (gated on facet count `< 0x20`); inline `[code]` geography |
-| type-00 sub-A provincial Business Patterns (PROVINDjune1997, PROVSIC3june1997, PROVSIC3-1) | `R/suba.R` — stride MEASURED from the directory, count from codebook chunks, **commits only if the decode reconciles**; labels provisional |
+| type-00 sub-A provincial Business Patterns (PROVINDjune1997, PROVSIC3june1997, PROVSIC3-1) | ordinary declared path since 2026-12-03 (was `R/suba.R` — stride MEASURED from the directory, count from codebook chunks, **commits only if the decode reconciles**; labels provisional |
 | 2021 postal/electoral (98100019 FSA, 98100010 FED, 98100013 ADA) | no code change for cells; full attribute read needed `ivt_f2_dir_is_text_block()` (per-member footnote text blocks in the directory tail) |
 | historical Census of Agriculture (optab12, optab13) | no code change — ordinary `04`-gen containers, descriptor synthesised from the `@824` slot table |
 | UCR police-reported crime (table_5_c-2008, table_6_c-2007/2009) | `ivt_f2_descriptor_from_slots()`; slot-addressed member arrays; the widened text-blob recognizer (the per-dimension documentation blob) |
@@ -913,7 +915,76 @@ warning class from the recovered count; `n_geo` (0 — the file has no geography
 dimension) and both content hashes are unchanged, so that fixture update was
 warning-only.
 
+## [x] The declared container (2026-12-03)
+
+Four inferences replaced by declarations the file already carried; cell counts
+unchanged on all 192 tables, eight more strict-clean.
+
+| was | is | measured |
+|-----|----|----------|
+| `u16 @558` unwrapped `+ k·65536`, validated on the first page marker, blank-led base walk, marker-scan fallback | header slot table (`@544`, 32 × 14 B); page directory = slot 1 with its declared entry count (`slots.R`) | slot identities hold 192 / 192; gate verdict unchanged 192 / 192 |
+| per-level padding from the `16 00` allocation u16, else `nextpow2(extent)` | `2^bits`, the low u16 of the dimension record's type word (`ivt_f2_dim_bits()`) | identical `ivt_layout()` on 192 / 192 |
+| member count + slot map from one `16 00` block, chunk-run arithmetic for larger dimensions, sub-A stride tiling + reconciliation | the `Code` column over all its chunks (`ivt_f2_dim_code_slots()`) | declared on 822 / 830 dimensions; `n_chunks × alloc == 2^bits` on all 822 |
+| labels from the first two clean member arrays after the name marker, aligned by NA pattern | the dictionary's label columns, read at the member's slot (`ivt_f2_dim_field_labels()`) | 3,078 / 3,078 text fields parse; diffed against the previous parser on the 173 tables under 60 MB (710 dimensions): labels change on 9 tables, listed below, and nowhere else |
+
+What changed in output:
+
+- **The sub-A industry labels did not change.** The provisional code-sorted
+  assignment and the labels read by slot agree on every member of every file —
+  the confirmation the reconciliation gate could not give. What those tables
+  gain is the **French** column (PROVSIC3june1997, PROVSIC3-1, PROVSIC4-2,
+  PROVSIC4dec1997, CACMA3-2).
+- **CACMA3-2's industry axis has 322 members, not 331** — the nine dropped ones
+  were slots 87–95, which the `Code` column does not declare and which hold no
+  cells.
+- **English and French were confused on two tables**, and the dictionary's
+  language tag settles both. EMPLOY1 (`Desc` lang 1, `Descf` lang 2): `members`
+  held the French labels and `members_fr` was empty. accs dimension 1 (`L'année`
+  lang 2 listed BEFORE `Fiscal year` lang 1): English and French were swapped.
+- **00060221 dimensions 2–4**: `members` was an upper-case variant (`TOTAL`)
+  that no column of the dictionary addresses, and `members_fr` held the English
+  labels. Now `Total` / `Moins d'un an`, from `Description_E` / `Description_F`.
+- **EO2654_2011_Van dimension 1** (1,245 members) gains its labels.
+- `canivt_chunked_count` no longer fires on a dimension whose `Code` column
+  declares it (PROVSIC4dec1997: 1,255 members at slots 419..1673; b34csd_1's
+  5,544 geographies, now strict-clean — the chunk-run arithmetic reached the
+  same count, the file simply says it).
+- Ledger movement: `corpus-ledger.csv` nine rows `strict_clean` FALSE → TRUE
+  (137 of 192 strict-clean), no `n_cells` change; `complete-ledger.csv`
+  CACMA3-2 grid 513,381 → 499,422, the 13,959 rows lost all published zeros of
+  the nine phantom members (stored cells and value sum unchanged);
+  `status-ledger.csv` unchanged; `geo-snapshot.csv` every hash unchanged, only
+  the retired warning classes dropped.
+
+An untagged dictionary (every `lang` 0 — the `02` generation's `Description_E` /
+`Description_F`) is read in dictionary order, English first, **only when at most
+two label columns hold a value for any member**. EDDTAB16's second dimension has
+eight (`Geocode2`, `ProvName`, `CARName` …): that is an attribute table, the
+read declines, and the dimension keeps its old labels.
+
+Still on the old paths, and why:
+
+- **Business-Register NAICS axes** (CDNAIC3_LOC-1, PRVNAIC3_LOC-1,
+  CDCSDNAIC3dec2006): the `Code` column marks 104 slots live and 1,366 used —
+  `live` is "presented", and the pages carry cells for all 1,366. The
+  declaration is adopted with `slot_used`, and the chunk-run and container
+  witnesses still size the dimension, loudly.
+- **Eight dimensions have no parsable `Code` column** (93-337-X / 93-338-X dim
+  3, CDCSDNAIC3dec2006 dim 1, EDDTAB16 dim 2, 00040231 dims 1 and 3,
+  00040200 / 00040207 dim 1) and keep the descriptor / chunk-run / container
+  read. Not yet looked at.
+- **Geography** still reads its attributes through the specializer chain; the
+  dictionary names every one of those columns, so this is the next move
+  (validate against `geo-snapshot.csv` before deleting a specializer).
+- **Time dimensions** have no label column; their labels are generated from the
+  time table's dates, as before.
+
 ## [x] The sub-A outer stride is a directory TILING (2026-07-26)
+
+> Superseded 2026-12-03: the stride is `2^bits` of the dimension record and the
+> members are declared by the `Code` column; `R/suba.R` is deleted. Kept as the
+> record of how the cluster was first read.
+
 
 The type-00 sub-A cluster's outer directory stride is a non-declared physical
 constant — **measured**, not derived. The old rule looked for a *progression* in

@@ -53,6 +53,36 @@ signatures — the decoder reads a structure at each rather than scanning for it
 crosstabs) point it at the title/identity block, Business Patterns at a zero slot;
 the descriptor is then relocated via the master directory or a signature scan (§D).
 
+### B.0 The header slot table — `@544`, `@558`, `@698`, `@712` and `@824` are ONE table
+
+`u32 @12` is the offset of a table (544 on every corpus file), `u16 @16` its
+record count (32), `u16 @18` its record size (14), and `u32 @20` the chunk size
+of a chunked directory (4096 entries). Each record describes one **block
+directory** (`R/slots.R`):
+
+```
+[u32 ptr][u32 alloc][u32 n][u16 chunked]        alloc == max(2, nextpow2(n))
+```
+
+`ptr` is the directory itself — `n` 8-byte entries (§I) — or, when `chunked` is
+1 (exactly when `n` exceeds the chunk size), a table of u32 chunk offsets, each
+chunk holding 4096 entries. The slots are positional:
+
+| slot | at | directory |
+|------|----|-----------|
+| 0 | `@544` | master (whole-file sections) |
+| 1 | `@558` | **the page directory** — `n` is its declared entry count |
+| 2 | `@572` | presentation blocks (display order; no data) |
+| 11 | `@698` | cell-status legend |
+| 12 | `@712` | DQF legend |
+| 20 + (k − 1) | `@824 + 14·(k−1)` | dimension `k` |
+
+So the "`u16 @558`, low 16 bits only" of the table above is the low half of slot
+1's u32 pointer, and nothing needs unwrapping: `ivt_page_dir()` reads the base
+and the entry count, and `ivt_idx0()` / `ivt_dir_n()` return them. A slot whose
+record fails the `alloc` or `chunked` identity is refused, never guessed at.
+Measured: the identities hold on every written slot of all 192 corpus files.
+
 ### B.1 `@32` is a block DIRECTORY, not three unrelated pointers
 
 `@32`/`@40`/`@48` are entries 0/1/2 of one array of the container's standard
@@ -240,6 +270,17 @@ previous name's tail, so the `v[k]==0x02` double-marker anchor is gated on a
 plausible small facet count (`count < 0x20`).
 Recognizer `ivt_f2_descriptor()` (`anchorA` / `bare02`).
 
+### D.0a The record's type word is `[u16 bits][u16 class]`
+
+The `u32 type` of an 82-byte dimension record is two u16s. The low one is the
+dimension's **coordinate width in bits**: `2^bits` is its slot capacity, and it
+is the padding of that dimension at every nesting level — presence bits and
+directory strides alike (`ivt_f2_dim_bits()`, read by `ivt_layout()`). It
+reproduces the layout of all 192 corpus files, and equals `n_chunks × alloc` of
+the dimension's `Code` field (§E.0) on 822 / 822 dimensions that have one. The
+old allocation read (`ivt_f2_dim_slot_alloc()`: the `16 00` block's u16, else
+`nextpow2(extent)`) stays as the fallback for a file without a records block.
+
 ### D.1 The record framing as a count ORACLE (`ivt_f2_desc_declared_count()`)
 
 The walk above needs **both** name copies to anchor a record. Where the second
@@ -282,6 +323,39 @@ a **name** block — the only ones the decoder keys on here.
 | `81 02 01 00` | **single-name** marker (custom/inline geography laid out like a data dim: CRO extracts, EO2654); also wraps a **single-member VALUE** block on the older survey tables — a `81 02 01 00 …[u8 strlen][latin1 string]` whose string reaches the block END exactly (vs the field-NAME block, which has trailing schema bytes), e.g. ucr2.2_3-2006's "Year" member "2006" | `ivt_f2_dir_name_marker01()`, `ivt_f2_dim_value_block_labels()` |
 | `81 02 03 00` | before-descriptor **retry anchor** for the INVERTED descriptor layout | `ivt_f2_descriptor()` |
 | `81 02 <alloc> 00` | **per-member FLAG block** (`alloc` = a power of two ≥ 8 = `nextpow2(member count)`): one flag byte per member (near-uniform, e.g. `e0`), the rest of `alloc` zero-padded. The reference-period / "Timeseries" dimension of the no-descriptor survey lineage stores its members this way (no label array); member count = the non-zero flag bytes. Distinct from the field dictionary `81 02 <nfields> 00` (small `nfields`, `[02][len][name]` payload) | `ivt_f2_slot_member_count()` |
+
+### E.0 The field dictionary — a dimension directory is a COLUMN STORE
+
+Entry 0 of every dimension directory is a zero-suppressed block (§D.0)
+`81 02 <n> 22 00`: `n` records of **34 bytes**, one per FIELD (column) of the
+dimension (`R/fields.R`, `ivt_f2_dim_fields()`):
+
+| bytes | field |
+|-------|-------|
+| 0 | name length |
+| 1–17 | name (`Code`, `English Desc`, `Desc Francais`, `_Description`, `GEO_UID` …) |
+| 18–19 | u16 flags |
+| 20–21 | u16 **type** — 10 = the member `Code` column, 8 = text |
+| 22–23 | u16 **language** — 1 English, 2 French, 0 untagged |
+| 26–29 | u32 directory entry number of the field's **chunk index** |
+| 30–31 | u16 width |
+
+The chunk index is `04 01 <u16 n>` followed by `n` u32 directory **entry
+numbers**, one per chunk of the column; 0 is a chunk that was never written
+(`ivt_f2_field_chunks()`). All 4,697 fields of the corpus resolve this way.
+
+- **`Code` (type 10)**: each chunk is a `81 02 <alloc> 16 00` slot table
+  (§E.1a, at most 1,024 slots) — or the column is one `08 00` time table (§E.1).
+  Concatenated, the chunks' live slots ARE the member list: their number is the
+  member count and their positions the slot map (`ivt_f2_dim_code_slots()`,
+  adopted quietly by `ivt_f2_dim_slot_declared()`). A chunk with no member in it
+  is a mask and nothing else (`len == 6 + mask`).
+- **text (type 8)**: each chunk covers 256 slots (§F). The value of a member is
+  the column's value **at the member's slot**, so labels need no alignment step
+  (`ivt_f2_field_text()`, `ivt_f2_dim_field_labels()`). The label columns are
+  the text fields not prefixed `_` (`ivt_f2_label_fields()`), English/French
+  by the language tag; where a file tags none, dictionary order, and only when
+  at most two of them hold a value for any member (`ivt_f2_label_pick()`).
 
 ### E.1 The `02 00 20 00` survey generation's sub-kind byte
 
@@ -377,6 +451,19 @@ value block in one of three framings, all opening with `01 01` or `81 01`:
 | `[81 01][u16 nbits][bitstream u16-padded][single-bit byte] <records [len][text]>` | **bit-headed DENSE** array; absent members skipped, re-aligned against sibling NA pattern. The pre-records marker is always a **single-bit byte** (exactly one bit set; semantics unknown — the recognizer accepts the class, not an enumeration, after every new lineage surfaced another power of two): `0x80`/`0x01` on the modern chunked tables, `0x10` on the earlier `02 00 20 00` survey generation (PRSIC1dec1999's 11-member "Employment size ranges"), `0x20` on the `04`-gen long-time-series survey lineage (LFHR Table-023's 10-member "Hours worked"), `0x08` on the `04`-gen criminal-court survey lineage's member-label arrays (accs's **6-slot** "Sex" — `Total/Males/Females/Company/Unknown` plus a **DELETED slot** that retains its label; the record count 6 is the physical slot EXTENT, one more than the descriptor's logical count 5), `0x04` on Table-023's Sex (whose English "Both sexes"/Men/Women block the enumerated set silently dropped, labelling the dimension French) | `ivt_f2_dir_entry_members()` |
 | `[01 01][u16 len-4][01]? <latin1 text>` | **footnote / note / documentation TEXT blob** — a lone free text (e.g. `Renvoi 1 / Ne comprend pas ...`, or the UCR "Mandatory reading" HTML), one per member that cites a note in the geo directory TAIL, or one per DIMENSION directory; **not** a member array | `ivt_f2_dir_is_text_block()` |
 
+**The second row is the first row zero-suppressed.** `81 01` is the §D.0
+storage of the same payload — `[u16 n_slots]` then one `[len][text][00]` record
+per slot, `00 00` for an empty one — so `ivt_f2_text_chunk()` rebuilds the
+payload through `ivt_zs_block()` and reads both rows with one walk. The
+"single-bit marker byte" is the high byte of `n_slots` (the first non-zero byte
+of the payload: `0x01` for 256 slots), and "absent members skipped" is the empty
+records' zero bytes being suppressed; there is nothing to re-align. The records
+may stop short of the payload (a chunk rewritten with fewer labels keeps its
+length — PRVNAIC1dec1998); the bytes past the last slot's record are addressed
+by nothing. 3,078 / 3,078 corpus text fields read this way.
+`ivt_f2_dir_entry_members()` remains for the readers not yet moved onto the
+dictionary (geography).
+
 The text-blob framing reuses the plain `01 01` header, so it is told apart
 **structurally**, by the two things a member array's framing guarantees:
 
@@ -468,6 +555,21 @@ layout.
 ---
 
 ## Change log
+
+- **2026-12-03** — **The declared container.** Four reads moved from inference
+  to the file's own declarations: the header slot table (§B.0; the page
+  directory is slot 1, with its entry count — the `@558` unwrap, the blank-led
+  base walk and the marker-scan directory finder are gone), the dimension
+  record's coordinate width (§D.0a; drives all nesting padding), the field
+  dictionary's `Code` column as the member declaration over every chunk (§E.0),
+  and its text columns as slot-addressed labels (§E.0, §F). Two recognizer
+  changes in §E.1a: an EMPTY slot-table chunk is valid, and the bit-18 "extra
+  byte" is a compact integer — two bytes when the first is ≥ `0x80`
+  (`ba 01`, CACMA3-2). The type-00 sub-A module (`R/suba.R`: stride tiling,
+  reconciliation gate, provisional labels) is deleted — those files' industry
+  axis is declared by its `Code` column like any other
+  (PROVSIC3june1997 slots 96..1672, PRVNAIC1dec1998 {1..20, 1363, 1364}), and
+  its labels are read by slot.
 
 - **2026-12-02** — **The Variable List names the dimensions in full.** Not a
   byte marker: the identity text's `Variable List: ` / `Liste de variables : `

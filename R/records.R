@@ -300,3 +300,29 @@ ivt_f2_dimrec_dims <- function(raw, b) {
   }
   dims
 }
+
+# Each dimension's DECLARED COORDINATE WIDTH, in bits -- the low u16 of the
+# dimension record's type field -- or NULL when the file's master directory
+# names no records block of exactly `m` dimensions.
+#
+# A cell address is the concatenation of one coordinate per dimension, and this
+# is how wide the file made each one: the dimension owns `2^bits` member SLOTS
+# (its `Code` field's chunks hold exactly that many, 830 / 830 corpus
+# dimensions), whether or not that many members exist. It is therefore the
+# padding of every nesting level, presence bits and directory strides alike.
+# Usually `ceil(log2(count))`; where it is wider the file is saying so -- the
+# Business-Register industry dimension declares 11 bits for a few hundred
+# members, which is the "stride of 16" that used to be measured off the page
+# directory, and Table-023's 10 hours classes sit in 5 bits.
+#
+# What used to be read as a set of "u16 count type tags" (0x10, 0x0d, 0x0b ...)
+# is this field: a dimension with more than 255 members is one whose
+# coordinate is wider than 8 bits.
+ivt_f2_dim_bits <- function(raw, m) {
+  b <- ivt_memo(raw, "dimrec_master", function()
+    tryCatch(ivt_f2_dimrec_block(raw), error = function(e) NULL))
+  if (is.null(b) || b$recbytes != IVT_DIMREC_BYTES || b$nrec != m) return(NULL)
+  bits <- as.integer(b$m[5L, ]) + 256L * as.integer(b$m[6L, ])
+  if (any(bits > 30L)) return(NULL)
+  bits
+}
