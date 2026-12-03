@@ -1,4 +1,4 @@
-# canivt 0.5.2
+# canivt 0.6.0
 
 * **Full dimension names on the 2021-era tables.** The writer cuts every
   dimension record name at 15 characters (`"Statistiques (3"`,
@@ -55,6 +55,23 @@
   internet connection" -- and gives the URL to download by hand and the exact
   path in the ivt cache where `get_statcan_ivt()` / `statcan_ivt_download()`
   pick the `.ivt` up, with how to make that cache outlast the session.
+
+* **The 1986 enumeration-area profiles carry `geo_uid`** (#5). Their
+  geography declares its own fields (`Geography desc.` | `Geography code` |
+  `_Sort`), and the 8-digit EA identifier is now read as the declared code
+  rather than as a French name: `ea_profile_1986_2A` / `2B` give 44,042 unique
+  `geo_uid`, none `NA`, matching the 1986 GAF. Their descriptor is found through
+  the master directory instead of a signature scan, so a read no longer raises
+  18 `canivt_descriptor_reloc` warnings.
+
+* **14 more tables are verified in the corpus ledgers** (178 -> 192 rows), with
+  no decoder change beyond the above: the two 1986 EA profiles, the 1981 EA
+  profile 2B, and 1004521, 93-337-X, 93-338-X, 94-581-XCB2006004 / 007,
+  95F0168X, 95F0171X, 95F0182XDB, 95F0495XCB2001004, 98F0173X and 98F0174X.
+  Rows 418-422 of the 1981 EA profile 2B are wrong in StatCan's source file past
+  EA 4,096 (#6); they decode as written.
+
+# canivt 0.5.2
 
 * **The dimension descriptor and the table title are read as records, not as
   text.** Every `81 01` / `81 02` block of the master directory is a block of
