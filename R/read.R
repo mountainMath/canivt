@@ -176,6 +176,10 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   tree -- a member can be listed by several groups (a total, a subtotal
 #'   and a cross-cutting aggregate), which the indentation-derived
 #'   `parent_id` cannot express. `NULL` where the dimension declares none.
+#'   On every table measured, `kind` 1 marks a group whose cells are exactly
+#'   the sum of its members' cells, and `kind` 9 a group that holds values of
+#'   its own (rates, rounded or suppressed counts, overlapping categories);
+#'   canivt reports the tag and computes nothing from it.
 #'
 #'   Where `dqf_note` is present it is accompanied by a `dqf_note_truncated`
 #'   logical flag: StatCan's writer stores each note in a single-byte-length

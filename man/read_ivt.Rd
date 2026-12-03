@@ -78,6 +78,10 @@ file's \code{kind} tag. This is the declared hierarchy and it need not be a
 tree -- a member can be listed by several groups (a total, a subtotal
 and a cross-cutting aggregate), which the indentation-derived
 \code{parent_id} cannot express. \code{NULL} where the dimension declares none.
+On every table measured, \code{kind} 1 marks a group whose cells are exactly
+the sum of its members' cells, and \code{kind} 9 a group that holds values of
+its own (rates, rounded or suppressed counts, overlapping categories);
+canivt reports the tag and computes nothing from it.
 
 Where \code{dqf_note} is present it is accompanied by a \code{dqf_note_truncated}
 logical flag: StatCan's writer stores each note in a single-byte-length

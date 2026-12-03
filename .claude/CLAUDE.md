@@ -361,13 +361,14 @@ chain and the descriptor byte walk are gone.
   correction. **Accepted by design (2026-12-03):** a dimension or geography
   without a parsable `Code` column is reported as the file gives it (loudly);
   do not build a recovery that guesses the codes — the user extracts them.
-- **Group `kind` is not understood.** Declared member groups
-  (`ivt_f2_dim_groups()`, markers.md §E.1b) carry `kind` 1 (Business Register,
-  exact sums) or 9 (everything else); surfaced verbatim, never used as
-  arithmetic. Two smaller unknowns beside it: declared groups and
-  label indentation disagree on some parents (0004 geographies: 2,148 agree,
-  408 differ — both are surfaced, neither reconciled), and one retained slot
-  (PRVNAIC1dec1998 SECTORS) carries a non-zero `_Sort` rank against 3,833
+- **Group `kind` is observed, not declared.** Over all 99 group dimensions
+  (markers.md §E.1b): `kind` 1 = the group cell is the exact sum of its
+  members' cells (33 dimensions, 8.2 M cells, none failing); `kind` 9 = the
+  group member holds its own values (57 of 66 disagree with the sum). Surfaced
+  verbatim, never used as arithmetic. Still unknown beside it: declared groups
+  and label indentation disagree on some parents (0004 geographies: 2,148
+  agree, 408 differ — both are surfaced, neither reconciled), and one retained
+  slot (PRVNAIC1dec1998 SECTORS) carries a non-zero `_Sort` rank against 3,833
   ranked 0.
 - **`Rcpp` fast path** — only if pure-R decode becomes a bottleneck (~5 s for
   7.5 M cells is fine).

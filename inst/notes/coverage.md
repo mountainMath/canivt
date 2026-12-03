@@ -1122,8 +1122,13 @@ Business-Register grids shrink to their declared members (CDNAIC3_LOC-1
 (CDCSDNAIC3dec2006, 5,927 → 5,914 members); `canivt_geo_undeclared`,
 `canivt_chunked_count` and `canivt_container_count` are gone from every row.
 
-**Open on the declared groups** (markers.md §E.1b): what `kind` 1 vs 9
-distinguishes; why declared parents and indentation-derived parents differ on
+**Group `kind`, measured** (markers.md §E.1b): 1 = the group is the exact sum
+of its members (33 dimensions, 8,192,106 cells, none failing); 9 = the group
+member carries its own values (57 of 66 dimensions disagree with the sum).
+Consistent on all 99 dimensions; not stated by the file, so not acted on.
+
+**Open on the declared groups:** why
+declared parents and indentation-derived parents differ on
 408 of 2,556 members of the 0004 geographies (the group names the agricultural
 region where indentation gives the province; some members have no group); and
 the one retained slot with a non-zero rank (PRVNAIC1dec1998 SECTORS).

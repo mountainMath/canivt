@@ -1187,10 +1187,13 @@ hierarchy as the file states it, and it says things label indentation cannot:
 a member can belong to several groups (a total, a subtotal and a cross-cutting
 aggregate all list it), and a dimension with flat labels can be fully
 structured (CDCSDNAIC3dec2006: 5,880 census subdivisions under their census
-divisions; the NAICS axis: Total over 103 sub-sectors). On the Business
-Register tables (`kind = 1`) each group is an exact sum of its members on
-every cell tested; on survey tables of rates and rounded counts (`kind = 9`)
-it is membership, not arithmetic. What `kind` distinguishes is not known.
+divisions; the NAICS axis: Total over 103 sub-sectors). `kind` is 1 or 9, one
+value per file. Under 1 the group is an aggregate: on all 33 such dimensions
+the group's cell equals the sum of its members' cells on every one of 8.2 M
+cells. Under 9 the group member holds values of its own — rates, rounded or
+suppressed counts, overlapping categories — and 57 of 66 such dimensions
+disagree with the sum. So the extra bit reads as "not the sum of its members";
+that is an observation over the corpus, not something the file spells out.
 Surfaced verbatim as `metadata$dimensions[[k]]$groups` (`member_id`,
 `child_id`, `kind`); `parent_id` / `depth` remain the indentation reading.
 

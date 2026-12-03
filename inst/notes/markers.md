@@ -473,7 +473,7 @@ Code" and "Crimes against the person" each list Homicide).
 | groups / links | 2,160 / 22,434 |
 | links to a member another group also lists | 431, in 9 dimensions |
 | self references, blocks failing a gate | 0, 0 |
-| `kind` | 1 on 33 dimensions (the Business Register lineage), 9 on 66 — **what distinguishes them is not known** |
+| `kind` | 1 on 33 dimensions (15 tables, the Business Register lineage), 9 on 66 (27 tables); one value per file — see below |
 
 Gates (`ivt_f2_dim_groups()`): the entry lies inside the directory, the block is
 `81 01` and ends where its entry ends, `(recbytes − 10) %% 4 == 0`, the own-slot
@@ -481,11 +481,29 @@ field equals the pointing slot, `n` matches, every listed slot is live and
 listed once. A failure declines the whole dimension, loudly
 (`canivt_groups_declined`; 0 corpus-wide).
 
-On the `kind = 1` dimensions the group is an exact sum: parent cell == Σ child
-cells on every cell tested (CDNAIC3_LOC-1, CDCSDNAIC3dec2006, CBP2008DA,
-PRNAIC6dec2000 — over 3.1 M comparisons, none failing). `kind = 9` is exact on
-table_5_c-2008 but not on tables of rates or rounded counts, so the group is
-surfaced as membership and never used as arithmetic.
+**What `kind` says** (measured 2026-12-03 over every group of the corpus,
+store-only read, an absent member cell counted as 0):
+
+| | `kind = 1` | `kind = 9` |
+|---|---|---|
+| dimensions / tables | 33 / 15 | 66 / 27 |
+| group cells compared | 8,192,106 | 24,727,840 |
+| group cell == Σ member cells | **8,192,106 (100 %)** | 13,101,008 (53 %) |
+| dimensions exact on every cell | 33 of 33 | 8 of 66 |
+| dimensions with a group cell BELOW its members' sum | 0 | 55 |
+| dimensions with member cells but no group cell | 0 | 18 |
+
+Under `kind = 1` the group is an **aggregate** of its members — exact, and a
+member never has a value where its group has none. Under `kind = 9` the group
+member holds **values of its own**: the tables are rates and averages (LFS,
+income), rounded or suppressed counts (UCR, Census of Agriculture), or lists of
+overlapping categories (accs "Decision": 8 % exact, the group below the sum
+everywhere else), and the eight dimensions that are exact are plain counts
+where the publisher's totals happen to add. PROVINDjune1997 is the one Business
+Register table tagged 9, and it is exact. The reading that fits: bit 0 is
+"group", bit 3 is "the group is not the sum of its members". It is consistent
+on all 99 dimensions, but nothing in the file states it, so the group is
+surfaced as membership with its `kind` verbatim and never used as arithmetic.
 
 ## F. Directory value-entry framings (block-directory entries)
 

@@ -137,9 +137,15 @@ ivt_f2_dim_code_slots_impl <- function(raw, k) {
 # and it is not a tree: a member may sit in several groups ("Total offences",
 # "Total Criminal Code" and "Crimes against the person" all list Homicide), and
 # a table with no label indentation at all still declares it (5,880 census
-# subdivisions under their divisions). `kind` is 1 or 9 over the corpus; on
-# every kind-1 group measured the group's cells are exactly the sum of its
-# members' cells. What separates 9 from 1 is not known, so it is passed on.
+# subdivisions under their divisions). `kind` is 1 or 9 over the corpus, one
+# value per FILE. Measured over every group: under kind 1 the group's cell is
+# exactly the sum of its members' cells (33 dimensions, 8.2 M cells, none
+# failing, and never a member cell without its group cell) -- the group is an
+# aggregate. Under kind 9 the group member carries values of its own (57 of 66
+# dimensions disagree with the sum, in both directions): rates, rounded or
+# suppressed counts, overlapping categories. So 9 = 1 + a bit that reads as
+# "not an aggregate of its members". That is an observation, not a
+# declaration we can verify, so `kind` is passed on and nothing is computed.
 #
 # Returns a data frame `member_id`, `child_id` (1-based member ids), `kind`,
 # NULL when the dimension declares no group. Gated per dimension: every block
