@@ -54,7 +54,7 @@
 "CRO0163850_CT6",1,"183e0a2d54669f8aa690c38f280d33a5","canivt_geo_custom","a427282d4e10169043b346c5ce38cf85","canivt_geo_custom"
 "CRO0163850_CT7",13,"725bd6c66a0a36d48b941d8d8ff6ab71","",NA,NA
 "CMHC2016_movers_T1",8,"5b39358dfbb490d9e1cc84c810e47628","canivt_geo_custom","ca302abd2f96de519572ff5e54ba7282","canivt_geo_custom"
-"CMHC2016_movers_T2",9,"79ebbc5c462394dce064c096d346fe5d","canivt_descriptor_from_slots|canivt_geo_custom",NA,NA
+"CMHC2016_movers_T2",9,"79ebbc5c462394dce064c096d346fe5d","canivt_geo_custom",NA,NA
 "CMHC2016_movers_T3",6,"1ccf3332634ee7da450078b0edd94e2f","canivt_geo_custom",NA,NA
 "CRO0166131_CT1_1",1,"e2e3422c8d48daa5439b3c8ece5b9ff8","canivt_geo_custom","3f4b8e89a4c2de5ec8da48fdaa6b4e72","canivt_geo_custom"
 "EO2654_2011_Van",3433,"384a3f097f9724110f6c6b7f9d386f94","canivt_fallback|canivt_geo_unparsed","00db4d6432364357d3d89ac3826a28ae","canivt_fallback|canivt_geo_unparsed"
@@ -64,7 +64,7 @@
 "CBP2010DA",45383,"eb2fe838e4513f5708cb4c645e8865e7","canivt_geo_bare_codes",NA,NA
 "SP3_PAWNKX_CDNAIC3_LOC-1",314,"5845e15bc979d65e2b57cdb2daed41d9","canivt_chunked_count|canivt_geo_datadim",NA,NA
 "SP3_6OXWOP_ucr2.2_3-2006",1,"909ade481d1bb04cfc07d26676c6a931","canivt_geo_by_name|canivt_geo_datadim",NA,NA
-"SP3_HHP4CZ_h2530002-1974-2010",1,"c454e45e06f94142370648f0818cc81d","canivt_descriptor_from_slots|canivt_geo_datadim",NA,NA
+"SP3_HHP4CZ_h2530002-1974-2010",1,"c454e45e06f94142370648f0818cc81d","canivt_geo_datadim",NA,NA
 "SP3_C2YSID_Table-051",1,"c454e45e06f94142370648f0818cc81d","canivt_fallback|canivt_geo_datadim",NA,NA
 "SP3_GPVU3L_00060104",0,"dded9ca62107f3b8372595b816a31551","canivt_fallback",NA,NA
 "SP3_GPVU3L_00060108",0,"dded9ca62107f3b8372595b816a31551","canivt_fallback",NA,NA
@@ -101,7 +101,7 @@
 "SP3_NAZQV2_Table-023",11,"843bc530ff9148e1ed8ba24a714df5c1","canivt_fallback|canivt_geo_datadim",NA,NA
 "SP3_WLOGGX_00040200",2568,"19eae1422d0b7eb7e63261697f690dd4","canivt_geo_datadim",NA,NA
 "SP3_WLOGGX_00040207",2568,"19eae1422d0b7eb7e63261697f690dd4","canivt_geo_datadim",NA,NA
-"SP3_MRVVPK_accs-number-of-cases-and-charges-by-type-of-decision-1994-1995-to-2009-2010",17,"1cd83ad65b3b9374c19325b99ec06cc0","canivt_descriptor_lenient|canivt_geo_by_name|canivt_geo_datadim",NA,NA
+"SP3_MRVVPK_accs-number-of-cases-and-charges-by-type-of-decision-1994-1995-to-2009-2010",17,"1cd83ad65b3b9374c19325b99ec06cc0","canivt_geo_by_name|canivt_geo_datadim",NA,NA
 "SP3_PPDO7R_b34csd_1",5544,"3c267a4f99028aef63c6ce2679568531","canivt_chunked_count",NA,NA
 "SP3_H7WG5V_EDDTAB16",0,"dded9ca62107f3b8372595b816a31551","canivt_chunked_count|canivt_fallback",NA,NA
 "SP3_NIQKF5_95f0487xcb01003",1585,"481b918f286564f77b3cef1655a527d1","",NA,NA

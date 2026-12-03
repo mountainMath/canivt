@@ -256,8 +256,9 @@ test_that("dimensions carry French labels + a French dimension name", {
   expect_equal(length(ten$members_fr), length(ten$members))
   expect_equal(trimws(ten$members[2]), "Owner")
   expect_equal(trimws(ten$members_fr[2]), "Propriétaire")
-  # the Statistics dimension has no "Total - ..." member, so no French name
-  expect_true(is.na(m$dimensions[[5]]$name_fr))
+  # the Statistics dimension has no "Total - ..." member; its French name comes
+  # from the doubled-name records, which the 2021 writer cuts at 15 characters
+  expect_equal(m$dimensions[[5]]$name_fr, "Statistiques (3")
   # exposed on the metadata list
   expect_equal(m$dimension_names_fr[7], ten$name_fr)
 })
@@ -277,8 +278,9 @@ test_that("ivt_tidy language = 'fr' emits French labels and column names", {
   expect_true(ten_fr %in% names(frl))
   expect_false("Tenure including presence of mortgage payments and subsidized housing" %in%
                  names(frl))
-  # the Statistics dimension has no French name -> English column name fallback
-  expect_true("Statistics" %in% names(frl))
+  # the Statistics dimension's French name is its (15-character) record name
+  expect_true("Statistiques (3" %in% names(frl))
+  expect_false("Statistics" %in% names(frl))
   expect_error(ivt_tidy(tab, language = "de"), "language")
 })
 

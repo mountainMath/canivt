@@ -92,8 +92,9 @@ every pointer resolves to a block directory of the same 8-byte entry shape
 (`[u32 off][u16 len][u16 len]`) as the page directory:
 
 ```
-u32 @544  → the MASTER directory (at offset 992; ~10 entries covering the whole
-            file: the EN/FR title blocks, the descriptor as TWO entries — [2] its
+u32 @544  → the MASTER directory (at offset 992; a FIXED table of 16 entry
+            slots, null slots (0,0), entries [u32 off][u16 used][u16 allocated]
+            -- see "The master directory" below -- covering the whole file: the EN/FR title blocks, the descriptor as TWO entries — [2] its
             dimension-records block `81 02 <ndim> 00 <u16 len>` and [3] its
             14–16 byte head `81 01 20 00 f0 ..`, normally adjacent (head
             first) but separately addressed — the EN/FR identity/notes blobs
@@ -884,6 +885,25 @@ candidate entry only when its record count equals the next expected chunk size
 256 + 256 + 256 + 57 per language, all 825 EN labels exact against the B2020
 viewer's row list.
 
+### The master directory
+
+`@544` points at a **fixed table of 16 eight-byte entry slots** (128 bytes):
+`[u32 off][u16 used][u16 allocated]`, a null slot written `(0, 0)`. Measured over
+the corpus (#9): no block starts within 128 bytes of the pointer (174 tables put
+the first block exactly at +128), every non-null entry among the 16 is
+well-formed, and what follows the 16th is not an entry (on 1003011 a "17th"
+would point at offset 721153, length 1). `ivt_f2_master_dir()` therefore reads
+exactly `IVT_MASTER_SLOTS = 16` entries, relaxed: a null slot is skipped and a
+`used < allocated` entry is kept like any other, where the page directory's
+sentinel rule would stop at it.
+
+The older reader stopped at the first entry whose two u16s differed, the page
+directory's end-of-table sentinel. In the master directory that is an ordinary
+block written short of its allocation (`[14 used][120 allocated]` on the 1986
+EA profiles), and stopping there truncated the directory on **77 of 192**
+tables, which lost their title blocks, descriptor records and FR blobs. The
+per-caller "re-read relaxed" workaround in `ivt_f2_descriptor_offset()` is gone.
+
 ### Identity via the master directory
 
 The modern tables carry an inline `Product ID: … Title: …` text and the legacy
@@ -892,7 +912,11 @@ exports out-of-line title blocks at header `@40`/`@48`. The 1981 profile has
 `"<product_id>\r\n<title>"` blobs as **master-directory entries** (EN and FR).
 `ivt_f2_master_identity()` (read-f2.R) reads them when both other sources come
 up empty — this also fills the previously-NA identity on the 1996 and 2016
-`98-400-X` tables.
+`98-400-X` tables. The bare form's first line is taken as a product id only when
+it is ONE token of at most 40 characters: with the full directory,
+SP3_ZQENRG_EMPLOY1 exposes a `01 01` documentation blob opening
+`"TABLE SUMMARY\r\nQuality of data:"`, a heading, not an identity. Its title
+then comes from the title block.
 
 ## Zero-suppressed records (the `81 01` / `81 02` blocks)
 
@@ -981,6 +1005,31 @@ signature. The fields are not decoded.
 
 A fourth shape, `81 02 <n> 00 20 00` (32-byte records, master-directory row
 [6]/[7]), fits the storage rule and is otherwise unread.
+
+**The doubled-name records** — `81 02 02 00 56 00`: in each dimension's slot
+directory, the dimension's NAME as **two 86-byte records, English then
+French** (all 803 such blocks in the corpus hold exactly two):
+
+```
+bytes  0-17   char  short name, NUL-terminated
+bytes 18-19   u16   unidentified -- NOT a language code (1/2 on 748 blocks,
+                    but 0/0, 2/1, 1/3, 2/2, 2/3, 8/8 on the rest; read as one,
+                    the accs "Fiscal year / L'année" pair swaps languages)
+bytes 20-23   2×u16 unidentified
+bytes 32-33   u16   50, the description field's width
+bytes 34-83   char  description, NUL-terminated
+```
+
+`ivt_f2_namerec()` reads it; the name is picked from the two text fields by the
+same rule as the 82-byte dimension record (`ivt_zs_name_pick()`). Bytes after a
+field's NUL are stale buffer contents ("SEX\0ods"); read as text without the
+mask they ran together into the French names "SEXods" and "erPériodes"
+(SP3_GPVU3L_00060129). `ivt_f2_dim_name_fr_marker()` takes the French name from
+these records. **Caveat:** the 2021 writer cuts both fields at 15 characters
+("Statistics (3C)" / "Statistiques (3"), and a cut name cannot be told from a
+complete 15-character one ("Unité de mesure"), so it is returned as written. The
+old text strip survives only for a marker whose block does
+not decode, loudly (`canivt_name_fr_text`, which no corpus table raises).
 
 ## The older `02 00 20 00` survey-generation container
 

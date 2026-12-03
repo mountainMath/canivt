@@ -1,5 +1,21 @@
 # canivt 0.5.2
 
+* **The master directory is read in full** (#9). Header `@544` points at a
+  fixed table of 16 entry slots whose entries are `[used][allocated]`; the old
+  reader stopped at the first block written short of its allocation, which cut
+  the directory off on 77 of the 192 corpus tables. Those tables gain the title
+  blocks, dimension records and French blobs the cut-off hid: 17 table titles
+  that read `NA` are filled (every corpus table now has one), dimension types
+  and five tables' dimension names are corrected, and four tables lose a descriptor or footnote fallback warning. No
+  member, count or cell changes.
+
+* **French dimension names are read from their records**, not as text. A
+  dimension's name block is two 86-byte zero-suppressed records, English then
+  French; read as text it produced names such as `"SEXods"` and
+  `"erPériodes"`. `metadata$dimension_names_fr` gains or corrects names on
+  128 tables (`"Profil des régi"` is now `"Profil des régions
+  métropolitaines de recensement"`).
+
 * **A catalogue snapshot ships with the package** (#1). When there is no cached
   catalogue and the live index cannot be scraped -- no connection, StatCan's
   browser check refusing a client without `safeconduct`, or `rvest` / `xml2`

@@ -194,7 +194,8 @@ the corpus's master directories name fit (313 `81 02`, 477 `81 01`).
 | `81 01 04 03` (772 bytes) | **title block**: `[char sig 7 = "FACET0<digit>"][char title 255][char source 255][char series 255]` — rows [1] (EN) and [8]/[9] (FR) | `ivt_f2_title_blocks()` |
 | `81 01 c3 00` (195 bytes) | the `02`-generation title block: `[sig 7][title 60][source 64][series 64]` | `ivt_f2_title_blocks()` |
 | `81 01 20 00` | the 32-byte descriptor head; §D's "signature" bytes `f0 .. .. 80` are its mask | located only (`ivt_f2_is_descriptor()`) |
-| `81 02 <n> 00 20 00`, `81 02 02 00 56 00` | 32- and 86-byte records | fit the storage; fields not read |
+| `81 02 02 00 56 00` | **86-byte doubled-name record**, two per block, EN then FR: `[char short name 18][u16 ? (NOT a language code)][2×u16 ?][8 ?][u16 50][char description 50][2 ?]` | `ivt_f2_namerec()` |
+| `81 02 <n> 00 20 00` | 32-byte records | fit the storage; fields not read |
 
 The text walk of §D reads the same dimension records *without* the mask, which
 is where its special cases came from: a u8-or-u16 count (one u32 whose zero high
@@ -450,6 +451,12 @@ per-dimension **block directories** and the **master directory**; the two u16 si
 fields agree (equality is the end-of-table sentinel), the offset is in range.
 Recognizer `ivt_dir_entry()` (page dir) / `ivt_f2_read_dir_at()` (block dirs).
 
+The **master directory** (`@544`) is the exception to the sentinel: it is a fixed
+table of **16 slots**, null slots `(0, 0)`, and its two u16s are `[used]
+[allocated]`, which differ on a block written short of its allocation. It is read
+as exactly 16 entries, relaxed (`ivt_f2_master_dir()`, `IVT_MASTER_SLOTS`); the
+strict read stopped early on 77 of 192 tables (#9).
+
 ## J. In-page presence bitmap (structural, not a fixed byte)
 
 The "present" marker over the innermost dimension of bit-width `n` is `2^n − 2`
@@ -462,6 +469,10 @@ layout.
 
 ## Change log
 
+- **2026-12-02** — **The master directory is 16 fixed slots** (§I), read
+  relaxed; the sentinel read truncated it on 77 of 192 tables (#9). **The
+  `81 02 02 00 56 00` doubled-name block is two 86-byte records, EN then FR**
+  (§D.0), read by `ivt_f2_namerec()`; bytes 18–19 are not a language code.
 - **2026-11-10** — **The `81 01` / `81 02` blocks are zero-suppressed
   fixed-width records** (§D.0). A mask of one bit per record byte, then the
   non-zero bytes. The dimension descriptor is an 82-byte record per dimension

@@ -205,6 +205,57 @@ ivt_f2_dimrec_block <- function(raw, D = NULL) {
   NULL
 }
 
+# A record's name from its two text fields: the description when the short name
+# is empty or a leading copy of it, otherwise the short name (the rule is spelled
+# out at `ivt_f2_dimrec_dims()`; the doubled-name records use it too).
+ivt_zs_name_pick <- function(short, desc) {
+  if (!nzchar(short)) desc
+  else if (nzchar(desc) && startsWith(desc, short)) desc
+  else short
+}
+
+# ---- the doubled-name records --------------------------------------------------
+#
+# A dimension's slot directory carries its NAME as one `81 02 <nrec> 56 00`
+# block of TWO 86-byte records, English then French:
+#
+#     bytes  0-17   char  short name, NUL-terminated
+#     bytes 18-19   u16   unidentified (1/2 on 748 of the corpus's 803 blocks,
+#                         but also 0/0, 2/1, 1/3, 8/8 -- NOT a language code:
+#                         read as one, "Fiscal year / L'année" swaps languages)
+#     bytes 20-23   2 u16 (unidentified; 6/4 EN and 7/5 FR on the accs table)
+#     bytes 32-33   u16   50, the description field's width
+#     bytes 34-83   char  description, NUL-terminated
+#
+# Read as text, the block's zero suppression and the bytes left in each field
+# past its NUL ran together: "SEX\0ods" + "Sex\0ods\0nd Provinces" read as
+# "SEXods", and stripping the English name off a combined run produced the
+# French "erPériodes" (SP3_GPVU3L_00060129).
+IVT_NAMEREC_BYTES <- 86L
+# The 2021 writer cuts BOTH fields at 15 characters ("Statistics (3C)" /
+# "Statistiques (3"), so a 15-character name with no longer description may be a
+# prefix -- or complete ("Unité de mesure"): the block cannot tell them apart,
+# and the name is returned as written.
+
+# The records of the doubled-name block at `off`: a data frame (lang, name,
+# short_name, description), or NULL when `off` is not such a block (two 86-byte
+# records) or the block does not end at `end` (when given). `lang` is the
+# record's POSITION: every one of the corpus's 803 blocks holds the pair in
+# English-French order.
+ivt_f2_namerec <- function(raw, off, end = NULL) {
+  b <- ivt_zs_block(raw, off)
+  if (is.null(b) || b$recbytes != IVT_NAMEREC_BYTES || b$nrec != 2L) return(NULL)
+  if (!is.null(end) && b$end != end) return(NULL)
+  out <- lapply(1:2, function(k) {
+    r <- b$m[, k]
+    lang <- k
+    short <- ivt_zs_string(r[1:18]); desc <- ivt_zs_string(r[35:84])
+    data.frame(lang = as.integer(lang), name = ivt_zs_name_pick(short, desc),
+               short_name = short, description = desc, stringsAsFactors = FALSE)
+  })
+  do.call(rbind, out)
+}
+
 # The dimensions as the records block declares them: a list of
 # list(name, count, type, double01 = FALSE, short_name, description), or NULL
 # when a record carries no usable name or count.
@@ -233,9 +284,7 @@ ivt_f2_dimrec_dims <- function(raw, b) {
     if (count > .Machine$integer.max) return(NULL)
     short <- ivt_zs_string(r[13:28]); desc <- ivt_zs_string(r[29:78])
     if (!nzchar(short) && !nzchar(desc)) return(NULL)
-    name <- if (!nzchar(short)) desc
-            else if (nzchar(desc) && startsWith(desc, short)) desc
-            else short
+    name <- ivt_zs_name_pick(short, desc)
     if (identical(name, short) && sum(r[13:28] != 0L) >= 15L) {
       if (is.null(slots)) slots <- ivt_f2_dim_slots(raw, m = 32L)
       mk <- tryCatch(ivt_f2_dim_marker_name(raw, k, slots),

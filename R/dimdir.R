@@ -1213,11 +1213,24 @@ ivt_f2_geo_dir_span <- function(raw) {
 IVT_HDR_MASTER_SLOT <- 544L   # u32 -> the master (whole-file section) directory
 IVT_HDR_DQF_SLOT    <- 712L   # u32 -> the data-quality-flag legend directory
 
+# The master directory is a FIXED table of 16 slots (128 bytes), each
+# `[u32 off][u16 used][u16 allocated]`, null slots `(0, 0)`. Its size is the
+# bound, so the allocation field is read as what it is -- any `allocated >= used`
+# -- instead of doubling as the end-of-table sentinel: the strict `len2 == len`
+# rule stopped at the first `[used][allocated]` entry (the 1986 EA profiles'
+# descriptor head is 14 of 120) and lost every slot after it, on 77 of the 192
+# corpus tables. Measured over the corpus: no listed block starts within 128
+# bytes of the pointer (174 tables exactly at 128), every non-null entry of the
+# 16 is well-formed, and past slot 16 the bytes are whatever follows (1003011's
+# "slot 17" is `off 721153, len 1`) -- which is why a relaxed read needs a bound.
+IVT_MASTER_SLOTS <- 16L
+
 # The master directory's (off, len) entries, or NULL.
 ivt_f2_master_dir <- function(raw) {
   ptr <- rd_u32(raw, IVT_HDR_MASTER_SLOT)
   if (is.na(ptr) || ptr < 1L) return(NULL)
-  d <- ivt_f2_read_dir_at(raw, ptr, max_entries = 24L)
+  d <- ivt_f2_read_dir_at(raw, ptr, max_entries = IVT_MASTER_SLOTS,
+                          relaxed = TRUE)
   if (is.null(d) || nrow(d) < 3L) return(NULL)
   d
 }

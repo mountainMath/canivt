@@ -291,7 +291,10 @@ ivt_f2_master_identity <- function(raw) {
     # the title.
     if (grepl("^(Title|Titre)\\s*:?$", p[1L], ignore.case = TRUE)) {
       cand[[length(cand) + 1L]] <- c(NA_character_, p[2L])
-    } else if (nchar(p[1L]) <= 40L) {
+    } else if (nchar(p[1L]) <= 40L && !grepl("[[:space:]]", p[1L])) {
+      # a product id is ONE token ("97-570-X1981004", "93-337-X"); a first line
+      # with a space is a heading, e.g. the "TABLE SUMMARY\r\nQuality of data:"
+      # documentation blob of SP3_ZQENRG_EMPLOY1, which the title block names
       cand[[length(cand) + 1L]] <- c(p[1L], p[2L])
     }
   }

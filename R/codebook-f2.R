@@ -227,15 +227,19 @@ ivt_f2_codebook_dim_markers <- function(raw, search_start) {
   data.frame(offset = off, name = nm, stringsAsFactors = FALSE)
 }
 
-# The FRENCH dimension name from the codebook doubled-name marker, given the English
-# name. `ivt_f2_total_name()` recovers `name_fr` from a "Total - <name>" first member
-# (census dimensions), but the FACET / quantity dimensions of the `02 00 20 00` survey
-# tables have no such member -- their French name lives only in the `81 02 02 00`
-# doubled-name marker, stored as a combined "<EN><FR>" run right after the English copy
-# ("QuantifierQuantificateur"). Strip the known English prefix to recover the French.
-# Guarded so the modern doubled-EN markers ("SexSex") are rejected (`fr == en`): this
-# only supplies a name_fr that DIFFERS from the English, so it never corrupts a
-# correctly-doubled name and only fills what `ivt_f2_total_name()` left NA.
+# The FRENCH dimension name from the dimension's doubled-name marker. The
+# FACET / quantity dimensions of the `02 00 20 00` survey tables have no
+# "Total - <name>" member for `ivt_f2_total_name()` to read; their French name
+# lives only in the `81 02 02 00` block, a zero-suppressed pair of 86-byte
+# records, EN and FR (`ivt_f2_namerec()`). The FR record's name is returned when
+# it differs from the English one -- a modern census marker repeats the English
+# ("Sex" / "Sex"), and that is not a French name. A block that decodes is the
+# answer, NA included. (On 2021 tables the record may be cut at 15 characters,
+# "Statistiques (3"; see `ivt_f2_namerec()`.)
+#
+# Only where no record block decodes does the old text read run, loudly: it
+# strips the English name off the printable run that follows the marker
+# ("QuantifierQuantificateur").
 # `raw` is the dimension's own doubled-name DIRECTORY ENTRY window (located by
 # `ivt_f2_dir_marker_entry()`; see `ivt_f2_dim_members_from_dir()`), not the whole
 # file -- the marker is a directory row, so there is nothing to search the file for.
@@ -245,6 +249,14 @@ ivt_f2_dim_name_fr_marker <- function(raw, en_name) {
   if (n < 8L) return(NA_character_)
   hits <- which(v[seq_len(n - 3L)] == 0x81L & v[2:(n - 2L)] == 0x02L &
                 v[3:(n - 1L)] == 0x02L & v[4:n] == 0x00L)
+  for (m in hits) {
+    nr <- ivt_f2_namerec(raw, m - 1L)
+    if (is.null(nr)) next
+    fr <- nr$name[nr$lang == 2L]
+    if (length(fr) != 1L || !nzchar(fr) || fr == en_name ||
+        fr == nr$name[nr$lang == 1L][1L]) return(NA_character_)
+    return(fr)
+  }
   for (m in hits) {
     seg <- raw[(m + 4L):min(n, m + 200L)]
     b <- as.integer(seg)
@@ -257,7 +269,12 @@ ivt_f2_dim_name_fr_marker <- function(raw, en_name) {
       if (startsWith(run, en_name)) {
         fr <- trimws(substr(run, nchar(en_name) + 1L, nchar(run)))
         if (nchar(fr) >= 3L && fr != en_name && grepl("^[[:alpha:]]", fr) &&
-            !grepl("[0-9]", fr)) return(fr)
+            !grepl("[0-9]", fr)) {
+          ivt_fallback(sprintf(
+            "French name of dimension \"%s\" read as text after its doubled-name marker.",
+            gsub("([{}])", "\\1\\1", en_name)), "canivt_name_fr_text")
+          return(fr)
+        }
       }
     }
   }
@@ -3084,28 +3101,15 @@ ivt_f2_descriptor_offset <- function(raw) {
   # relocation is not a content heuristic and stays quiet (custom-order exports
   # legitimately point @32 at the identity block). Only the signature scan below,
   # a content search, is a loud fallback.
-  # The strict directory read takes a `[used][allocated]` entry for the end of
-  # the table; the 1986 EA profiles store their descriptor head as 14 bytes used
-  # of 120 allocated, so the strict read stops at row 2 and never reaches it.
-  # When the strict directory names no descriptor, re-read it accepting any
-  # allocation >= the used length: still the header-anchored directory, still
-  # bounded to its 24 entries, and every row still has to pass the signature.
-  md_read <- function(relaxed) {
-    if (!relaxed) return(tryCatch(ivt_f2_master_dir(raw), error = function(e) NULL))
-    ptr <- rd_u32(raw, IVT_HDR_MASTER_SLOT)
-    if (is.na(ptr) || ptr < 1L) return(NULL)
-    tryCatch(ivt_f2_read_dir_at(raw, ptr, max_entries = 24L, relaxed = TRUE),
-             error = function(e) NULL)
-  }
-  for (relaxed in c(FALSE, TRUE)) {
-    md <- md_read(relaxed)
-    if (is.null(md)) next
-    for (r in seq_len(nrow(md))) {
-      off <- as.integer(md[r, "off"])
-      if (ivt_f2_is_descriptor(raw, off)) {
-        rec <- ivt_f2_detached_records(raw, md, r)
-        return(if (is.na(rec)) off else rec)
-      }
+  # (The 1986 EA profiles' descriptor head is a `[14 used][120 allocated]` entry;
+  # the master directory reads allocations as such, so it is listed like any
+  # other -- see `IVT_MASTER_SLOTS`.)
+  md <- tryCatch(ivt_f2_master_dir(raw), error = function(e) NULL)
+  for (r in seq_len(if (is.null(md)) 0L else nrow(md))) {
+    off <- as.integer(md[r, "off"])
+    if (ivt_f2_is_descriptor(raw, off)) {
+      rec <- ivt_f2_detached_records(raw, md, r)
+      return(if (is.na(rec)) off else rec)
     }
   }
   hit <- ivt_f2_scan_descriptor(raw)
