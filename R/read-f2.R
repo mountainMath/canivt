@@ -13,26 +13,136 @@
 #' @noRd
 NULL
 
-# Parse the header "Variable List" into (name, count) pairs (modern format only;
-# the legacy format has none). The Variable List is in DISPLAY order, which need
-# not match the descriptor's storage order (in 98-10-0241 they differ), so it is
-# matched to descriptor dimensions by count, not position. Names can themselves
-# contain commas (e.g. "Age (in single years), average age and median age (128)"),
-# but each entry ends in a "(<count>[<flags>])" hint (e.g. "(13)", "(3C)"), so we
-# split only after those hints and read the count from each. Returns a data frame
-# (name, count) or NULL when there is no inline Variable List.
-ivt_f2_vl_pairs <- function(raw) {
-  head <- ivt_header_text(raw)
-  m <- regmatches(head, regexec("Variable List:?[ \t]*([^\r\n]+)", head))[[1]]
-  if (length(m) < 2L) return(NULL)
-  marked <- gsub("(\\([0-9]+[A-Za-z]*\\))[ \t]*,[ \t]*", "\\1@@DIM@@", m[2])
-  parts <- trimws(strsplit(marked, "@@DIM@@", fixed = TRUE)[[1]])
-  parts <- parts[nzchar(parts)]
-  if (!length(parts)) return(NULL)
-  count <- suppressWarnings(as.integer(
-    sub(".*\\(([0-9]+)[A-Za-z]*\\)[ \t]*$", "\\1", parts)))
-  name <- trimws(sub("[ \t]*\\([0-9]+[A-Za-z]*\\)[ \t]*$", "", parts))
-  data.frame(name = name, count = count, stringsAsFactors = FALSE)
+# The table's own dimension names: the identity text's "Variable List:" /
+# "Liste de variables :" lines. The 2021-era writer cuts every dimension RECORD
+# name (the 82-byte descriptor record and the 86-byte doubled-name record, both
+# fields) to 15 characters, so these two lines are the only place the file states
+# the full names -- with the member-count suffix the StatCan column names carry
+# ("Statistics (3C)", "Gender (3a)"; a one-member dimension may carry none:
+# "Percent"). Names are kept WITH the suffix.
+#
+# Nothing in the list addresses a dimension (it is in display order, not
+# descriptor order), so an entry is tied to its dimension by what the dimension's
+# own record says about it:
+#   * the record's member count equals the entry's suffix number, and
+#   * the record name IS the writer's cut of the entry: its first 15 characters,
+#     trailing spaces trimmed ("Population and" for "Population and dwelling
+#     counts (7)"). Where two names would cut alike (on 14 characters), the writer
+#     inserts one "." into one of them before cutting ("Economic. famil",
+#     "Ethni.c or cult", "Census. family"); such a record, the "." removed, is the
+#     entry's first 14 characters.
+#   * an entry without a suffix must EQUAL a record name.
+# The pairing must be one-to-one over every entry, or the list is not adopted.
+# Dimensions the list does not name (Geography, sometimes another) keep their
+# record name. The French line pairs POSITIONALLY with the English one (the two
+# lines carry the same entries in the same order); gated on identical suffixes.
+IVT_VL_SUFFIX <- "\\(([0-9]+)[A-Za-z]*\\)$"
+IVT_VL_CUT <- 15L
+
+# The two list lines, decoded as Windows-1252 (the writer's code page: its
+# apostrophe is 0x92). NULL entries when absent.
+ivt_f2_vl_lines <- function(raw) {
+  b <- raw[seq_len(min(length(raw), 65536L))]
+  b[b == as.raw(0L)] <- as.raw(0x20)
+  txt <- rawToChar(b); Encoding(txt) <- "bytes"
+  grab <- function(lab) {
+    m <- regmatches(txt, regexpr(paste0(lab, "[^\r\n]*"), txt, useBytes = TRUE))
+    if (!length(m)) return(NULL)
+    s <- iconv(sub(paste0("^", lab), "", m, useBytes = TRUE), "CP1252", "UTF-8")
+    if (is.na(s)) return(NULL)
+    s <- trimws(s)
+    if (nzchar(s)) s else NULL
+  }
+  list(en = grab("Variable List:[ \t]*"), fr = grab("Liste de variables[ \t]*:[ \t]*"))
+}
+
+# Split a list line into entries. A name may itself contain ", " ("Highest
+# certificate, diploma or degree (6A)"), so a comma ends an entry only after a
+# count suffix, or after text that is exactly the record name of a ONE-member
+# dimension (`closers`) -- the only kind that can go without a suffix ("Percent,
+# Census year (2)" is two entries). Longer record names are not closers: they
+# may be cuts, and a cut can end at a comma ("Âge (en années)"). NULL when the
+# line does not end on an entry boundary.
+ivt_f2_vl_split <- function(s, closers) {
+  out <- character(0); cur <- NULL
+  for (x in strsplit(s, ", ", fixed = TRUE)[[1]]) {
+    cur <- if (is.null(cur)) x else paste(cur, x, sep = ", ")
+    t <- trimws(cur)
+    if (grepl(IVT_VL_SUFFIX, t) || t %in% closers[!is.na(closers)]) { out <- c(out, t); cur <- NULL }
+  }
+  if (!is.null(cur) && nzchar(trimws(cur))) return(NULL)
+  out
+}
+
+# Is record name `rec` the writer's cut of entry `ent`?
+ivt_f2_vl_cut_match <- function(rec, ent) {
+  if (is.null(rec) || is.na(rec) || !nzchar(rec)) return(FALSE)
+  if (!grepl(IVT_VL_SUFFIX, ent)) return(rec == ent)
+  if (rec == trimws(substr(ent, 1L, IVT_VL_CUT), "right")) return(TRUE)
+  d <- gregexpr(".", rec, fixed = TRUE)[[1]]
+  head14 <- trimws(substr(ent, 1L, IVT_VL_CUT - 1L), "right")
+  any(vapply(d[d > 0L], function(i)
+    paste0(substr(rec, 1L, i - 1L), substring(rec, i + 1L)) == head14, logical(1)))
+}
+
+ivt_f2_vl_suffix <- function(x)
+  ifelse(grepl(IVT_VL_SUFFIX, x), sub(paste0(".*", IVT_VL_SUFFIX), "\\0", x), "")
+
+# Per-dimension full names from the list: list(en, fr), character vectors over
+# ALL descriptor dimensions, NA where the list names no dimension. NULL when the
+# table has no list. `rec_fr` holds each dimension's French record name (the
+# doubled-name record), used to close a French entry without a suffix. The
+# French entries are tied to dimensions by POSITION and identical suffixes only:
+# their text is the file's own and need not agree with the record (98-10-0660's
+# list reads "Première lange officielle parlée (5)" over a "Première langue"
+# record).
+ivt_f2_vl_names <- function(raw, d, gd, rec_fr = NULL) {
+  ln <- ivt_f2_vl_lines(raw)
+  if (is.null(ln$en)) return(NULL)
+  n <- length(d$dims)
+  idx <- setdiff(seq_len(n), gd)
+  rn <- vapply(d$dims, function(x) if (is.null(x$name)) NA_character_ else x$name, "")
+  rc <- vapply(d$dims, function(x) as.numeric(x$count), 0)
+  if (is.null(rec_fr)) rec_fr <- rep(NA_character_, n)
+  out <- list(en = rep(NA_character_, n), fr = rep(NA_character_, n))
+  one <- idx[rc[idx] == 1]                    # the dimensions that may lack a suffix
+  ee <- ivt_f2_vl_split(ln$en, rn[one][!is.na(rn[one])])
+  fail <- function(why) {
+    ivt_fallback(paste0("The Variable List was not adopted (", why, "); dimension ",
+                        "names stay as the records write them."), "canivt_vl_names")
+    NULL
+  }
+  if (!length(ee)) return(fail("no entry boundary"))
+  cand <- lapply(ee, function(e) {
+    num <- if (grepl(IVT_VL_SUFFIX, e))
+      as.numeric(sub(paste0(".*", IVT_VL_SUFFIX), "\\1", e)) else NA
+    idx[vapply(idx, function(i) (is.na(num) || rc[i] == num) &&
+                 ivt_f2_vl_cut_match(rn[i], e), logical(1))]
+  })
+  a <- rep(NA_integer_, length(ee))
+  repeat {
+    s <- which(is.na(a) & lengths(cand) == 1L)
+    if (!length(s)) break
+    for (j in s) if (is.na(a[j]) && length(cand[[j]]) == 1L) {
+      a[j] <- cand[[j]]
+      cand[-j] <- lapply(cand[-j], setdiff, a[j])
+    }
+  }
+  if (anyNA(a) || anyDuplicated(a))
+    return(fail(sprintf("%d of %d entries pair one-to-one with a dimension record",
+                        sum(!is.na(a)), length(ee))))
+  out$en[a] <- ee
+  if (!is.null(ln$fr)) {
+    ff <- ivt_f2_vl_split(ln$fr, c(rec_fr[one], rn[one]))
+    ff <- ff[!is.na(ff)]
+    ok <- length(ff) == length(ee) &&
+      identical(ivt_f2_vl_suffix(ff), ivt_f2_vl_suffix(ee))
+    if (ok) out$fr[a] <- ff
+    else ivt_fallback(paste("The French Variable List does not pair with the",
+                            "English one; French dimension names stay as before."),
+                      "canivt_vl_names")
+  }
+  out
 }
 
 # The plaintext "Variables:" enumeration block that the custom-order exports
@@ -111,20 +221,6 @@ ivt_f2_varlist_match <- function(vlm, dim) {
   labs
 }
 
-# Full display name for a descriptor dimension. Geography is always "Geography";
-# every other dimension takes the Variable-List entry whose count uniquely matches
-# (the VL is the only source of the untruncated name), falling back to the
-# descriptor's own (possibly truncated) display name when there is no inline VL or
-# the count match is ambiguous.
-ivt_f2_dim_name <- function(dim, is_geo, vl) {
-  if (is_geo) return("Geography")
-  if (!is.null(vl)) {
-    hit <- which(vl$count == dim$count)
-    if (length(hit) == 1L) return(vl$name[hit])
-  }
-  dim$name
-}
-
 # Uniform dimension model, driven by the header descriptor (present in BOTH
 # formats). Every dimension is described the same way: `name`, `count`, `type`
 # (0x07 age-type, 0x02 gender/sex-type; geography is the first dimension,
@@ -133,7 +229,7 @@ ivt_f2_dim_name <- function(dim, is_geo, vl) {
 # member labels are attached by matching the descriptor's member count to the
 # label blocks (`ivt_f2_dim_member_labels()`), so 98-10-0241's six data dimensions,
 # Age/Gender (2021) and Age/Sex (1991) are handled identically. Full dimension
-# names come from the Variable List (by count) when present, otherwise the
+# names come from the Variable List (ivt_f2_vl_names) when present, otherwise the
 # descriptor's (truncated) display name. Data dimensions additionally carry
 # `ordinal` (the codebook member-ordinal block, when the slot directory stores
 # one) so member order is available for factor levels (`ivt_members()`), and the
@@ -179,7 +275,15 @@ ivt_f2_dimensions <- function(raw) {
   # last resort: the plaintext "Variables:" enumeration (custom-order exports have
   # no binary member codebook). Computed only when the binary paths missed a dim.
   vlm <- if (length(miss)) ivt_f2_varlist_members(raw) else NULL
-  vl <- ivt_f2_vl_pairs(raw)
+  # the French doubled-name record of each dimension (dim-members.R / records.R)
+  # (only read when the table carries a Variable List at all)
+  vl <- if (!is.null(ivt_f2_vl_lines(raw)$en)) {
+    slots <- ivt_f2_dim_slots(raw)
+    rec_fr <- vapply(seq_along(d$dims), function(i)
+      if (i == gd) NA_character_
+      else ivt_f2_dim_namerec_fr(raw, i, d$dims[[i]]$name, slots), "")
+    ivt_f2_vl_names(raw, d, gd, rec_fr)
+  } else NULL
   lapply(seq_along(d$dims), function(i) {
     dim <- d$dims[[i]]
     is_geo <- i == gd                       # the geography dimension (dimdir.R)
@@ -210,6 +314,9 @@ ivt_f2_dimensions <- function(raw) {
         length(suba$labels_fr) == dim$count)
       members_fr <- suba$labels_fr
     name_fr <- if (is_geo || is.null(dl)) NA_character_ else dl$name_fr
+    # the Variable List states the full names (with their count suffix); the
+    # records and the "Total - <name>" member are the fallbacks
+    if (!is.null(vl) && !is.na(vl$fr[i])) name_fr <- vl$fr[i]
     # `dl$name_fr` already covers both sources: the "Total - <name>" member and,
     # where that is absent (the 02-gen survey facet/quantity dimensions), the
     # doubled-name marker entry read from the dimension's own slot directory
@@ -220,7 +327,9 @@ ivt_f2_dimensions <- function(raw) {
     # carries it; NULL/absent otherwise so existing outputs are unchanged.
     description    <- if (is_geo || is.null(dl)) NULL else dl$desc_en
     description_fr <- if (is_geo || is.null(dl)) NULL else dl$desc_fr
-    list(name = ivt_f2_dim_name(dim, is_geo, vl), name_fr = name_fr,
+    name <- if (!is.null(vl) && !is.na(vl$en[i])) vl$en[i]
+            else if (is_geo) "Geography" else dim$name
+    list(name = name, name_fr = name_fr,
          count = dim$count, type = dim$type, is_geography = is_geo,
          members = members, members_fr = members_fr, ordinal = ordinal,
          description = description, description_fr = description_fr)

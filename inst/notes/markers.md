@@ -469,6 +469,14 @@ layout.
 
 ## Change log
 
+- **2026-12-02** — **The Variable List names the dimensions in full.** Not a
+  byte marker: the identity text's `Variable List: ` / `Liste de variables : `
+  lines (CP1252), read by `ivt_f2_vl_names()`. An entry is tied to the §D.0
+  82-byte record whose count equals its suffix and whose name is the writer's
+  cut of it (first 15 characters, right-trimmed; or, with one inserted `.`
+  removed, the first 14 — the writer's uniquifier). See ivt-format.md, "The
+  Variable List".
+
 - **2026-12-02** — **The master directory is 16 fixed slots** (§I), read
   relaxed; the sentinel read truncated it on 77 of 192 tables (#9). **The
   `81 02 02 00 56 00` doubled-name block is two 86-byte records, EN then FR**

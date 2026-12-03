@@ -148,8 +148,9 @@ decoded (see below).
   decision (`ivt_f2_dim_dict_en_first()`), with `ivt_f2_frscore()` only as a loud
   fallback. Each dimension gains `members_fr`/`name_fr`; `dimension_names_fr` is
   on the metadata list. The French dimension name comes from the French
-  `Total - <name>` first member (the header Variable List is English-only); NA
-  where the first member is not a `Total - …` label. Validated on 98-10-0241
+  `Total - <name>` first member; NA where the first member is not a
+  `Total - …` label. Where the identity text carries the "Liste de variables"
+  line (51 tables), its full names win (`ivt_f2_vl_names()`, below). Validated on 98-10-0241
   (6 dims), -0023/-0129 (incl. the Gender/Sex dims frscore cannot separate) and
   1003011.
 - [x] **Member-ordinal arrays** (`ivt_f2_dim_dir_ordinals()`) — read positionally
@@ -188,6 +189,22 @@ descriptor head would put one (`CMHC2016_movers_T2`, `h2530002`,
 `PROVSIC4dec1997` keep their loud descriptor fallbacks), and the `02`
 generation's member COUNTS, where the record count can exceed the member count
 and the codebook stays the source (the records supply names only).
+
+## [x] Full dimension names from the Variable List (2026-12-02)
+
+The 2021-era writer cuts every dimension record name at 15 characters
+("Statistiques (3"). The identity text's `Variable List:` / `Liste de
+variables :` lines state them whole, with the member-count suffix, on 51 of the
+192 corpus tables; `ivt_f2_vl_names()` ties each entry to its dimension by
+record count and the writer's own cut (ivt-format.md, "The Variable List").
+51/51 tables pair one-to-one in both languages; `canivt_vl_names` fires on none.
+Names now carry their suffix ("Statistics (3C)", "Gender (3)"), English names
+were previously count-stripped, and 98-10-0644's "Percent, Census year" is two
+dimensions, "Percent" and "Census year (2)". Metadata only — no member, count
+or cell changes.
+
+Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
+"Census metropol") — the file states its full name nowhere.
 
 ## [~] Read but not surfaced (recoverable, just not exposed)
 

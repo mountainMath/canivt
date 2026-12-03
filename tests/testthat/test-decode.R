@@ -227,12 +227,14 @@ test_that("Canada decodes to the published tenure totals", {
   # the light metadata path carries the full attribute table for the small
   # schema'd tables, so tidy fronts the display label and aggregation level too
   expect_true(all(c("geo_label", "geo_level") %in% names(td)))
-  # dim_names = "label" uses the full English dimension labels
+  # dim_names = "label" uses the full English dimension names the Variable List
+  # states, member-count suffix included (as StatCan's CSV column names carry it)
   expect_equal(setdiff(names(ivt_tidy(tab, dim_names = "label")), geo_cols),
-               c("Age of primary household maintainer",
-                 "Household type including census family structure",
-                 "Period of construction", "Statistics", "Housing indicators",
-                 "Tenure including presence of mortgage payments and subsidized housing"))
+               c("Age of primary household maintainer (9)",
+                 "Household type including census family structure (16)",
+                 "Period of construction (13)", "Statistics (3C)",
+                 "Housing indicators (6)",
+                 "Tenure including presence of mortgage payments and subsidized housing (7)"))
   row <- td[td$geo_uid == "2021A000011124" &
     td$age == "Total - Age of primary household maintainer" &
     td$household ==
@@ -250,15 +252,17 @@ test_that("dimensions carry French labels + a French dimension name", {
   skip_if(p == "", "no sample IVT (set CANIVT_SAMPLE_IVT)")
   m <- ivt_metadata(p)
   ten <- m$dimensions[[7]]                          # Tenure
-  expect_equal(ten$name, "Tenure including presence of mortgage payments and subsidized housing")
+  expect_equal(ten$name, "Tenure including presence of mortgage payments and subsidized housing (7)")
   expect_equal(ten$name_fr,
-               "Mode d'occupation incluant la présence de paiements hypothécaires et le logement subventionné")
+               "Mode d'occupation incluant la présence de paiements hypothécaires et le logement subventionné (7)")
   expect_equal(length(ten$members_fr), length(ten$members))
   expect_equal(trimws(ten$members[2]), "Owner")
   expect_equal(trimws(ten$members_fr[2]), "Propriétaire")
-  # the Statistics dimension has no "Total - ..." member; its French name comes
-  # from the doubled-name records, which the 2021 writer cuts at 15 characters
-  expect_equal(m$dimensions[[5]]$name_fr, "Statistiques (3")
+  # the Statistics dimension has no "Total - ..." member, and its doubled-name
+  # records are cut at 15 characters ("Statistiques (3"); the "Liste de
+  # variables" line states the whole name
+  expect_equal(m$dimensions[[5]]$name, "Statistics (3C)")
+  expect_equal(m$dimensions[[5]]$name_fr, "Statistiques (3C)")
   # exposed on the metadata list
   expect_equal(m$dimension_names_fr[7], ten$name_fr)
 })
@@ -274,13 +278,12 @@ test_that("ivt_tidy language = 'fr' emits French labels and column names", {
   expect_true("Total - Âge du principal soutien du ménage" %in% fr$age)
   # dim_names = "label" + fr names the columns by the French dimension names
   frl <- ivt_tidy(tab, dim_names = "label", language = "fr")
-  ten_fr <- "Mode d'occupation incluant la présence de paiements hypothécaires et le logement subventionné"
+  ten_fr <- "Mode d'occupation incluant la présence de paiements hypothécaires et le logement subventionné (7)"
   expect_true(ten_fr %in% names(frl))
-  expect_false("Tenure including presence of mortgage payments and subsidized housing" %in%
+  expect_false("Tenure including presence of mortgage payments and subsidized housing (7)" %in%
                  names(frl))
-  # the Statistics dimension's French name is its (15-character) record name
-  expect_true("Statistiques (3" %in% names(frl))
-  expect_false("Statistics" %in% names(frl))
+  expect_true("Statistiques (3C)" %in% names(frl))
+  expect_false("Statistics (3C)" %in% names(frl))
   expect_error(ivt_tidy(tab, language = "de"), "language")
 })
 

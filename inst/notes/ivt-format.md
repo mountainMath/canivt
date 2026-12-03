@@ -1027,9 +1027,54 @@ mask they ran together into the French names "SEXods" and "erPériodes"
 (SP3_GPVU3L_00060129). `ivt_f2_dim_name_fr_marker()` takes the French name from
 these records. **Caveat:** the 2021 writer cuts both fields at 15 characters
 ("Statistics (3C)" / "Statistiques (3"), and a cut name cannot be told from a
-complete 15-character one ("Unité de mesure"), so it is returned as written. The
+complete 15-character one ("Unité de mesure") by its length. The
 old text strip survives only for a marker whose block does
 not decode, loudly (`canivt_name_fr_text`, which no corpus table raises).
+
+### The Variable List: the full dimension names
+
+Where the writer cuts the record names, the identity text states them whole,
+on two lines: `Variable List: ` and `Liste de variables : ` (Windows-1252; the
+apostrophe is `0x92`; a line can end in spaces). 51 of the 192 corpus tables
+carry them, all 2016/2021-era census tables. Each entry is a name followed by
+the member-count suffix StatCan's CSV column names carry (`Statistics (3C)`,
+`Gender (3a)`, `(11A)`); the suffix NUMBER is the dimension's member count. A
+one-member dimension may have no suffix (`Percent` / `Pourcentage`).
+
+Nothing in the list addresses a dimension. It is in display order, not
+descriptor order (98-10-0241), it never names Geography, and it can omit a data
+dimension (98-10-0006's 718-member CMA dimension). So `ivt_f2_vl_names()` ties
+each entry to the dimension whose own 82-byte record says it is that entry:
+
+- **Splitting.** A name may contain `", "` ("Highest certificate, diploma or
+  degree (6A)"), so a comma closes an entry only after a suffix, or after text
+  equal to the record name of a one-member dimension ("Percent, Census year (2)"
+  is two entries). A longer record name never closes an entry: it may be a cut,
+  and a cut can end at a comma ("Âge (en années)").
+- **Pairing.** Record count == suffix number, and the record name IS the
+  writer's cut of the entry: `record == rtrim(substr(entry, 1, 15))` ("Population
+  and" — 14 bytes — for "Population and dwelling counts (7)"). When two names
+  would cut alike on 14 characters, the writer **inserts one `.`** into one of
+  them before cutting; such a record, the `.` removed, equals the entry's first
+  14 characters (98-10-0077 "Economic. famil" / "Economic family", 98-10-0357
+  "Ethni.c or cult", 98-10-0079 "Census. family"). A suffix-less entry must equal
+  a record name. Real periods ("EMP. SIZE RANGE") occur only in tables without a
+  list.
+- **One-to-one or nothing.** The list is adopted only when every entry pairs
+  with exactly one dimension; otherwise the record names stay and
+  `canivt_vl_names` (a `canivt_fallback`) fires. No corpus table raises it.
+- **French** entries pair by POSITION with the English ones, gated on identical
+  suffix sequences (which entries carry one included). The French text is the
+  file's own and need not agree with the record: 98-10-0660 / -0662 read
+  "Première lange officielle parlée (5)" over a "Première langue" record.
+
+Names are kept with their suffix and win over the record name and the French
+`Total - <name>` member, whose wording can differ (98-10-0644: "Âge" vs "Âge et
+la première langue officielle parlée (10)"). Dimensions the list does not name
+keep their record name, cut or not. Checked against WDS `getCubeMetadata`: 51/51
+tables pair; English 194/195 and French 188/195 names agree, and every residual
+is the file's own text (the typo above, curly apostrophes, a doubled space)
+except 98-10-0006's omitted dimension.
 
 ## The older `02 00 20 00` survey-generation container
 

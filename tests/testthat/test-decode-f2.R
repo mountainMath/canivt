@@ -100,7 +100,7 @@ test_that("family-2 metadata reports identity and dimensions", {
   expect_equal(m$product_id, "98100023")
   expect_equal(length(m$dimension_names), 3L)
   expect_equal(m$dimension_names[1], "Geography")
-  expect_equal(m$dimension_names[3], "Gender")
+  expect_equal(m$dimension_names[3], "Gender (3)")
   expect_equal(m$n_geographies, 63404L)
 })
 
@@ -135,8 +135,8 @@ test_that("family-2 ivt_tidy labels geography by DGUID and ages/genders", {
   expect_equal(names(td), c("geo_uid", "age", "gender", "value"))
   # dim_names = "label" uses the full English dimension labels
   expect_equal(names(ivt_tidy(x, dim_names = "label")),
-               c("geo_uid", "Age (in single years), average age and median age",
-                 "Gender", "value"))
+               c("geo_uid", "Age (in single years), average age and median age (128)",
+                 "Gender (3)", "value"))
 
   can <- td[x$cells$geo == 1L, ]
   expect_equal(unique(can$geo_uid), "2021A000011124")
@@ -179,7 +179,8 @@ test_that("footnotes are read from the slot directories and attributed", {
   expect_equal(length(m$footnotes), 8L)
   dims <- vapply(m$footnotes, `[[`, "", "dimension")
   expect_setequal(unique(dims),
-                  c("Age (in single years), average age and median age", "Gender"))
+                  c("Age (in single years), average age and median age (128)",
+                    "Gender (3)"))
   langs <- vapply(m$footnotes, `[[`, "", "language")
   expect_equal(sum(langs == "en"), 4L)
   expect_equal(sum(langs == "fr"), 4L)

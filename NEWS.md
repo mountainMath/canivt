@@ -1,5 +1,20 @@
 # canivt 0.5.2
 
+* **Full dimension names on the 2021-era tables.** The writer cuts every
+  dimension record name at 15 characters (`"Statistiques (3"`,
+  `"Population and"`); the table's own `Variable List:` / `Liste de
+  variables :` lines state them whole. Each entry is tied to its dimension by
+  the record's member count and the writer's own cut, and adopted only when the
+  whole list pairs one-to-one (else a `canivt_vl_names` fallback warning). On
+  the 51 corpus tables that carry a list, `metadata$dimension_names` and
+  `dimension_names_fr` now hold the full names **with their member-count
+  suffix**, as StatCan's CSV column names do (`"Statistics (3C)"`,
+  `"Gender (3)"`; English names used to be count-stripped). French names from the list replace
+  the `Total - <name>` member's wording (98-10-0644: `"Âge"` is now `"Âge et la
+  première langue officielle parlée (10)"`), and `"Percent, Census year"` is
+  read as the two dimensions it is. `ivt_tidy(dim_names = "label")` column
+  names change accordingly. No member, count or cell changes.
+
 * **The master directory is read in full** (#9). Header `@544` points at a
   fixed table of 16 entry slots whose entries are `[used][allocated]`; the old
   reader stopped at the first block written short of its allocation, which cut

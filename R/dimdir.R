@@ -288,8 +288,11 @@ ivt_f2_dim_dict_en_first <- function(raw, dir) {
 
 # The dimension name embedded in a "Total - <name>" member label (the first
 # member of a dimension is almost always "Total - <dimension name>", in whichever
-# language the block is). Used to recover the FRENCH dimension name, which the
-# header Variable List (English only) does not carry. Returns NA when the first
+# language the block is). A fallback for the FRENCH dimension name where the
+# identity text has no "Liste de variables" line (ivt_f2_vl_names() in
+# read-f2.R) or it does not pair. Its wording can differ from the list's
+# (98-10-0644: "Âge" vs "Âge et la première langue officielle parlée (10)"),
+# so the list wins where it pairs. Returns NA when the first
 # member is not a "Total - ..." label (e.g. the Statistics dimension, whose first
 # member is "Number of private households" / "Nombre de menages prives").
 ivt_f2_total_name <- function(labels) {
@@ -521,6 +524,22 @@ ivt_f2_dim_marker_name <- function(raw, k, slots) {
   }
   m01 <- ivt_f2_dir_name_marker01(raw, dir[mk, , drop = FALSE])
   if (!is.null(m01)) m01$name else NA_character_
+}
+
+# The French record of dimension k's doubled-name block (`81 02 02 00 56 00`,
+# records.R), read from the marker entry of its own slot directory -- the name
+# as the writer stored it, CUT where the writer cuts. NA when the block does not
+# resolve. Used to tie the "Liste de variables" entries to their dimensions.
+ivt_f2_dim_namerec_fr <- function(raw, k, nm = NA_character_, slots = NULL) {
+  if (is.null(slots)) slots <- ivt_f2_dim_slots(raw)
+  if (is.null(slots)) return(NA_character_)
+  dir <- ivt_f2_dim_dir(raw, k, slots)
+  if (is.null(dir)) return(NA_character_)
+  mk <- ivt_f2_dir_marker_entry(raw, nm, dir)
+  if (is.na(mk) || mk < 1L || mk > nrow(dir)) return(NA_character_)
+  nr <- ivt_f2_namerec(raw, dir[mk, "off"])
+  if (is.null(nr) || nrow(nr) != 2L || !nzchar(nr$name[2L])) return(NA_character_)
+  nr$name[2L]
 }
 
 # The stored member-slot count and real (non-empty) member count of one
