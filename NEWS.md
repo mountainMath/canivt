@@ -1,4 +1,4 @@
-# canivt 0.6.0
+# canivt 0.5.3
 
 * **Full dimension names on the 2021-era tables.** The writer cuts every
   dimension record name at 15 characters (`"Statistiques (3"`,
