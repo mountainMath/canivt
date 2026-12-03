@@ -371,9 +371,10 @@ chain and the descriptor byte walk are gone.
   geographies) list only the leading consecutive run of them — the writer's
   list is INCOMPLETE there and the cells side with indentation — and 28 name
   members indentation cannot nest (a total at its components' level). Never
-  derive one from the other. Still unknown: one retained slot
-  (PRVNAIC1dec1998 SECTORS) carries a non-zero `_Sort` rank against 3,833
-  ranked 0.
+  derive one from the other. A retained slot is ranked 0 on 3,833 of 3,834;
+  the exception (PRVNAIC1dec1998 SECTORS slot 1368) is a stale record of a
+  deleted six-digit industry — the live bit, never the rank, declares a
+  member.
 - **`Rcpp` fast path** — only if pure-R decode becomes a bottleneck (~5 s for
   7.5 M cells is fine).
 

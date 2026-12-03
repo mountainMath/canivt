@@ -1087,8 +1087,7 @@ the rank counts the 96 leading unwritten slots (members sit at slots 96..417),
 with the last member ranked first -- and the accs geography `Order` repeats
 its last rank (16, 16). `sort` stays verbatim; nothing is derived from it. It
 is a second witness of the live declaration, not used as one. Corpus-wide
-(822 declared dimensions): of 3,834 retained slots 3,833 are ranked 0 (the
-exception is one slot of PRVNAIC1dec1998 SECTORS), no unused slot has a rank,
+(822 declared dimensions): of 3,834 retained slots 3,833 are ranked 0, no unused slot has a rank,
 and a LIVE member ranked 0 occurs only on the time axes above.
 
 **Per-member `decimals` against the stored values** (13 data dimensions on
@@ -1136,7 +1135,17 @@ cells side with indentation), and 28 name members indentation cannot nest
 (totals written at their components' level). Both stay surfaced; neither is
 derived from the other.
 
-**Open on the declared groups:** the one retained slot with a non-zero rank (PRVNAIC1dec1998 SECTORS).
+**The one retained slot with a rank** (PRVNAIC1dec1998 SECTORS, slot 1368;
+examined 2026-12-03) is a stale codebook record, not a member. The axis has
+22 live slots — the 20 sectors at 1..20, `TOT` at 1363, `00` at 1364 — and
+this one used-but-not-live slot: code `523998`, an English label ("523998 -
+All Other Miscellaneous Financial"), **no French label**, `_Sort` 1083 where
+the live ranks run 1..22. It is a six-digit industry on a two-digit axis, the
+code appears in no other NAICS codebook of the corpus, and no stored cell
+addresses the slot (the read raises no `canivt_slot_hole`). Every reading
+agrees it was deleted from a larger industry list without its record being
+cleared, so "retained ⇒ rank 0" is the writer's habit rather than a rule,
+and the live bit stays the only member declaration. Nothing is open on it.
 
 Still on the old paths, and why:
 
