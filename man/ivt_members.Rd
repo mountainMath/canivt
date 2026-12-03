@@ -45,7 +45,10 @@ the rate members of a dimension mixing counts and percentages; \code{NA} when
 the dimension declares none; values are never rounded by it), \code{sort} (the
 file's display rank for the member, its \verb{_Sort} column, verbatim; \code{NA}
 when none), \code{order} (the file's \code{Order} column, a second rank a few
-tables carry beside \verb{_Sort}, verbatim; \code{NA} when none), and \code{description}/\code{description_fr} (the member's
+tables carry beside \verb{_Sort}, verbatim; \code{NA} when none), \verb{attr_<name>} (any further text column the dimension
+declares beside its labels -- a classification code, a unit of measure, a
+CANSIM id -- verbatim and named by the file's own field name; present only
+on tables that have one, \code{NA} on their other dimensions), and \code{description}/\code{description_fr} (the member's
 \verb{_Description} prose -- the indicator definition carried by the facet /
 quantity dimension of the older survey tables, e.g. a total fertility rate's
 "... the number of children born per 1,000 women ...", which states the

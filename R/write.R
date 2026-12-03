@@ -175,7 +175,7 @@ ivt_write_metadata <- function(x, dir = NULL) {
   wr <- function(df, name) utils::write.csv(df, file.path(dir, name),
                                             row.names = FALSE)
 
-  members <- do.call(rbind, lapply(meta$dimensions, function(d) {
+  members <- lapply(meta$dimensions, function(d) {
     if (!length(d$members)) return(NULL)
     ord <- d$ordinal
     if (is.null(ord) || length(ord) != length(d$members))
@@ -195,6 +195,17 @@ ivt_write_metadata <- function(x, dir = NULL) {
                  as.integer(d$sort) else NA_integer_,
                order = if (length(d$order) == length(d$members))
                  as.integer(d$order) else NA_integer_)
+  })
+  members <- Filter(Negate(is.null), members)
+  for (j in seq_along(members)) {
+    d <- Filter(function(d) length(d$members) > 0L, meta$dimensions)[[j]]
+    for (a in names(d$attributes)) if (length(d$attributes[[a]]) == length(d$members))
+      members[[j]][[paste0("attr_", a)]] <- as.character(d$attributes[[a]])
+  }
+  mcols <- unique(unlist(lapply(members, names)))
+  members <- do.call(rbind, lapply(members, function(o) {
+    for (a in setdiff(mcols, names(o))) o[[a]] <- NA_character_
+    o[mcols]
   }))
   wr(members, "dimension_members.csv")
 

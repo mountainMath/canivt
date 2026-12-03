@@ -79,7 +79,11 @@ Key semantics:
   duplicate of a surfaced column is left out. The dictionary's numeric columns
   are surfaced as well (`ivt_f2_dim_field_nums()`): `_Decimals` → member
   `decimals` and, from the geography axis where it is one value, the table's
-  cell precision `metadata$decimals`; `_Sort` → `sort` / `geo_sort`, `Order` → `order` / `geo_order`. Neither
+  cell precision `metadata$decimals`; `_Sort` → `sort` / `geo_sort`, `Order` → `order` / `geo_order`. A DATA
+  dimension's text columns beside its labels (classification codes, units of
+  measure, CANSIM ids) are passed through the same way, as
+  `metadata$dimensions[[k]]$attributes` and `attr_<name>` in `ivt_members()`
+  (`ivt_f2_dim_field_attrs()`). Neither
   ever rounds or reorders a value. `geo_attributes = TRUE` adds nothing now (same reader; it only
   keeps the tibble shape with all-NA columns).
   **A declared column always wins over a token parsed from a label**; only the
@@ -344,7 +348,10 @@ chain and the descriptor byte walk are gone.
   `canivt_geo_custom`) is not. Six geography dimensions have no `Code`
   declaration and are read at slots `1..n` (`canivt_geo_undeclared`).
 - **Eight dimensions have no parsable `Code` column** and three declare hidden
-  members — listed in `coverage.md`, "The declared container".
+  members — listed in `coverage.md`, "The declared container". **Accepted by
+  design (2026-12-03):** a dimension or geography without a parsable `Code`
+  column is a legacy-file fact, reported as the file gives it (loudly); do not
+  build a recovery that guesses the codes — the user extracts them.
 - **`Rcpp` fast path** — only if pure-R decode becomes a bottleneck (~5 s for
   7.5 M cells is fine).
 

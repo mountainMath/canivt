@@ -318,11 +318,16 @@ ivt_f2_dimensions <- function(raw) {
     # the dictionary's numeric member columns: display decimals and display
     # rank, as declared (absent where the dimension has no such column)
     nums <- ivt_f2_dim_field_nums(raw, i, dim)
+    # ... and every text column it declares beside its labels, verbatim
+    # (geography's are columns of `metadata$geographies` instead)
+    attrs <- if (is_geo || is.null(members)) list() else
+      ivt_f2_dim_field_attrs(raw, i, dim, list(members, members_fr))
     list(name = name, name_fr = name_fr,
          count = dim$count, type = dim$type, is_geography = is_geo,
          members = members, members_fr = members_fr, ordinal = ordinal,
          description = description, description_fr = description_fr,
-         decimals = nums$decimals, sort = nums$sort, order = nums$order)
+         decimals = nums$decimals, sort = nums$sort, order = nums$order,
+         attributes = if (length(attrs)) attrs else NULL)
   })
 }
 

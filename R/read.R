@@ -164,7 +164,10 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   published with, where the file declares one for the whole table (the
 #'   2021 tables; `NULL` otherwise); a dimension whose members differ carries
 #'   it per member as `metadata$dimensions[[k]]$decimals`, beside `sort`.
-#'   Values are never rounded by either.
+#'   Values are never rounded by either. Any other text column a data
+#'   dimension declares beside its labels (a classification code, a unit of
+#'   measure) is `metadata$dimensions[[k]]$attributes`, a named list of
+#'   per-member character vectors.
 #'
 #'   Where `dqf_note` is present it is accompanied by a `dqf_note_truncated`
 #'   logical flag: StatCan's writer stores each note in a single-byte-length

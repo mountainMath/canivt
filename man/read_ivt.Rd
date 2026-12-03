@@ -66,7 +66,10 @@ per-side non-response rates of the commuting-flow tables). \code{geo_sort}
 published with, where the file declares one for the whole table (the
 2021 tables; \code{NULL} otherwise); a dimension whose members differ carries
 it per member as \code{metadata$dimensions[[k]]$decimals}, beside \code{sort}.
-Values are never rounded by either.
+Values are never rounded by either. Any other text column a data
+dimension declares beside its labels (a classification code, a unit of
+measure) is \code{metadata$dimensions[[k]]$attributes}, a named list of
+per-member character vectors.
 
 Where \code{dqf_note} is present it is accompanied by a \code{dqf_note_truncated}
 logical flag: StatCan's writer stores each note in a single-byte-length

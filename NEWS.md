@@ -64,10 +64,17 @@
     it marks the rate members of a dimension that mixes counts and
     percentages. On the 2021 tables the geography axis carries one value for
     the whole table, reported as `metadata$decimals`: the precision of the
-    table's cells (every stored value exact at that many decimals on 40 of 40
+    table's cells (every stored value exact at that many decimals on 51 of 51
     tables measured). `_Sort` becomes `sort` (`geo_sort` in
     `metadata$geographies`), and a numeric `Order` column `order`
     (`geo_order`), both kept where a dimension has both. Values are never rounded by either.
+  - **A data dimension's other text columns are surfaced too.** Whatever text
+    column a dimension declares beside its labels -- a classification code
+    (`NOC-S 2001`, `NAICS 2002`), a unit of measure (`UOM`, `Scalar`), a
+    CANSIM id, a parent-region name -- is passed through verbatim as
+    `metadata$dimensions[[k]]$attributes` and as `attr_<field name>` columns
+    of `ivt_members()`, the `_members` sidecar and `dimension_members.csv`
+    (12 corpus tables; other tables are unchanged).
   - Six geography dimensions do not declare their member slots and are read
     from the first *n* slots, with a `canivt_geo_undeclared` warning. A
     dictionary that does not parse yields no geography and a

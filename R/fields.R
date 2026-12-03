@@ -280,6 +280,50 @@ ivt_f2_dim_field_nums <- function(raw, k, dim) {
   out
 }
 
+# Every OTHER text column of data dimension `k`: the declared text columns
+# that hold a value for some member and are not its label columns -- a
+# classification code (`NOC-S 2001`, `NAICS 2002`), a unit of measure (`UOM`,
+# `Scalar`), a CANSIM id, a parent-region name. A named list of character
+# vectors at the member slots, named by a slug of the file's own field name;
+# empty when there are none. `labels` are the dimension's surfaced label
+# vectors: a column that repeats one value for value is left out. Nothing is
+# interpreted -- the columns are passed through verbatim.
+ivt_f2_dim_field_attrs <- function(raw, k, dim, labels = list()) {
+  f <- ivt_f2_dim_fields(raw, k)
+  n <- as.integer(dim$count)
+  if (is.null(f) || is.na(n) || n < 1L) return(list())
+  pos <- if (is.null(dim$slots)) seq_len(n) else as.integer(dim$slots)
+  key <- function(v) { v <- trimws(v); v[is.na(v)] <- ""; v }
+  labels <- lapply(Filter(function(v) length(v) == n, labels), key)
+  out <- list()
+  for (i in ivt_f2_label_fields(f)) {
+    v <- tryCatch(ivt_f2_field_text(raw, f, i), error = function(e) NULL)
+    if (is.null(v) || length(v) < max(pos)) next
+    v <- sub("[\r\n]+$", "", v[pos])
+    kv <- key(v)
+    if (!any(nzchar(kv))) next
+    if (any(vapply(c(labels, lapply(out, key)), identical, NA, kv))) next
+    out[[length(out) + 1L]] <- v
+    names(out)[length(out)] <- f$name[i]
+  }
+  if (length(out)) names(out) <- make.unique(ivt_field_slug(names(out)), sep = "_")
+  out
+}
+
+# A column name for a dictionary field: the file's own field name, lower-cased
+# ASCII with every other run of characters an underscore.
+ivt_field_slug <- function(name) {
+  # accents folded here, not by iconv: its transliteration is platform-specific
+  # (macOS writes an accent as a separate quote character)
+  s <- chartr("\u00e0\u00e2\u00e4\u00e7\u00e8\u00e9\u00ea\u00eb\u00ee\u00ef\u00f4\u00f6\u00f9\u00fb\u00fc\u00c0\u00c2\u00c4\u00c7\u00c8\u00c9\u00ca\u00cb\u00ce\u00cf\u00d4\u00d6\u00d9\u00db\u00dc",
+              "aaaceeeeiioouuuAAACEEEEIIOOUUU", enc2utf8(name))
+  s <- iconv(s, "UTF-8", "ASCII", sub = "")
+  s[is.na(s)] <- ""
+  s <- gsub("^_+|_+$", "", gsub("[^a-z0-9]+", "_", tolower(s)))
+  s[!nzchar(s)] <- "field"
+  s
+}
+
 # The dictionary rows of a dimension's LABEL columns: the text fields that are
 # not `_`-prefixed system columns (`_Description`, `_ItemNotes2`).
 ivt_f2_label_fields <- function(f) which(f$type == 8L & !startsWith(f$name, "_"))

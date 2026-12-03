@@ -221,8 +221,8 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   structure. Reading the directory instead of the three named slots would be a
   simplification, not a capability.
 - [~] (`_Sort` and `_Decimals` are surfaced since 2026-12-03, `_Description`
-  and `_ItemNotes2` before that; `Order` as `order`; what remains is
-  the extra text columns of DATA dimensions.) `_Sort`, `_Description`, `_ItemNotes2`, `Order`, `Cansim_sort` — the
+  and `_ItemNotes2` before that; `Order` as `order`, the extra text columns of data dimensions as
+  `attributes`: nothing of this bullet remains unsurfaced.) `_Sort`, `_Description`, `_ItemNotes2`, `Order`, `Cansim_sort` — the
   dictionary's system (`_`) and ordering columns.
 
 ## [?] Read structurally but semantics unproven
@@ -1037,16 +1037,51 @@ does not know, or a second column of a known role, is no longer dropped
 | `geo_<slug>` | any other column holding a value, named by its own field name (`"POR GNR2AL (%)"` -> `geo_por_gnr2al`) | 9: the four flow tables' per-side labels and rates, `accs`'s `Cansim_sort` / `French` / `Englais`, `CRO0163850_CT6`'s code under a `GNR (%)` heading |
 | *(left out)* | a column equal value for value to a surfaced one (`DGUID_FR`, `PR_CODE_FR`, the flow side codes) | - |
 
+**Data dimensions' text columns are surfaced too (2026-12-03):**
+`ivt_f2_dim_field_attrs()` passes through every declared text column of a data
+dimension that holds a value and is not a value-for-value copy of its labels:
+`metadata$dimensions[[k]]$attributes`, `attr_<slug>` in `ivt_members()`. 12
+tables: `NOC-S 2001` (Table-023/024), `NAICS 2002` (Table-080),
+`Classification` (00040200), `UOM` / `UDM` / `Scalar` (SP3_RHUXA9_404, _501),
+`Sort` as text (the three UCR tables), `Cansim ID` / `Cansim_sort` / `Order` /
+`French` (accs), `Prov. of` / `Prov. des` (CACMA3-2), and EDDTAB16's whole
+attribute table (`Geocode2`, `ProvName`, `CARName`, `CDName`, `CCSName`,
+`GeoLevel`, `LowLvlName`, `CompleteName`). Nothing is interpreted.
+
 **The numeric columns are surfaced too (2026-12-03):** `_Decimals` (65
 dimensions) as `decimals` / `metadata$decimals`, `_Sort` (162) as `sort` / `geo_sort`, and the numeric `Order` (the accs
 table's five dimensions, beside a `_Sort` it differs from on two) as `order` /
 `geo_order` -- both kept where both exist -- `ivt_f2_dim_field_nums()`; 232 of 232 numeric columns
 parse. Measured: the geography `_Decimals` is constant on all 51 tables that
 have it and equals the least number of decimals at which every stored value is
-exact on 40 of 40 tables read (17 at 0, 18 at 1, 4 at 2, 1 at 3). `_Sort`
+exact on 51 of 51 tables (25 at 0, 21 at 1, 4 at 2, 1 at 3). No table
+declares `_Decimals` on both its geography and a data dimension. `_Sort`
 equals the member `ordinal` on 54 of 57 dimensions that have both; 21
-dimensions have a non-identity `_Sort` and no ordinal. Open: 11 `_Sort`
-columns hold zeros, repeats or an offset, meaning not established.
+dimensions have a non-identity `_Sort` and no ordinal.
+
+**What the non-permutation `_Sort` columns say** (13 columns, measured
+2026-12-03) -- **a rank of 0 is a member that is not presented**:
+
+| column | zeros | which members |
+|--------|------:|---------------|
+| the three Business-Register NAICS axes (CDNAIC3_LOC-1, PRVNAIC3_LOC-1, CDCSDNAIC3dec2006) | 1,262 of 1,366 | exactly the count of used-but-not-live slots (104 live, ranked 1..104) -- the hidden members |
+| CDCSDNAIC3dec2006 geography | 13 of 5,927 | the descriptor declares 5,914; the container witness raised it by 13 |
+| Table-023 / -210 `Month`, Table-024 / -080 `Year` | 1 | the last (most recently appended) period |
+| Table-051 `Year` | 34 of 35 | every period but the first |
+| tb611996 `ANNUAL RATE` | 1 of 3 | ranks `2 0 1` |
+
+Two others are not zeros: PROVSIC3june1997's industry axis ranks 97..418 --
+the rank counts the 96 leading unwritten slots (members sit at slots 96..417),
+with the last member ranked first -- and the accs geography `Order` repeats
+its last rank (16, 16). `sort` stays verbatim; nothing is derived from it. It
+is a second witness of the hidden-member dimensions, not used as one.
+
+**Per-member `decimals` against the stored values** (13 data dimensions on
+files under 60 MB; 2026-12-03): for 1,060 of 1,067 members the declared value
+is exactly the least number of decimals at which every stored value of that
+member is exact. The other 7 store ONE MORE decimal than declared (2006
+custom-extract rates and averages, "Average number of persons per room") --
+so `decimals` is a display precision, and rounding by it would lose data.
 
 **Ledger movement of the geography step (same day):** `corpus-ledger.csv` 36
 rows `strict_clean` FALSE → TRUE and two TRUE → FALSE (`93-337-X`, `93-338-X`:

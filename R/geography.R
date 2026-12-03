@@ -270,10 +270,7 @@ ivt_f2_geo_dict_impl <- function(raw) {
 # underscore (`"GNR2AL (%)"` -> `geo_gnr2al`), kept distinct from each other
 # and from the columns already there (`taken`).
 ivt_f2_geo_extra_names <- function(name, taken = character(0)) {
-  s <- iconv(enc2utf8(name), "UTF-8", "ASCII//TRANSLIT", sub = "")
-  s[is.na(s)] <- ""
-  s <- gsub("^_+|_+$", "", gsub("[^a-z0-9]+", "_", tolower(s)))
-  s[!nzchar(s)] <- "field"
+  s <- ivt_field_slug(name)
   s <- ifelse(startsWith(s, "geo"), s, paste0("geo_", s))
   utils::tail(make.unique(c(taken, s), sep = "_"), length(s))
 }

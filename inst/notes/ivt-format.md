@@ -1151,15 +1151,17 @@ The index entry is a directory entry number; that entry is `04 01 <u16 n>` and
     data dimension it differs by member and marks the rates among the counts
     (`"Percentage with an amount (%)"` 1, `"Average amount ($)"` 0). On the
     geography dimension of the 2021 tables it is one value for the whole axis,
-    and that value is **the precision of the table's cells**: on 40 of 40
+    and that value is **the precision of the table's cells**: on 51 of 51
     tables measured, every stored value is exact at that many decimals and
     not at one fewer. Surfaced as the member table's `decimals` and as
     `metadata$decimals`.
   - **`_Sort`** (and `Order` on one table) — a display rank. The identity on
     133 of 162 columns; elsewhere a permutation that presents the members in
-    an order other than the stored one (`"Less than 30%"` ranked last), and on
-    11 columns values with zeros, repeats or an offset whose meaning is not
-    established. Equal to the member `ordinal` wherever both exist except on
+    an order other than the stored one (`"Less than 30%"` ranked last). A
+    rank of **0** is a member that is not presented: the 1,262 hidden members
+    of the Business-Register NAICS axes, the 13 geographies of
+    CDCSDNAIC3dec2006 the descriptor does not count, the last-appended period
+    of four survey time axes. Equal to the member `ordinal` wherever both exist except on
     three dimensions, so it is surfaced beside it, verbatim, as `sort`
     (`geo_sort` for geography); `Order` separately as `order`.
 

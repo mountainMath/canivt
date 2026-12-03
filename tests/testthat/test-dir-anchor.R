@@ -60,3 +60,10 @@ test_that("numeric dictionary chunks read plain and word-masked", {
              le(c(5L, 7L, 9L), 2L)))
   expect_null(ivt_f2_num_chunk(q$raw, 8L, q$len))
 })
+
+test_that("dictionary field names slug to column names", {
+  expect_equal(ivt_field_slug(c("NOC-S 2001", "Prov. of", "_x_", "ID de cansim")),
+               c("noc_s_2001", "prov_of", "x", "id_de_cansim"))
+  expect_equal(ivt_field_slug("\u00e9t\u00e9"), "ete")
+  expect_equal(ivt_field_slug("--"), "field")
+})

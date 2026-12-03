@@ -48,7 +48,10 @@
 #'   the dimension declares none; values are never rounded by it), `sort` (the
 #'   file's display rank for the member, its `_Sort` column, verbatim; `NA`
 #'   when none), `order` (the file's `Order` column, a second rank a few
-#'   tables carry beside `_Sort`, verbatim; `NA` when none), and `description`/`description_fr` (the member's
+#'   tables carry beside `_Sort`, verbatim; `NA` when none), `attr_<name>` (any further text column the dimension
+#'   declares beside its labels -- a classification code, a unit of measure, a
+#'   CANSIM id -- verbatim and named by the file's own field name; present only
+#'   on tables that have one, `NA` on their other dimensions), and `description`/`description_fr` (the member's
 #'   `_Description` prose -- the indicator definition carried by the facet /
 #'   quantity dimension of the older survey tables, e.g. a total fertility rate's
 #'   "... the number of children born per 1,000 women ...", which states the
@@ -110,6 +113,12 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
       decimals = num_col(d$members, d$decimals),
       sort = num_col(d$members, d$sort),
       order = num_col(d$members, d$order))
+    # the dimension's other declared text columns, `attr_<field name>`
+    for (a in names(d$attributes)) {
+      v <- d$attributes[[a]]
+      if (length(v) == length(d$members))
+        out[[length(out)]][[paste0("attr_", a)]] <- as.character(v)
+    }
   }
   # Geography is deliberately NOT levelled here. It is an identity axis, not a
   # category: `geo_uid` is the language-neutral join key, the member list runs to
@@ -126,6 +135,12 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
     parent_id = integer(0), description = character(0),
     description_fr = character(0), decimals = integer(0), sort = integer(0),
     order = integer(0)))
+  # dimensions differ in the attribute columns they declare: NA elsewhere
+  cols <- unique(unlist(lapply(out, names)))
+  out <- lapply(out, function(o) {
+    for (a in setdiff(cols, names(o))) o[[a]] <- NA_character_
+    o[cols]
+  })
   do.call(rbind, out)
 }
 
