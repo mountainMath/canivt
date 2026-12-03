@@ -538,10 +538,9 @@ the chain):
 
 **Location is declared; only the split of a combined label is content-driven**
 — and loud where it guesses (the name-subtraction fill; `canivt_geo_custom`
-for the five custom extracts' `"name code (gnr%)"`). Six geography dimensions
-have no parsable `Code` column (93-337-X, 93-338-X, CDCSDNAIC3dec2006,
-00040231, 00040200, 00040207) and are read at slots `1..n`, loud
-(`canivt_geo_undeclared`).
+for the five custom extracts' `"name code (gnr%)"`). Every geography dimension
+has a parsed `Code` column since the slot-record correction of 2026-12-03
+(markers.md §E.1a); `canivt_geo_undeclared` fires on 0 corpus tables.
 
 What changed in output against the chain (diffed member-for-member on all 192
 tables, light and full; every other table is identical):
@@ -825,8 +824,20 @@ simply a zero entry**, exactly like a wholly-suppressed geography. What looked
 like a fragmented directory was a correct directory read against a *wrong
 count*.
 
+> **Corrected 2026-12-03.** The paragraphs below read the 16-slot stride as the
+> file declaring a 1,366-member axis. The stride is declared, but by the
+> dimension record's coordinate width (`bits = 11` → 2,048 positions → 16
+> windows of 128), which is independent of the member count. The `Code` column
+> declares **104 members** (slots 1..104 live) and 1,262 **retained** entries
+> — the rest of the NAICS codebook, kept with code and label, ranked 0 by
+> `_Sort`, addressed by no cell. That is why only window 0 is ever populated.
+> The axis is now sized at 104: cells byte-identical (162,127 / 12,022 /
+> 740,237), no `canivt_chunked_count`. Likewise the CDCSDNAIC3dec2006 geography
+> is **5,914** members over slots 1..5,927 with 13 holes; the container
+> witness's "5,927" counted the holes as members.
+
 Measured on the two CD-level tables, whose sub-sector dimension spans 11 windows
-(1366 members, `ipc = 128`) padded to 16 entry slots per geography:
+(2,048 declared positions, `ipc = 128`) padded to 16 entry slots per geography:
 
 | table | entries in cartesian | non-zero | at window slot |
 |---|---|---|---|
@@ -861,9 +872,9 @@ Business Register at this vintage:
 
 | table | shape | cells | validation |
 |---|---|---|---|
-| `CDNAIC3_LOC-1` | 314 geo (13 prov + provincial residues + CDs) × 1,366 NAICS × 11 employment sizes | 162,127 | **four identities exact, zero residual**: EMP Total == Indeterminate + Subtotal 26,438/26,438; Subtotal == Σ the 8 bands 24,899/24,899; NAICS Total == Σ the 103 three-digit industries 3,306/3,306; province == Σ its CDs + provincial residue 10,903/10,903. Plus a **cross-file** check: its 13 province rows equal `PRVNAIC3_LOC-1` cell-for-cell on 10,903 (geo, sub, emp) triples, max abs 0 — two files with *different dimension orders and different straddle geometry* agreeing exactly |
-| `PRVNAIC3_LOC-1` | 11 employment × 14 geo × 1,366 NAICS | 12,022 | Canada == Σ 13 provinces/territories 1,119/1,119 exact; the same three EMP/NAICS identities exact |
-| `CDCSDNAIC3dec2006` | 5,927 geo (prov + CD + CSD) × 1,366 NAICS × 11 employment | 740,237 | province == Σ its CDs **11,002/11,002 exact** (this covers the 13 members the container recovered); CD == Σ its CSDs exact on 98.83 % of rows, the 16 differing CDs carrying unlisted CSD detail (max 1,663), not misalignment; the 13 code-less members are exactly the provinces/territories, summing to 2,311,337 |
+| `CDNAIC3_LOC-1` | 314 geo (13 prov + provincial residues + CDs) × 104 NAICS × 11 employment sizes | 162,127 | **four identities exact, zero residual**: EMP Total == Indeterminate + Subtotal 26,438/26,438; Subtotal == Σ the 8 bands 24,899/24,899; NAICS Total == Σ the 103 three-digit industries 3,306/3,306; province == Σ its CDs + provincial residue 10,903/10,903. Plus a **cross-file** check: its 13 province rows equal `PRVNAIC3_LOC-1` cell-for-cell on 10,903 (geo, sub, emp) triples, max abs 0 — two files with *different dimension orders and different straddle geometry* agreeing exactly |
+| `PRVNAIC3_LOC-1` | 11 employment × 14 geo × 104 NAICS | 12,022 | Canada == Σ 13 provinces/territories 1,119/1,119 exact; the same three EMP/NAICS identities exact |
+| `CDCSDNAIC3dec2006` | 5,914 geo (prov + CD + CSD, at slots up to 5,927) × 104 NAICS × 11 employment | 740,237 | province == Σ its CDs **11,002/11,002 exact** (this covers the 13 members the container recovered); CD == Σ its CSDs exact on 98.83 % of rows, the 16 differing CDs carrying unlisted CSD detail (max 1,663), not misalignment; the 13 code-less members are exactly the provinces/territories, summing to 2,311,337 |
 
 `CDCSDNAIC3dec2006` needed three further pieces beyond the count witness, each
 metadata-driven:
@@ -872,10 +883,11 @@ metadata-driven:
   members (blank-name slots), not padding, proven against the file's own `_Sort`
   code array (1,024 values, exact match at the positional offset, 0 % at the
   drop-blanks alignment);
-- the descriptor **under-declares geography by 13** (5,914 vs 5,927): the
-  container walk recovers exactly the 13 province-level members, two of which
-  have empty pages — which is why the walk scans the whole allocated capacity
-  rather than stopping at the first gap;
+- the geography's `Code` column declares **5,914 members at slots up to
+  5,927** — 13 interior slot holes (2, 385, 500, 600, 877, 2355, 2943, 3243,
+  4247, 4701, 5519, 5556, 5595). The descriptor count was right; the container
+  walk that "recovered 13 members" was reaching the members displaced past
+  slot 5,914 by the holes (corrected 2026-12-03);
 - its geography labels are combined strings in a **code-first** shape,
   `"<code> - <name>"` (`IVT_F2_INLINE_PAT4`), and its field dictionary
   (`"English Label"`, `"Etiquette"`, `"Type"`, `"_Sort"` → `encoding == "custom"`)
@@ -1060,12 +1072,12 @@ equals the member `ordinal` on 54 of 57 dimensions that have both; 21
 dimensions have a non-identity `_Sort` and no ordinal.
 
 **What the non-permutation `_Sort` columns say** (13 columns, measured
-2026-12-03) -- **a rank of 0 is a member that is not presented**:
+2026-12-03) -- **a rank of 0 on a `16 00` dimension is a slot that is not a member**:
 
 | column | zeros | which members |
 |--------|------:|---------------|
-| the three Business-Register NAICS axes (CDNAIC3_LOC-1, PRVNAIC3_LOC-1, CDCSDNAIC3dec2006) | 1,262 of 1,366 | exactly the count of used-but-not-live slots (104 live, ranked 1..104) -- the hidden members |
-| CDCSDNAIC3dec2006 geography | 13 of 5,927 | the descriptor declares 5,914; the container witness raised it by 13 |
+| the three Business-Register NAICS axes (CDNAIC3_LOC-1, PRVNAIC3_LOC-1, CDCSDNAIC3dec2006) | 1,262 of 1,366 | exactly the retained (used-but-not-live) slots; the 104 live slots are ranked 1..104 |
+| CDCSDNAIC3dec2006 geography | 13 of 5,927 slots | the 13 slot holes; the 5,914 members are all ranked |
 | Table-023 / -210 `Month`, Table-024 / -080 `Year` | 1 | the last (most recently appended) period |
 | Table-051 `Year` | 34 of 35 | every period but the first |
 | tb611996 `ANNUAL RATE` | 1 of 3 | ranks `2 0 1` |
@@ -1074,7 +1086,10 @@ Two others are not zeros: PROVSIC3june1997's industry axis ranks 97..418 --
 the rank counts the 96 leading unwritten slots (members sit at slots 96..417),
 with the last member ranked first -- and the accs geography `Order` repeats
 its last rank (16, 16). `sort` stays verbatim; nothing is derived from it. It
-is a second witness of the hidden-member dimensions, not used as one.
+is a second witness of the live declaration, not used as one. Corpus-wide
+(822 declared dimensions): of 3,834 retained slots 3,833 are ranked 0 (the
+exception is one slot of PRVNAIC1dec1998 SECTORS), no unused slot has a rank,
+and a LIVE member ranked 0 occurs only on the time axes above.
 
 **Per-member `decimals` against the stored values** (13 data dimensions on
 files under 60 MB; 2026-12-03): for 1,060 of 1,067 members the declared value
@@ -1095,17 +1110,33 @@ default path gaining the attribute columns); the `canivt_geo_datadim`,
 `_bare_codes`, `_flow` and `_unparsed` warning classes are gone, leaving
 `canivt_geo_undeclared` 6, `canivt_geo_custom` 5, `canivt_geo_by_name` 3.
 
+**Ledger movement of the live-declaration / slot-record step (same day):**
+`corpus-ledger.csv` six rows `strict_clean` FALSE → TRUE (CDNAIC3_LOC-1,
+CDCSDNAIC3dec2006, 00040200, 00040207, 93-337-X, 93-338-X) — **177 of 192
+strict-clean**, no `n_cells` change. `complete-ledger.csv`: the three
+Business-Register grids shrink to their declared members (CDNAIC3_LOC-1
+4,718,164 → 359,216; PRVNAIC3_LOC-1 210,364 → 16,016; CDCSDNAIC3dec2006
+89,059,102 → 6,765,616), stored cells and value sums unchanged — the 4.5 M
+"published zeros" of the retained NAICS entries were never cells.
+`status-ledger.csv` unchanged. `geo-snapshot.csv`: one content hash changes
+(CDCSDNAIC3dec2006, 5,927 → 5,914 members); `canivt_geo_undeclared`,
+`canivt_chunked_count` and `canivt_container_count` are gone from every row.
+
+**Open on the declared groups** (markers.md §E.1b): what `kind` 1 vs 9
+distinguishes; why declared parents and indentation-derived parents differ on
+408 of 2,556 members of the 0004 geographies (the group names the agricultural
+region where indentation gives the province; some members have no group); and
+the one retained slot with a non-zero rank (PRVNAIC1dec1998 SECTORS).
+
 Still on the old paths, and why:
 
-- **Business-Register NAICS axes** (CDNAIC3_LOC-1, PRVNAIC3_LOC-1,
-  CDCSDNAIC3dec2006): the `Code` column marks 104 slots live and 1,366 used —
-  `live` is "presented", and the pages carry cells for all 1,366. The
-  declaration is adopted with `slot_used`, and the chunk-run and container
-  witnesses still size the dimension, loudly.
-- **Eight dimensions have no parsable `Code` column** (93-337-X / 93-338-X dim
-  3, CDCSDNAIC3dec2006 dim 1, EDDTAB16 dim 2, 00040231 dims 1 and 3,
-  00040200 / 00040207 dim 1) and keep the descriptor / chunk-run / container
-  read. Not yet looked at.
+- **Business-Register NAICS axes** — closed 2026-12-03: `live` is the member
+  list (104), the other 1,262 used slots are retained codebook entries with no
+  cells. See the correction under "Sparse directories" above.
+- **Dimensions without a parsable `Code` column** — closed 2026-12-03 for seven
+  of eight: the slot record was misread (code length capped at 12, the group
+  pointer read as one byte), not the files undeclared. The one left is
+  00040231 dim 3 `Date`, a 1-member time table that declines.
 - **Geography** moved to the dictionary the same day — see "Geography read"
   above.
 - **Time dimensions** have no label column; their labels are generated from the

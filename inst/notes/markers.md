@@ -391,17 +391,14 @@ Between `[81 02][u16 alloc][16 00]` and the member-code array sits one
 **22-bit record per allocated slot**, `alloc` of them, packed with no padding
 between records, then **byte-pair-swapped** and read **MSB-first** like every
 other bitmap in the container. The run is padded up to an **even byte count**
-(the swap unit): `nb = ceil(alloc · 22 / 8)`, rounded up to even. Corpus-wide the
-936,317 slot records take only **34 distinct values**, and only four bit
-positions are ever used:
+(the swap unit): `nb = ceil(alloc · 22 / 8)`, rounded up to even.
 
 | bit | meaning |
 |-----|---------|
-| 0 | **LIVE** — the slot holds a real member. A record that is non-zero but has bit 0 clear is a **DELETED** member: it keeps its codebook entry (label, code, ordinal) but addresses no cells |
-| 1..12 | **unary code length** — the count of consecutive 1s starting at bit 1 is the byte length of this slot's member code (observed 1..12) |
-| 18 | one **extra byte** follows this slot's code in the code array (empirically the aggregate / "total" members) |
-| 19 | a further per-slot flag, no byte cost, semantics undetermined (1028 slots corpus-wide) |
-| 13–17, 20, 21 | never set |
+| 0 | **LIVE** — the slot holds a real member. A record that is non-zero but has bit 0 clear is a **RETAINED** entry: it keeps its codebook entry (label, code) but is not a member — no cell addresses it, and `_Sort` ranks it 0 |
+| 1..17 | **unary code length** — the count of consecutive 1s starting at bit 1 is the byte length of this slot's member code (observed 1..13; `"10CMA00100001"` on the 93-337-X / 93-338-X geography) |
+| 18, 19 | the **zero-suppression mask of a u16** stored after the slot's code: bit 18 = the low byte is stored, bit 19 = the high byte is stored (a value of `0x0100` stores one byte, the high one). The u16 is the directory entry of the member's **group block** (§E.1b) |
+| 20, 21 | never set |
 
 An all-zero record is a slot that was never allocated.
 
@@ -410,14 +407,16 @@ byte-exact consumption is what **validates** the whole reading:
 
 ```
 live slot     [u8 len][code]        len == the declared unary length
-deleted slot  <len code bytes>      NO length prefix
-              + 1 byte              whenever bit 18 is set
+retained slot <len code bytes>      NO length prefix
+              + 1 byte              if bit 18 (pointer low byte)
+              + 1 byte              if bit 19 (pointer high byte)
 ```
 
-1335 of the corpus's 1347 `16 00` blocks consume their code array exactly, zero
-leftover; the 12 that do not are `alloc = 1024` chunked blocks whose codes live
-elsewhere. Restricted to the 459 dimensions that own exactly one such block,
-**459/459 parse byte-exactly**.
+**All 2,248 `16 00` chunks of the corpus consume their code array exactly**
+(2026-12-03). Before the two corrections above — a code-length run capped at 12
+bits, and bits 18/19 read as "one extra byte, two when the first is ≥ `0x80`" —
+the chunks holding a 13-character code or a pointer ≥ 256 failed the fit, which
+is what made eight dimensions look undeclared.
 
 What this DECLARES, consumed by `ivt_f2_dim_slot_declared()`:
 
@@ -452,6 +451,41 @@ unsized reference dimension is recovered from the value-page layout (LOUD
 their regional dimensions (REGION/GEOGRAPHY/Provinces) carry no geographic
 identifiers and stay ordinary data dimensions (`ivt_f2_geo_dim_index()`
 returns 0). See decode-history.md.
+
+### E.1b. Group blocks — the declared member hierarchy
+
+The u16 a slot record points with (§E.1a, bits 18–19) is an entry of the
+dimension's own block directory. That entry is one zero-suppressed `81 01`
+record (§D.0 storage):
+
+```
+[u16 kind][u32 own slot, 0-based][u32 n][n × u32 member slot, 0-based]
+```
+
+`recbytes = 10 + 4·n`. The record names the members this member is made of —
+the hierarchy as the file states it. It is **not a tree**: a member may be
+listed by several groups (accs "Offences": "Total Offences", "Total Criminal
+Code" and "Crimes against the person" each list Homicide).
+
+| measured over the corpus | |
+|---|---|
+| dimensions with groups | 99 (22 geographies, 77 data) in 42 tables |
+| groups / links | 2,160 / 22,434 |
+| links to a member another group also lists | 431, in 9 dimensions |
+| self references, blocks failing a gate | 0, 0 |
+| `kind` | 1 on 33 dimensions (the Business Register lineage), 9 on 66 — **what distinguishes them is not known** |
+
+Gates (`ivt_f2_dim_groups()`): the entry lies inside the directory, the block is
+`81 01` and ends where its entry ends, `(recbytes − 10) %% 4 == 0`, the own-slot
+field equals the pointing slot, `n` matches, every listed slot is live and
+listed once. A failure declines the whole dimension, loudly
+(`canivt_groups_declined`; 0 corpus-wide).
+
+On the `kind = 1` dimensions the group is an exact sum: parent cell == Σ child
+cells on every cell tested (CDNAIC3_LOC-1, CDCSDNAIC3dec2006, CBP2008DA,
+PRNAIC6dec2000 — over 3.1 M comparisons, none failing). `kind = 9` is exact on
+table_5_c-2008 but not on tables of rates or rounded counts, so the group is
+surfaced as membership and never used as arithmetic.
 
 ## F. Directory value-entry framings (block-directory entries)
 
@@ -568,6 +602,13 @@ layout.
 ---
 
 ## Change log
+
+- **2026-12-03** — **The slot record corrected; group blocks read** (§E.1a,
+  §E.1b). The unary code length runs over bits 1..17, and bits 18–19 are the
+  zero-suppression mask of a u16 directory-entry pointer, not an "extra byte"
+  plus a flag. 2,248 / 2,248 `16 00` chunks now fit; 829 of 830 dimensions
+  have a parsed `Code` column. The pointer leads to the member's group block:
+  `ivt_f2_dim_groups()`, surfaced as `metadata$dimensions[[k]]$groups`.
 
 - **2026-12-03** — **Numeric dictionary columns** (§E.0): the `02 01` / `04 01`
   word arrays and their word-masked `82 01` / `84 01` forms, read by

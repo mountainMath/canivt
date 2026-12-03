@@ -636,12 +636,12 @@ ivt_f2_dim_count_reconcile <- function(raw, dims) {
   for (k in seq_along(dims)) {
     c0 <- as.integer(dims[[k]]$count)
     if (is.na(c0) || isTRUE(dims[[k]]$double01)) next
-    # A dimension whose `Code` field declared every member needs no chunk-run
-    # arithmetic. The exception is a declaration with HIDDEN members (used but
-    # not live): the Business-Register industry axis presents 104 of its 1,366
-    # stored members and the pages carry cells for all of them, so there the
-    # chunk run and the container still have their say.
-    if (isTRUE(dims[[k]]$declared) && is.null(dims[[k]]$slot_used)) next
+    # A dimension whose `Code` field declared its members needs no chunk-run
+    # arithmetic -- including one that keeps RETAINED entries (used but not
+    # live): the Business-Register industry axis has 104 members and keeps the
+    # codes and labels of 1,262 more that no cell addresses. Its 11-bit
+    # coordinate comes from the record's `bits`, not from a count.
+    if (isTRUE(dims[[k]]$declared)) next
     dir <- ivt_f2_dim_dir(raw, k, slots)
     cc <- tryCatch(ivt_f2_slot_chunked_count(raw, dir), error = function(e) NA_integer_)
     if (!is.na(cc) && cc != c0) {
@@ -818,8 +818,8 @@ ivt_f2_dim_slot_declared <- function(raw, dims, slots) {
     dims[[k]]$slots <- dims[[k]]$slot_used <- NULL
     if (!identical(live, seq_along(live)) || length(used) > length(live))
       dims[[k]]$slots <- live
-    # used-but-not-live slots: members the file keeps (code and label) but does
-    # not present
+    # used-but-not-live slots: entries the file keeps (code and label) that
+    # are not members -- no cell addresses them
     if (length(used) > length(live)) dims[[k]]$slot_used <- used
   }
   dims

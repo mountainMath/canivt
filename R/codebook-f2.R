@@ -1276,14 +1276,20 @@ ivt_f2_slot_block <- function(raw, off, len) {
 
   live <- bm[1L, ] == 1L
   used <- colSums(bm) > 0L
-  extra <- bm[19L, ] == 1L
-  cp <- bm[2:13, , drop = FALSE]
-  for (i in 2:12) cp[i, ] <- cp[i, ] * cp[i - 1L, ]
+  # bits 18 and 19 are the zero-suppression mask of a u16 that follows the
+  # slot's code -- low byte, high byte, each stored only when non-zero. It is
+  # the directory entry of the member's GROUP block (`ivt_f2_dim_groups()`).
+  extra_n <- bm[19L, ] + bm[20L, ]
+  extra <- extra_n > 0L
+  # the code length is unary over bits 1..17 (codes of 13 characters exist)
+  cp <- bm[2:18, , drop = FALSE]
+  for (i in 2:17) cp[i, ] <- cp[i, ] * cp[i - 1L, ]
   code_len <- as.integer(colSums(cp))
 
   # the member-code array: walking it is the validation
   tl <- if (6L + nb < len) as.integer(raw[(off + 7L + nb):(off + len)]) else integer(0)
   codes <- rep(NA_character_, alloc)
+  xval <- rep(NA_integer_, alloc)
   p <- 1L; ok <- TRUE
   for (s in which(used)) {
     L <- code_len[s]
@@ -1296,16 +1302,19 @@ ivt_f2_slot_block <- function(raw, off, len) {
     codes[s] <- raw_to_latin1(as.raw(tl[p:(p + L - 1L)]))
     p <- p + L
     if (extra[s]) {
-      if (p > length(tl)) { ok <- FALSE; break }
-      # the extra is a compact integer: a byte with its high bit set continues
-      p <- p + if (tl[p] >= 128L) 2L else 1L
+      if (p + extra_n[s] - 1L > length(tl)) { ok <- FALSE; break }
+      xb <- tl[p:(p + extra_n[s] - 1L)]
+      if (any(xb == 0L)) { ok <- FALSE; break }
+      xval[s] <- (if (bm[19L, s] == 1L) xb[1L] else 0L) +
+        256L * (if (bm[20L, s] == 1L) xb[extra_n[s]] else 0L)
+      p <- p + extra_n[s]
     }
   }
   if (ok && p - 1L != length(tl)) ok <- FALSE
 
   list(alloc = as.integer(alloc), used = which(used), live = which(live),
        deleted = which(used & !live), code_len = code_len, extra = which(extra),
-       flag19 = which(bm[20L, ] == 1L), codes = codes, codes_ok = ok)
+       group = xval, codes = codes, codes_ok = ok)
 }
 
 # The DECLARED member-slot allocation of one dimension: the u16 that opens its

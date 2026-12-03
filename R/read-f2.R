@@ -327,7 +327,10 @@ ivt_f2_dimensions <- function(raw) {
          members = members, members_fr = members_fr, ordinal = ordinal,
          description = description, description_fr = description_fr,
          decimals = nums$decimals, sort = nums$sort, order = nums$order,
-         attributes = if (length(attrs)) attrs else NULL)
+         attributes = if (length(attrs)) attrs else NULL,
+         # the member groups the dimension declares (which members a member is
+         # made of), geography included -- `ivt_f2_dim_groups()`
+         groups = ivt_f2_dim_groups(raw, i, dim))
   })
 }
 

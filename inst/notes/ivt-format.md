@@ -1158,18 +1158,41 @@ The index entry is a directory entry number; that entry is `04 01 <u16 n>` and
   - **`_Sort`** (and `Order` on one table) — a display rank. The identity on
     133 of 162 columns; elsewhere a permutation that presents the members in
     an order other than the stored one (`"Less than 30%"` ranked last). A
-    rank of **0** is a member that is not presented: the 1,262 hidden members
-    of the Business-Register NAICS axes, the 13 geographies of
-    CDCSDNAIC3dec2006 the descriptor does not count, the last-appended period
-    of four survey time axes. Equal to the member `ordinal` wherever both exist except on
+    rank of **0** marks a slot that is not a member — the 1,262 retained
+    entries of the Business-Register NAICS axes, the 13 slot holes of the
+    CDCSDNAIC3dec2006 geography — and, on four survey time axes, the
+    last-appended period. Equal to the member `ordinal` wherever both exist except on
     three dimensions, so it is surfaced beside it, verbatim, as `sort`
     (`geo_sort` for geography); `Order` separately as `order`.
 
 One distinction the `Code` column draws that the old read could not: a slot can
 be **used but not live**. The Business-Register NAICS axes mark 104 of 1,366
-used slots live; the other 1,262 keep their code and label and their cells are
-in the pages. `live` there means "presented", so those dimensions are still
-sized by the chunk-run and container witnesses, loudly.
+used slots live; the other 1,262 keep their code and label — the rest of the
+NAICS codebook — but are not members: no cell addresses them and `_Sort` ranks
+them 0. The live slots are the dimension.
+
+### Member groups: the declared hierarchy
+
+A slot record of the `Code` column can carry a pointer (bits 18–19: the
+zero-suppression mask of a u16 stored after the slot's code). It is the
+directory entry of the member's **group block**, one zero-suppressed record
+
+```
+[u16 kind][u32 own slot, 0-based][u32 n][n × u32 member slot, 0-based]
+```
+
+listing the members this member is made of. 99 dimensions in 42 corpus tables
+carry them (2,160 groups, 22,434 links), geographies included. It is the
+hierarchy as the file states it, and it says things label indentation cannot:
+a member can belong to several groups (a total, a subtotal and a cross-cutting
+aggregate all list it), and a dimension with flat labels can be fully
+structured (CDCSDNAIC3dec2006: 5,880 census subdivisions under their census
+divisions; the NAICS axis: Total over 103 sub-sectors). On the Business
+Register tables (`kind = 1`) each group is an exact sum of its members on
+every cell tested; on survey tables of rates and rounded counts (`kind = 9`)
+it is membership, not arithmetic. What `kind` distinguishes is not known.
+Surfaced verbatim as `metadata$dimensions[[k]]$groups` (`member_id`,
+`child_id`, `kind`); `parent_id` / `depth` remain the indentation reading.
 
 ### Geography is a dimension: its attributes are dictionary columns
 

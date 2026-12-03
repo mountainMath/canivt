@@ -231,7 +231,7 @@ applicable" and the file says so cell by cell.
 | **Index bitmap** | every page, between presence and values (the marker's trailer + head span) | `width`-byte *word* of the cell-status tail — 1 = that word was written | pair-swapped, MSB-first |
 | **Cell-status mask** (`0x8` pages) | the page tail, once the index is undone | grid cell — 1 = absent *and a genuine zero* | MSB-first, **not** pair-swapped |
 | **Cell-status codes** (`0xa` pages) | the page tail, once the index is undone | grid cell, `W` bits each — a reason code, `0` = value or zero | MSB-first, not pair-swapped |
-| **Slot table** | each dimension's codebook block (`81 02 <alloc> 16 00`) | allocated member slot, 22 bits each — live / deleted, code length | pair-swapped, MSB-first |
+| **Slot table** | each dimension's codebook block (`81 02 <alloc> 16 00`) | allocated member slot, 22 bits each — live / retained, code length, group pointer mask | pair-swapped, MSB-first |
 | **Footnote member bitmap** | each dimension's footnote region (`84 01`) | member — 1 = this member carries a note | member order |
 
 The presence and index bitmaps are read on every page of every read; the tail
@@ -448,7 +448,9 @@ minimal, empty pages). Reading the declared allocation instead of re-deriving
 
 That block declares more than the capacity. Its mid-section is a table of
 **22 bits per allocated slot** (pair-swapped, MSB-first): a *live* bit, the
-member code's length in unary, and a flag for an extra trailing code byte. So the
+member code's length in unary, and a two-bit mask for a pointer stored after the
+code — the directory entry of a block listing the members this member is made
+of, where the table declares a hierarchy (`metadata$dimensions[[k]]$groups`). So the
 file states **which slots hold members and which were deleted** — the bitmap
 addresses members by *slot*, and slots can have holes. The declaration is trusted
 only when walking the code lengths it predicts consumes the following member-code

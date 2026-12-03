@@ -141,9 +141,10 @@ test_that("time-series member table (81 02 <alloc> 00 08 00) decodes flags, slot
 })
 
 # §E.1a: the `81 02 <alloc> 16 00` mid-section -- 22 bits per slot, byte-pair-
-# swapped, MSB-first, padded up to an even byte count; bit 0 LIVE, bits 1..12 the
-# unary member-code length, bit 18 an extra trailing code byte. The member-code
-# array must be consumed byte-exactly -- that fit is the whole validation.
+# swapped, MSB-first, padded up to an even byte count; bit 0 LIVE, bits 1..17 the
+# unary member-code length, bits 18-19 the zero-suppression mask of the u16
+# group pointer that follows the code. The member-code array must be consumed
+# byte-exactly -- that fit is the whole validation.
 test_that("declared slot table decodes the documented 22-bit records", {
   # 4 slots: 1 live/len 1, 2 live/len 2, 3 DELETED/len 1, 4 unallocated.
   # bit strings, MSB-first, 22 bits each:
@@ -177,6 +178,33 @@ test_that("declared slot table decodes the documented 22-bit records", {
   # a code array that does not consume exactly is reported, not silently accepted
   bad <- as.raw(c(as.integer(blk), 0x00))
   expect_false(isTRUE(ivt_f2_slot_block(bad, 0L, length(bad))$codes_ok))
+})
+
+test_that("slot records carry long codes and a zero-suppressed group pointer", {
+  # 4 slots, all live:
+  #   1  code length 13 (unary run past bit 12), no pointer
+  #   2  length 1, pointer low byte only   (bit 18)        -> 0x0029
+  #   3  length 1, pointer high byte only  (bit 19)        -> 0x0100
+  #   4  length 1, both bytes              (bits 18 + 19)  -> 0x012d
+  rec <- function(len, lo = 0L, hi = 0L)
+    paste0("1", strrep("1", len), strrep("0", 17L - len), lo, hi, "00")
+  recs <- c(rec(13L), rec(1L, 1L, 0L), rec(1L, 0L, 1L), rec(1L, 1L, 1L))
+  bits <- as.integer(strsplit(paste(recs, collapse = ""), "")[[1L]])
+  nb <- ceiling(length(bits) / 8); if (nb %% 2L) nb <- nb + 1L
+  bits <- c(bits, rep(0L, nb * 8L - length(bits)))
+  by <- vapply(seq_len(nb), function(i)
+    sum(bits[((i - 1L) * 8L + 1L):(i * 8L)] * 2^(7:0)), 0)
+  ev <- seq.int(1L, nb, 2L); sw <- by; sw[ev] <- by[ev + 1L]; sw[ev + 1L] <- by[ev]
+  codes <- c(13L, utf8ToInt("10CMA00100001"),
+             1L, 0x41, 0x29,
+             1L, 0x42, 0x01,
+             1L, 0x43, 0x2d, 0x01)
+  blk <- as.raw(c(0x81, 0x02, 0x04, 0x00, 0x16, 0x00, sw, codes))
+  st <- ivt_f2_slot_block(blk, 0L, length(blk))
+  expect_true(st$codes_ok)
+  expect_equal(st$live, 1:4)
+  expect_equal(st$codes[1:4], c("10CMA00100001", "A", "B", "C"))
+  expect_equal(st$group[1:4], c(NA, 0x29L, 0x100L, 0x12dL))
 })
 
 # §E.1: the `81 02 <alloc> 08 00` time-series member table declares the same two

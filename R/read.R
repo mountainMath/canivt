@@ -169,6 +169,14 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   measure) is `metadata$dimensions[[k]]$attributes`, a named list of
 #'   per-member character vectors.
 #'
+#'   Where the file declares which members a member is made of,
+#'   `metadata$dimensions[[k]]$groups` holds it (geography included): a data
+#'   frame with one row per `member_id` and `child_id` it lists, and the
+#'   file's `kind` tag. This is the declared hierarchy and it need not be a
+#'   tree -- a member can be listed by several groups (a total, a subtotal
+#'   and a cross-cutting aggregate), which the indentation-derived
+#'   `parent_id` cannot express. `NULL` where the dimension declares none.
+#'
 #'   Where `dqf_note` is present it is accompanied by a `dqf_note_truncated`
 #'   logical flag: StatCan's writer stores each note in a single-byte-length
 #'   record, so notes longer than 252 characters are truncated **in the source

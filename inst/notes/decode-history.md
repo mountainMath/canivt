@@ -623,6 +623,16 @@ rare flag of undetermined meaning (1 028 slots corpus-wide); bits 13..17, 20 and
 are never set on any file in the corpus; an all-zero record is a slot that was
 never allocated. Field table in [`markers.md`](markers.md) §E.1a.
 
+> **Corrected 2026-12-03.** Two of those readings were wrong, and they are why
+> eight dimensions looked undeclared. The unary length runs over bits 1..17
+> (13-character codes exist). Bits 18 and 19 together are the zero-suppression
+> mask of a u16 stored after the code — low byte, high byte, each present only
+> when non-zero — and that u16 is the directory entry of the member's group
+> block (§E.1b). With both, 2,248 of 2,248 chunks fit. It came out of asking
+> why the Business-Register NAICS axis declares 104 live members while 1,366
+> were being decoded: the 104 are the members (cells byte-identical either
+> way), the rest retained codebook entries.
+
 The decisive check is that the mid-section **predicts the byte layout of the array
 that follows it**. Walking the used slots in slot order — a live slot spends
 `[u8 len][code]` with `len == L`, a *deleted* slot spends `L` bare code bytes with

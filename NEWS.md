@@ -1,5 +1,22 @@
 # canivt (development version)
 
+* **Declared member groups.** Where a table states which members a member is
+  made of, `metadata$dimensions[[k]]$groups` now carries it (`member_id`,
+  `child_id`, `kind`), geography included, and `ivt_write_metadata()` writes
+  `dimension_groups.csv`. 99 dimensions in 42 corpus tables declare groups.
+  Unlike the indentation-derived `parent_id`, a member can belong to several
+  groups, and dimensions with flat labels can be fully structured.
+* **A dimension's members are the slots its `Code` column marks live.** The
+  2006-era Business Register tables' NAICS axis has 104 members, not 1,366
+  (the other entries were codebook rows with no cells), and
+  `CDCSDNAIC3dec2006` has 5,914 geographies, not 5,927 (13 were empty slots,
+  12 of them returned with an `NA` name). Stored cells are unchanged.
+* **Member codes of 13 characters and group pointers above 255 are read**, so
+  seven dimensions (six of them geographies) that were reported as having no
+  `Code` declaration are now read from it; `canivt_geo_undeclared`,
+  `canivt_chunked_count` and `canivt_container_count` no longer fire on any
+  corpus table.
+
 * **The container is read as the file declares it.** Four things the parser
   used to infer are now read from structures every table carries:
   the page directory (record 1 of the header slot table at `@544`, with its

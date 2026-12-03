@@ -71,6 +71,14 @@ dimension declares beside its labels (a classification code, a unit of
 measure) is \code{metadata$dimensions[[k]]$attributes}, a named list of
 per-member character vectors.
 
+Where the file declares which members a member is made of,
+\code{metadata$dimensions[[k]]$groups} holds it (geography included): a data
+frame with one row per \code{member_id} and \code{child_id} it lists, and the
+file's \code{kind} tag. This is the declared hierarchy and it need not be a
+tree -- a member can be listed by several groups (a total, a subtotal
+and a cross-cutting aggregate), which the indentation-derived
+\code{parent_id} cannot express. \code{NULL} where the dimension declares none.
+
 Where \code{dqf_note} is present it is accompanied by a \code{dqf_note_truncated}
 logical flag: StatCan's writer stores each note in a single-byte-length
 record, so notes longer than 252 characters are truncated \strong{in the source

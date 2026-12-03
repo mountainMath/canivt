@@ -99,7 +99,7 @@ ivt_f2_dim_code_slots_impl <- function(raw, k) {
   ch <- ivt_f2_field_chunks(raw, f, i)
   if (is.null(ch) || !length(ch) || !any(ch > 0L)) return(NULL)
   dir <- attr(f, "dir", exact = TRUE)
-  live <- used <- integer(0); codes <- character(0); csz <- NA_integer_
+  live <- used <- group <- integer(0); codes <- character(0); csz <- NA_integer_
   time <- FALSE
   for (j in seq_along(ch)) {
     if (!ch[j]) next
@@ -112,16 +112,74 @@ ivt_f2_dim_code_slots_impl <- function(raw, k) {
       if (is.null(tm)) return(NULL)
       alloc <- rd_u16(raw, as.integer(e[1L, "off"]) + 2L)
       return(list(alloc = alloc, live = tm$live, used = tm$used,
-                  codes = rep(NA_character_, length(tm$live)), time = TRUE))
+                  codes = rep(NA_character_, length(tm$live)),
+                  group = rep(NA_integer_, length(tm$live)), time = TRUE))
     }
     if (!isTRUE(st$codes_ok)) return(NULL)
     if (is.na(csz)) csz <- st$alloc else if (st$alloc != csz) return(NULL)
     base <- (j - 1L) * csz
     live <- c(live, base + st$live); used <- c(used, base + st$used)
-    codes <- c(codes, st$codes[st$live])
+    codes <- c(codes, st$codes[st$live]); group <- c(group, st$group[st$live])
   }
   list(alloc = as.integer(length(ch) * csz), live = live, used = used,
-       codes = codes, time = time)
+       codes = codes, group = group, time = time)
+}
+
+# The member GROUPS a dimension declares: which members a member is made of.
+#
+# A slot record of the `Code` column may carry a u16 (`ivt_f2_slot_block()`,
+# bits 18-19): the entry, in the dimension's own directory, of that member's
+# group block -- one zero-suppressed record (`81 01`, `ivt_zs_block()`)
+#
+#   [u16 kind][u32 own slot, 0-based][u32 n][n x u32 member slot, 0-based]
+#
+# listing the members it groups. This is the hierarchy as the FILE states it,
+# and it is not a tree: a member may sit in several groups ("Total offences",
+# "Total Criminal Code" and "Crimes against the person" all list Homicide), and
+# a table with no label indentation at all still declares it (5,880 census
+# subdivisions under their divisions). `kind` is 1 or 9 over the corpus; on
+# every kind-1 group measured the group's cells are exactly the sum of its
+# members' cells. What separates 9 from 1 is not known, so it is passed on.
+#
+# Returns a data frame `member_id`, `child_id` (1-based member ids), `kind`,
+# NULL when the dimension declares no group. Gated per dimension: every block
+# must unpack exactly into its directory entry, name its own slot, and list
+# only live members -- a block that does not is a refusal of the whole read
+# (`canivt_groups_declined`), never a partial hierarchy.
+ivt_f2_dim_groups <- function(raw, k, dim = NULL) {
+  cs <- ivt_f2_dim_code_slots(raw, k)
+  if (is.null(cs) || isTRUE(cs$time) || !any(!is.na(cs$group))) return(NULL)
+  if (!is.null(dim) && length(cs$live) != as.integer(dim$count)) return(NULL)
+  dir <- attr(ivt_f2_dim_fields(raw, k), "dir", exact = TRUE)
+  decline <- function(why) {
+    ivt_fallback(sprintf(paste(
+      "Dimension %d declares member groups but %s -- no group is reported",
+      "for it."), k, why), class = "canivt_groups_declined")
+    NULL
+  }
+  out <- vector("list", sum(!is.na(cs$group))); q <- 0L
+  for (i in which(!is.na(cs$group))) {
+    e <- cs$group[i]
+    if (e < 1L || e + 1L > nrow(dir)) return(decline("a group entry lies outside its directory"))
+    off <- as.integer(dir[e + 1L, "off"]); len <- as.integer(dir[e + 1L, "len"])
+    z <- ivt_zs_block(raw, off)
+    if (is.null(z) || z$kind != 1L || z$end != off + len || z$recbytes < 10L ||
+        (z$recbytes - 10L) %% 4L != 0L)
+      return(decline("a group block does not unpack"))
+    m <- z$m[, 1L]
+    w <- colSums(matrix(m[-(1:2)], nrow = 4L) * 256^(0:3))
+    if (w[1L] != cs$live[i] - 1L || w[2L] != length(w) - 2L)
+      return(decline("a group block does not name its own member"))
+    kid <- match(w[-(1:2)] + 1, cs$live)
+    if (anyNA(kid) || anyDuplicated(kid))
+      return(decline("a group lists a slot that is not a live member"))
+    if (!length(kid)) next
+    q <- q + 1L
+    out[[q]] <- data.frame(member_id = i, child_id = kid,
+                           kind = m[1L] + 256L * m[2L])
+  }
+  if (!q) return(NULL)
+  do.call(rbind, out[seq_len(q)])
 }
 
 # One chunk of a TEXT field (type 8): the values of up to 256 consecutive

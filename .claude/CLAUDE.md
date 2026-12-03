@@ -105,7 +105,7 @@ Key semantics:
 | `status.R` | the page cell-status tail + the `@698` reason-code legend |
 | `complete.R` | the published table: grid fold, code → `symbol`/`status` factors |
 | `records.R` | zero-suppressed fixed-width records (every `81 01` / `81 02` master-directory block): the title block and the 82-byte dimension records — **the primary descriptor read** |
-| `fields.R` | **the dimension field dictionary** (a dimension directory is a column store): `ivt_f2_dim_code_slots()` — the `Code` column, **the member declaration** — and `ivt_f2_dim_field_labels()` — labels addressed by slot |
+| `fields.R` | **the dimension field dictionary** (a dimension directory is a column store): `ivt_f2_dim_code_slots()` — the `Code` column, **the member declaration** — `ivt_f2_dim_field_labels()` — labels addressed by slot — and `ivt_f2_dim_groups()` — the declared member groups |
 | `dimdir.R` | bilingual labels, dimension names, the `@824` header slot table, count reconcile |
 | `geography.R` | **geography from the dimension's field dictionary**: `ivt_f2_dim_field_table()` (every text column by slot), `ivt_f2_geo_dict()` — the only geography reader |
 | `codebook-f2.R` | the descriptor (records block, or the `02` generation's codebook), slot/time declarations, combined-label parsing helpers, slugs, the detection gate |
@@ -176,16 +176,19 @@ and [`coverage.md`](../inst/notes/coverage.md).
 - **The bitmap addresses members by SLOT, and slots can have holes.** A dimension
   declares them in the **`Code` column of its field dictionary** (`fields.R`,
   markers.md §E.0): the column's chunks are `81 02 <alloc> 16 00` slot tables
-  (22-bit per-slot records, ≤ 1024 slots each — §E.1a; an EMPTY chunk is valid)
+  (22-bit per-slot records — live bit, unary code length over bits 1..17,
+  bits 18–19 the zero-suppression mask of a u16 group pointer; ≤ 1024 slots
+  each — §E.1a; an EMPTY chunk is valid)
   or it is one `81 02 <alloc> 08 00` time-series table (§E.1) — never both.
   `ivt_f2_dim_slot_declared()` adopts the live slots of ALL chunks as count and
   slot positions **quietly** (a declaration is not a fallback), on every
   descriptor path including the `02` generation's, gated on the codes each chunk
-  predicts consuming its code array byte-exactly (`codes_ok`). A declaration
-  with **hidden members** (used but not live — the Business-Register NAICS axes,
-  104 live of 1,366 used, cells stored for all) keeps `slot_used` and is the one
-  case where the chunk-run and container witnesses still size a declared
-  dimension;
+  predicts consuming its code array byte-exactly (`codes_ok`). **Live slots are
+  the members.** A used-but-not-live slot is a RETAINED codebook entry (code
+  and label kept, `_Sort` rank 0, no cell addresses it — the Business-Register
+  NAICS axes: 104 members, 1,262 retained); it is never a reason to size the
+  dimension by another witness (`slot_used` only tells the codebook readers
+  which records to drop);
   `ivt_f2_dim_time_declared()` supplies the same from the time table, gated on
   every populated slot resolving to a plausible date. `ivt_f2_dim_slot_expand()`
   is only the fallback where no table parses. Extents drive the geometry,
@@ -205,6 +208,13 @@ and [`coverage.md`](../inst/notes/coverage.md).
   slot, so an interior hole defeats the trailing-NA trim.
   `ivt_f2_dir_member_arrays(slots=)` accepts `v[slots]` only when
   `which(!is.na(v))` is *exactly* the declared slots.
+- **Member GROUPS are declared** (`fields.R`, `ivt_f2_dim_groups()`): the slot
+  record's u16 points at a zero-suppressed block `[u16 kind][u32 own slot]
+  [u32 n][n × u32 member slot]` (0-based slots) listing the members a member is
+  made of — 99 dimensions / 42 tables. It is not a tree (a member may sit in
+  several groups), so it is surfaced as `metadata$dimensions[[k]]$groups`
+  beside, not instead of, the indentation-derived `parent_id` / `depth`. Any
+  gate failure declines the dimension loudly (`canivt_groups_declined`).
 - **Every descriptor path reconciles** (`ivt_f2_dim_count_reconcile()`) —
   skipping it drops `$slots` for any dimension whose `Code` column declares
   live slots above 1.
@@ -345,13 +355,20 @@ chain and the descriptor byte walk are gone.
 - **Combined geography labels are still split by content.** The label column
   is declared; its internal grammar (`"name (code) type flag"`, `"name [code]"`,
   `"code - name"`, the custom extracts' `"name code (gnr%)"` — the last loud,
-  `canivt_geo_custom`) is not. Six geography dimensions have no `Code`
-  declaration and are read at slots `1..n` (`canivt_geo_undeclared`).
-- **Eight dimensions have no parsable `Code` column** and three declare hidden
-  members — listed in `coverage.md`, "The declared container". **Accepted by
-  design (2026-12-03):** a dimension or geography without a parsable `Code`
-  column is a legacy-file fact, reported as the file gives it (loudly); do not
-  build a recovery that guesses the codes — the user extracts them.
+  `canivt_geo_custom`) is not.
+- **One dimension has no parsable `Code` column** (00040231 dim 3 `Date`, a
+  1-member time table that declines); 829 of 830 parse since the slot-record
+  correction. **Accepted by design (2026-12-03):** a dimension or geography
+  without a parsable `Code` column is reported as the file gives it (loudly);
+  do not build a recovery that guesses the codes — the user extracts them.
+- **Group `kind` is not understood.** Declared member groups
+  (`ivt_f2_dim_groups()`, markers.md §E.1b) carry `kind` 1 (Business Register,
+  exact sums) or 9 (everything else); surfaced verbatim, never used as
+  arithmetic. Two smaller unknowns beside it: declared groups and
+  label indentation disagree on some parents (0004 geographies: 2,148 agree,
+  408 differ — both are surfaced, neither reconciled), and one retained slot
+  (PRVNAIC1dec1998 SECTORS) carries a non-zero `_Sort` rank against 3,833
+  ranked 0.
 - **`Rcpp` fast path** — only if pure-R decode becomes a bottleneck (~5 s for
   7.5 M cells is fine).
 
