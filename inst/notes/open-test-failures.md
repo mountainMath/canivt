@@ -16,7 +16,11 @@ none of this was introduced by the #5 work, and none of it has been diagnosed
 yet. Without `CANIVT_CORPUS_TESTS` the suite does not run these tests at all,
 which is how they went unnoticed.
 
-## 1. `test-geo-snapshot.R` — 236 failures, all 170 fixture tables
+**2026-12-02:** the one `test-corpus.R` failure (corpus folders without a ledger
+row) is closed — 12 tables ledgered, two duplicate folders removed (#7). What
+remains is the geography snapshot, now tracked as #8.
+
+## 1. `test-geo-snapshot.R` — 236 failures, all 170 fixture tables (#8)
 
 | column | failing tables |
 |--------|---------------:|
@@ -64,17 +68,3 @@ Not known: whether any geography content actually changed. Suggested order:
 
 The fixture also has 170 rows against 178 ledger rows, so 8 ledgered tables have
 no snapshot; the regeneration picks them up.
-
-## 2. `test-corpus.R:50` — "every corpus folder has a ledger row" — 1 failure
-
-14 folders in `~/data/ivt_raw` have no row (2026-12-02; the 1986 EA profiles were ledgered for #5) in `fixtures/corpus-ledger.csv`:
-
-| folder | note |
-|--------|------|
-| `ea_profile_1981_2B` | issue #6; decodes, but rows 418–422 are wrong in the source file past EA 4,096 — ledger with that caveat (see `decode-history.md`). |
-| `98100044` | `61687b4` dropped this as a **duplicate** corpus folder; it is back on disk (`.ivt` + `.zip`). Probably delete the folder again rather than ledger it. |
-| `98-10-0023-01` | holds `98100023.ivt` — looks like a second copy of an already-ledgered table under a different folder name. Check, then delete or ledger. |
-| `1004521`, `93-337-X`, `93-338-X`, `94-581-XCB2006004`, `94-581-XCB2006007`, `95F0168X`, `95F0171X`, `95F0182XDB`, `95F0495XCB2001004`, `98F0173X`, `98F0174X` | not looked at (`94-581-XCB2006004`, `95F0182XDB`, `95F0495XCB2001004` arrived after 2026-11-10). Run the onboarding recipe (`onboarding-backlog.md`). |
-
-Each ledgered table also needs its `status-ledger.csv` / `complete-ledger.csv`
-rows (`dev/msweep.R`, `dev/csweep.R`) and a `coverage.md` line.

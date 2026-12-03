@@ -22,12 +22,12 @@ test suite has not seen, and warn loudly on every fallback.
 | [`unsupported-formats.md`](../inst/notes/unsupported-formats.md) | the UNSUPPORTED ledger: what the gate refuses and why. |
 | [`refactor-plan.md`](../inst/notes/refactor-plan.md) | consolidation backlog (open items only). |
 | [`onboarding-backlog.md`](../inst/notes/onboarding-backlog.md) | the repeatable per-table onboarding recipe. |
-| [`open-test-failures.md`](../inst/notes/open-test-failures.md) | pick-up note: the corpus-suite failures recorded 2026-11-10 (stale geo snapshot, unledgered folders). Delete when closed. |
+| [`open-test-failures.md`](../inst/notes/open-test-failures.md) | pick-up note: the stale geography snapshot (#8; the unledgered-folders failure closed 2026-12-02, #7). Delete when closed. |
 
 ## What works today
 
 **Every `.ivt` in the corpus decodes**, and **the refusal ledger is empty**
-(2026-07-26) — all 180 rows `supported = TRUE`, with no gate relaxed to get
+(2026-07-26) — all 192 rows `supported = TRUE`, with no gate relaxed to get
 there. One descriptor-driven, name/type-agnostic decoder (`decode.R`) plus one
 shared metadata path (`ivt_f2_metadata()`) handle every vintage: 1981–2021
 census and profiles, 2001/2006 F-series, 2016 `98-400-X` crosstabs, custom

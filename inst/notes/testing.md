@@ -15,7 +15,7 @@ integration test therefore auto-skips when the files it needs are absent.
 ## The corpus is the regression suite
 
 The local corpus is one folder per table under `CANIVT_IVT_CACHE`
-(`~/data/ivt_raw`) — 180 tables, ~374 M stored cells — so all three sweeps over
+(`~/data/ivt_raw`) — 192 tables, ~374 M stored cells — so all three sweeps over
 it are **opt-in**:
 
 ```sh
