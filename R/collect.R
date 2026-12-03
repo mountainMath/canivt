@@ -42,7 +42,12 @@
 #'   none for that column), `depth` (hierarchy depth implied by the label
 #'   indentation), `parent_id` (the `member_id` of this member's parent in
 #'   that hierarchy -- the nearest preceding member at a shallower depth, `NA`
-#'   for top-level members), and `description`/`description_fr` (the member's
+#'   for top-level members), `decimals` (the number of decimals the file
+#'   declares the member is displayed with, its `_Decimals` column -- it marks
+#'   the rate members of a dimension mixing counts and percentages; `NA` when
+#'   the dimension declares none; values are never rounded by it), `sort` (the
+#'   file's display rank for the member, its `_Sort` column, verbatim; `NA`
+#'   when none), and `description`/`description_fr` (the member's
 #'   `_Description` prose -- the indicator definition carried by the facet /
 #'   quantity dimension of the older survey tables, e.g. a total fertility rate's
 #'   "... the number of children born per 1,000 women ...", which states the
@@ -78,6 +83,12 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
     if (is.null(desc) || length(desc) != length(v)) rep(NA_character_, length(v))
     else desc
   }
+  # the dictionary's numeric member columns (`_Decimals`, `_Sort`), NA where
+  # the dimension declares none
+  num_col <- function(v, x) {
+    if (is.null(x) || length(x) != length(v)) rep(NA_integer_, length(v))
+    else as.integer(x)
+  }
   for (j in seq_along(datacols)) {
     if (j > length(data_dims)) break
     d <- data_dims[[j]]
@@ -94,7 +105,9 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
       depth = ivt_label_depth(d$members),
       parent_id = ivt_label_parent(d$members),
       description = desc_col(d$members, d$description),
-      description_fr = desc_col(d$members, d$description_fr))
+      description_fr = desc_col(d$members, d$description_fr),
+      decimals = num_col(d$members, d$decimals),
+      sort = num_col(d$members, d$sort))
   }
   # Geography is deliberately NOT levelled here. It is an identity axis, not a
   # category: `geo_uid` is the language-neutral join key, the member list runs to
@@ -109,7 +122,7 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
     member_id = integer(0), ordinal = integer(0), label = character(0),
     level = character(0), level_fr = character(0), depth = integer(0),
     parent_id = integer(0), description = character(0),
-    description_fr = character(0)))
+    description_fr = character(0), decimals = integer(0), sort = integer(0)))
   do.call(rbind, out)
 }
 

@@ -328,6 +328,11 @@ needed:
   is no exception: its name, identifier, level, type and quality flag are more
   columns of the same dictionary. Only the older vintages' combined display
   label (`"Vancouver (5915022) CY 00000"`) has to be split by its content.
+  Two numeric columns sit beside the text ones, one unsigned word per slot:
+  `_Decimals`, the number of decimals a member is displayed with (it marks the
+  rate members of a dimension that mixes counts and percentages, and on the
+  geography axis of a 2021 table states the precision of the whole table's
+  cells), and `_Sort`, a display rank.
 
 The witnesses below are what remains for the handful of dimensions whose `Code`
 column does not settle the count (see `inst/notes/coverage.md`).

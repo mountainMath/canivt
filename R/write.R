@@ -188,7 +188,11 @@ ivt_write_metadata <- function(x, dir = NULL) {
                member_id = seq_along(d$members),
                ordinal = as.integer(ord), label = trimws(d$members),
                label_fr = label_fr, depth = ivt_label_depth(d$members),
-               parent_id = ivt_label_parent(d$members))
+               parent_id = ivt_label_parent(d$members),
+               decimals = if (length(d$decimals) == length(d$members))
+                 as.integer(d$decimals) else NA_integer_,
+               sort = if (length(d$sort) == length(d$members))
+                 as.integer(d$sort) else NA_integer_)
   }))
   wr(members, "dimension_members.csv")
 

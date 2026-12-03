@@ -158,7 +158,13 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   the long-form non-response rate is `tnr_long_form`, and a column whose
 #'   field name is not one of the above is passed through verbatim as
 #'   `geo_<name>`, a slug of the file's own field name (for example the
-#'   per-side non-response rates of the commuting-flow tables).
+#'   per-side non-response rates of the commuting-flow tables). `geo_sort`
+#'   is the geography dictionary's display rank where it declares one.
+#'   `metadata$decimals` is the number of decimals the table's cells are
+#'   published with, where the file declares one for the whole table (the
+#'   2021 tables; `NULL` otherwise); a dimension whose members differ carries
+#'   it per member as `metadata$dimensions[[k]]$decimals`, beside `sort`.
+#'   Values are never rounded by either.
 #'
 #'   Where `dqf_note` is present it is accompanied by a `dqf_note_truncated`
 #'   logical flag: StatCan's writer stores each note in a single-byte-length

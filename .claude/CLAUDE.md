@@ -76,7 +76,11 @@ Key semantics:
   DEFAULT path. **No declared text column is dropped**: the name vocabulary
   only names columns; a French copy is `<column>_fr`, an unrecognised column
   is passed through as `geo_<slug of its field name>`, and only a value-for-value
-  duplicate of a surfaced column is left out. `geo_attributes = TRUE` adds nothing now (same reader; it only
+  duplicate of a surfaced column is left out. The dictionary's numeric columns
+  are surfaced as well (`ivt_f2_dim_field_nums()`): `_Decimals` → member
+  `decimals` and, from the geography axis where it is one value, the table's
+  cell precision `metadata$decimals`; `_Sort` → `sort` / `geo_sort`. Neither
+  ever rounds or reorders a value. `geo_attributes = TRUE` adds nothing now (same reader; it only
   keeps the tibble shape with all-NA columns).
   **A declared column always wins over a token parsed from a label**; only the
   split of a combined display label (`"name (code) type flag"`) is

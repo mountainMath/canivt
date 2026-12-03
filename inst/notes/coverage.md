@@ -220,7 +220,9 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   of known block types that the parser reaches by other routes, not a new
   structure. Reading the directory instead of the three named slots would be a
   simplification, not a capability.
-- [~] `_Sort`, `_Description`, `_ItemNotes2`, `Order`, `Cansim_sort` — the
+- [~] (`_Sort` and `_Decimals` are surfaced since 2026-12-03, `_Description`
+  and `_ItemNotes2` before that; what remains is `Order` beside a `_Sort` and
+  the extra text columns of DATA dimensions.) `_Sort`, `_Description`, `_ItemNotes2`, `Order`, `Cansim_sort` — the
   dictionary's system (`_`) and ordering columns.
 
 ## [?] Read structurally but semantics unproven
@@ -1035,8 +1037,17 @@ does not know, or a second column of a known role, is no longer dropped
 | `geo_<slug>` | any other column holding a value, named by its own field name (`"POR GNR2AL (%)"` -> `geo_por_gnr2al`) | 9: the four flow tables' per-side labels and rates, `accs`'s `Cansim_sort` / `French` / `Englais`, `CRO0163850_CT6`'s code under a `GNR (%)` heading |
 | *(left out)* | a column equal value for value to a surfaced one (`DGUID_FR`, `PR_CODE_FR`, the flow side codes) | - |
 
-Still not surfaced on geography: the non-text columns `_Decimals` (51
-dictionaries), `_Sort` (33), `_Description` / `_ItemNotes2` (12), `Order` (1).
+**The numeric columns are surfaced too (2026-12-03):** `_Decimals` (65
+dimensions) as `decimals` / `metadata$decimals`, `_Sort` (162; `Order` only
+where a dimension has no `_Sort` -- none in the corpus: the accs table's five
+`Order` columns sit beside a `_Sort`, differ from it on two dimensions, and
+are not surfaced) as `sort` / `geo_sort` -- `ivt_f2_dim_field_nums()`; 232 of 232 numeric columns
+parse. Measured: the geography `_Decimals` is constant on all 51 tables that
+have it and equals the least number of decimals at which every stored value is
+exact on 40 of 40 tables read (17 at 0, 18 at 1, 4 at 2, 1 at 3). `_Sort`
+equals the member `ordinal` on 54 of 57 dimensions that have both; 21
+dimensions have a non-identity `_Sort` and no ordinal. Open: 11 `_Sort`
+columns hold zeros, repeats or an offset, meaning not established.
 
 **Ledger movement of the geography step (same day):** `corpus-ledger.csv` 36
 rows `strict_clean` FALSE → TRUE and two TRUE → FALSE (`93-337-X`, `93-338-X`:

@@ -39,7 +39,12 @@ the tidy output), \code{level_fr} (the French label, \code{NA} when the file car
 none for that column), \code{depth} (hierarchy depth implied by the label
 indentation), \code{parent_id} (the \code{member_id} of this member's parent in
 that hierarchy -- the nearest preceding member at a shallower depth, \code{NA}
-for top-level members), and \code{description}/\code{description_fr} (the member's
+for top-level members), \code{decimals} (the number of decimals the file
+declares the member is displayed with, its \verb{_Decimals} column -- it marks
+the rate members of a dimension mixing counts and percentages; \code{NA} when
+the dimension declares none; values are never rounded by it), \code{sort} (the
+file's display rank for the member, its \verb{_Sort} column, verbatim; \code{NA}
+when none), and \code{description}/\code{description_fr} (the member's
 \verb{_Description} prose -- the indicator definition carried by the facet /
 quantity dimension of the older survey tables, e.g. a total fertility rate's
 "... the number of children born per 1,000 women ...", which states the

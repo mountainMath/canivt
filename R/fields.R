@@ -194,6 +194,90 @@ ivt_f2_field_text <- function(raw, f, i) {
   unlist(vals, use.names = FALSE)
 }
 
+# One chunk of a NUMERIC field (`_Decimals`, `_Sort`, `Order`): one unsigned
+# word per slot, 0 where the slot holds none. NULL when the entry is not one.
+#
+#   02 01 [u16 n][n x u16]            04 01 [u16 n][n x u32]
+#   82 01 [u16 n][mask][words]        84 01 [u16 n][mask][words]
+#
+# The `8x` forms are the same array ZERO-SUPPRESSED by the word: the mask has
+# one bit per slot, in u16 units, pair-swapped and MSB-first like every other
+# mask in the file, and only the non-zero words follow. Gate: the entry ends
+# exactly where the words do.
+ivt_f2_num_chunk <- function(raw, off, len) {
+  if (is.na(off) || is.na(len) || off < 1L || len < 4L || off + len > length(raw))
+    return(NULL)
+  b <- as.integer(raw[(off + 1L):(off + len)])
+  if (b[2L] != 1L) return(NULL)
+  w <- switch(as.character(b[1L] %% 128L), "2" = 2L, "4" = 4L, NULL)
+  if (is.null(w) || !(b[1L] %/% 128L) %in% 0:1) return(NULL)
+  n <- b[3L] + 256L * b[4L]
+  if (n < 1L) return(NULL)
+  words <- function(p, m) {
+    if (!m) return(numeric(0))
+    x <- matrix(b[p + seq_len(m * w)], nrow = w)
+    as.numeric(crossprod(256^(seq_len(w) - 1L), x))
+  }
+  if (b[1L] < 128L) {
+    if (len != 4L + n * w) return(NULL)
+    return(words(4L, n))
+  }
+  mb <- 2L * ((n + 15L) %/% 16L)
+  if (len < 4L + mb) return(NULL)
+  mk <- b[4L + bitwXor(seq_len(mb) - 1L, 1L) + 1L]
+  bits <- as.integer(vapply(7:0, function(s) bitwAnd(bitwShiftR(mk, s), 1L),
+                            integer(mb)))
+  bits <- as.integer(t(matrix(bits, nrow = mb)))
+  if (any(bits[-seq_len(n)] != 0L)) return(NULL)
+  bits <- bits[seq_len(n)]
+  if (len != 4L + mb + sum(bits) * w) return(NULL)
+  v <- numeric(n)
+  v[bits == 1L] <- words(4L + mb, sum(bits))
+  v
+}
+
+# The values of NUMERIC field `i` of a dictionary, one per slot of the
+# dimension; a chunk that was never written is that many zero slots. NULL
+# unless every written chunk parses and they all cover the same slot count.
+ivt_f2_field_num <- function(raw, f, i) {
+  ch <- ivt_f2_field_chunks(raw, f, i)
+  if (is.null(ch) || !length(ch) || !any(ch > 0L)) return(NULL)
+  dir <- attr(f, "dir", exact = TRUE)
+  vals <- vector("list", length(ch)); csz <- NA_integer_
+  for (j in which(ch > 0L)) {
+    e <- dir[ch[j] + 1L, ]
+    v <- ivt_f2_num_chunk(raw, as.integer(e[["off"]]), as.integer(e[["len"]]))
+    if (is.null(v)) return(NULL)
+    if (is.na(csz)) csz <- length(v) else if (length(v) != csz) return(NULL)
+    vals[[j]] <- v
+  }
+  for (j in which(ch == 0L)) vals[[j]] <- numeric(csz)
+  unlist(vals, use.names = FALSE)
+}
+
+# The per-member NUMERIC columns of dimension `k`, at its member slots:
+# `list(decimals, sort)`, each an integer vector or NULL when the dictionary
+# does not declare the column or it does not parse.
+#   decimals  `_Decimals` -- the number of decimals the member is displayed with
+#   sort      `_Sort` (else `Order`) -- the member's display rank
+ivt_f2_dim_field_nums <- function(raw, k, dim) {
+  out <- list(decimals = NULL, sort = NULL)
+  f <- ivt_f2_dim_fields(raw, k)
+  n <- as.integer(dim$count)
+  if (is.null(f) || is.na(n) || n < 1L) return(out)
+  pos <- if (is.null(dim$slots)) seq_len(n) else as.integer(dim$slots)
+  rd <- function(nm) {
+    i <- which(f$name == nm & f$type %in% c(12L, 13L))[1L]
+    if (is.na(i)) return(NULL)
+    v <- ivt_f2_field_num(raw, f, i)
+    if (is.null(v) || max(pos) > length(v)) return(NULL)
+    as.integer(v[pos])
+  }
+  out$decimals <- rd("_Decimals")
+  out$sort <- rd("_Sort") %||% rd("Order")
+  out
+}
+
 # The dictionary rows of a dimension's LABEL columns: the text fields that are
 # not `_`-prefixed system columns (`_Description`, `_ItemNotes2`).
 ivt_f2_label_fields <- function(f) which(f$type == 8L & !startsWith(f$name, "_"))

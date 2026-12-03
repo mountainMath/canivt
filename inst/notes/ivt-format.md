@@ -1142,6 +1142,26 @@ The index entry is a directory entry number; that entry is `04 01 <u16 n>` and
   which is English (1) and which French (2). Where a file tags neither,
   dictionary order decides — but only when at most two label columns hold a
   value for any member; more is an attribute table, and the read declines.
+- A **numeric** column (type 13, or 12 where it holds plain numbers) is one
+  unsigned word per slot: `02 01 <u16 n>` + `n` u16, `04 01 <u16 n>` + `n` u32,
+  or the same zero-suppressed BY THE WORD (`82 01` / `84 01`): a mask of one
+  bit per slot, in u16 units, pair-swapped and MSB-first, then only the
+  non-zero words. Three exist:
+  - **`_Decimals`** — the number of decimals a member is displayed with. On a
+    data dimension it differs by member and marks the rates among the counts
+    (`"Percentage with an amount (%)"` 1, `"Average amount ($)"` 0). On the
+    geography dimension of the 2021 tables it is one value for the whole axis,
+    and that value is **the precision of the table's cells**: on 40 of 40
+    tables measured, every stored value is exact at that many decimals and
+    not at one fewer. Surfaced as the member table's `decimals` and as
+    `metadata$decimals`.
+  - **`_Sort`** (and `Order` on one table) — a display rank. The identity on
+    133 of 162 columns; elsewhere a permutation that presents the members in
+    an order other than the stored one (`"Less than 30%"` ranked last), and on
+    11 columns values with zeros, repeats or an offset whose meaning is not
+    established. Equal to the member `ordinal` wherever both exist except on
+    three dimensions, so it is surfaced beside it, verbatim, as `sort`
+    (`geo_sort` for geography).
 
 One distinction the `Code` column draws that the old read could not: a slot can
 be **used but not live**. The Business-Register NAICS axes mark 104 of 1,366

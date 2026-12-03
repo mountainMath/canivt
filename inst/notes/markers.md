@@ -360,6 +360,15 @@ numbers**, one per chunk of the column; 0 is a chunk that was never written
   the text fields not prefixed `_` (`ivt_f2_label_fields()`), English/French
   by the language tag; where a file tags none, dictionary order, and only when
   at most two of them hold a value for any member (`ivt_f2_label_pick()`).
+- **numeric (type 13; type 12 where it holds plain numbers)**: one unsigned
+  word per slot — `02 01 <u16 n>` + `n` u16, or `04 01 <u16 n>` + `n` u32
+  (the chunk index's own framing). `82 01` / `84 01` are the same array
+  zero-suppressed by the WORD: `[u16 n]`, a mask of `2·ceil(n/16)` bytes (one
+  bit per slot, pair-swapped, MSB-first), then the non-zero words only. Gate:
+  padding bits zero and the entry ends where the words do
+  (`ivt_f2_num_chunk()`). 232 of 232 numeric columns parse: `_Decimals`
+  (display decimals), `_Sort` / `Order` (display rank) —
+  `ivt_f2_dim_field_nums()`.
 
 ### E.1 The `02 00 20 00` survey generation's sub-kind byte
 
@@ -559,6 +568,10 @@ layout.
 ---
 
 ## Change log
+
+- **2026-12-03** — **Numeric dictionary columns** (§E.0): the `02 01` / `04 01`
+  word arrays and their word-masked `82 01` / `84 01` forms, read by
+  `ivt_f2_num_chunk()`; `_Decimals` and `_Sort` surfaced as member metadata.
 
 - **2026-12-03** — **Geography on the dictionary; the byte walk deleted.** No
   new marker. Geography attributes are the geography dimension's dictionary

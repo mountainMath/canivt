@@ -315,10 +315,14 @@ ivt_f2_dimensions <- function(raw) {
     description_fr <- if (is_geo || is.null(dl)) NULL else dl$desc_fr
     name <- if (!is.null(vl) && !is.na(vl$en[i])) vl$en[i]
             else if (is_geo) "Geography" else dim$name
+    # the dictionary's numeric member columns: display decimals and display
+    # rank, as declared (absent where the dimension has no such column)
+    nums <- ivt_f2_dim_field_nums(raw, i, dim)
     list(name = name, name_fr = name_fr,
          count = dim$count, type = dim$type, is_geography = is_geo,
          members = members, members_fr = members_fr, ordinal = ordinal,
-         description = description, description_fr = description_fr)
+         description = description, description_fr = description_fr,
+         decimals = nums$decimals, sort = nums$sort)
   })
 }
 
@@ -638,6 +642,26 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
   # fall back to `geo_name` for the vintages that store no separate label.
   # Skipped entirely when the axis is flat, like any other undecoded column --
   # a table with no indented members gains no all-zero columns.
+  # The geography dimension's numeric dictionary columns. `_Sort` is a member
+  # attribute like any other (`geo_sort`). `_Decimals` on geography is in
+  # practice one value for the whole axis -- the precision of the table's cells
+  # -- reported once as `metadata$decimals`; a file that varies it by member
+  # gets a `geo_decimals` column instead.
+  gdim <- Filter(function(d) isTRUE(d$is_geography), dims)
+  geo_decimals <- NULL
+  if (length(gdim)) {
+    gs <- gdim[[1L]]$sort; gdec <- gdim[[1L]]$decimals
+    if (!is.null(gs) && length(gs) == n_members) geographies$geo_sort <- gs
+    if (!is.null(gdec) && length(gdec) == n_members) {
+      if (length(unique(gdec)) == 1L) geo_decimals <- gdec[1L]
+      else geographies$geo_decimals <- gdec
+    }
+  }
+  # (kept once here, not twice: the geography dimension entry carries neither)
+  dims <- lapply(dims, function(d) {
+    if (isTRUE(d$is_geography)) d$decimals <- d$sort <- NULL
+    d
+  })
   glab <- if (!is.null(geographies$geo_label)) geographies$geo_label
           else geographies$geo_name
   if (!is.null(glab)) {
@@ -665,6 +689,7 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
                           if (is.null(d$name_fr)) NA_character_ else d$name_fr, ""),
     dimension_counts  = vapply(dims, `[[`, NA_integer_, "count"),
     geographies       = geographies,
+    decimals          = geo_decimals,
     n_geographies     = if (!is.na(n_geo)) n_geo else {
                           if (is.null(dir)) dir <- ivt_f2_find_directory(raw)
                           ivt_f2_geography_count(raw, dir)

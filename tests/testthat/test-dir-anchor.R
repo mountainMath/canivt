@@ -41,3 +41,22 @@ test_that("passed-through geography columns are named by their own field name", 
   expect_equal(ivt_f2_geo_extra_names(c("(%)", "Geo Code", "Geo-Code"), "geo_code"),
                c("geo_field", "geo_code_1", "geo_code_2"))
 })
+
+test_that("numeric dictionary chunks read plain and word-masked", {
+  le <- function(x, w) as.raw(unlist(lapply(x, function(v)
+    (v %/% 256^(seq_len(w) - 1L)) %% 256L)))
+  put <- function(b) { raw <- c(raw(8), b); list(raw = raw, len = length(b)) }
+  p <- put(c(as.raw(c(0x02, 0x01)), le(3L, 2L), le(c(1L, 0L, 300L), 2L)))
+  expect_equal(ivt_f2_num_chunk(p$raw, 8L, p$len), c(1, 0, 300))
+  p <- put(c(as.raw(c(0x04, 0x01)), le(2L, 2L), le(c(70000L, 2L), 4L)))
+  expect_equal(ivt_f2_num_chunk(p$raw, 8L, p$len), c(70000, 2))
+  # 82 01: slots 1 and 3 of 3 non-zero -> mask bits 101 = 0xa0, pair-swapped
+  p <- put(c(as.raw(c(0x82, 0x01)), le(3L, 2L), as.raw(c(0x00, 0xa0)),
+             le(c(5L, 7L), 2L)))
+  expect_equal(ivt_f2_num_chunk(p$raw, 8L, p$len), c(5, 0, 7))
+  # the gate: a length that is not mask + words, or a set padding bit
+  expect_null(ivt_f2_num_chunk(c(p$raw, as.raw(0)), 8L, p$len + 1L))
+  q <- put(c(as.raw(c(0x82, 0x01)), le(3L, 2L), as.raw(c(0x00, 0xb0)),
+             le(c(5L, 7L, 9L), 2L)))
+  expect_null(ivt_f2_num_chunk(q$raw, 8L, q$len))
+})

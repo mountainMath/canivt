@@ -57,6 +57,16 @@
     2016 commuting-flow tables the per-side labels and non-response rates
     (`geo_por_gnr2al`, `geo_pow_gnr2al`, ...). A column that repeats a surfaced
     one value for value (the `_FR` copy of a code) is left out.
+  - **Display decimals and display rank are surfaced.** The field dictionary's
+    numeric columns are now read: `_Decimals` becomes `decimals` on a
+    dimension (`metadata$dimensions[[k]]$decimals`, and a column of
+    `ivt_members()`, the `_members` sidecar and `dimension_members.csv`) --
+    it marks the rate members of a dimension that mixes counts and
+    percentages. On the 2021 tables the geography axis carries one value for
+    the whole table, reported as `metadata$decimals`: the precision of the
+    table's cells (every stored value exact at that many decimals on 40 of 40
+    tables measured). `_Sort` becomes `sort` (`geo_sort` in
+    `metadata$geographies`). Values are never rounded by either.
   - Six geography dimensions do not declare their member slots and are read
     from the first *n* slots, with a `canivt_geo_undeclared` warning. A
     dictionary that does not parse yields no geography and a

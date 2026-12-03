@@ -60,7 +60,13 @@ is \verb{<column>_fr} (\code{geo_type_fr}, \code{dqf_note_fr}, \code{tnr_short_f
 the long-form non-response rate is \code{tnr_long_form}, and a column whose
 field name is not one of the above is passed through verbatim as
 \verb{geo_<name>}, a slug of the file's own field name (for example the
-per-side non-response rates of the commuting-flow tables).
+per-side non-response rates of the commuting-flow tables). \code{geo_sort}
+is the geography dictionary's display rank where it declares one.
+\code{metadata$decimals} is the number of decimals the table's cells are
+published with, where the file declares one for the whole table (the
+2021 tables; \code{NULL} otherwise); a dimension whose members differ carries
+it per member as \code{metadata$dimensions[[k]]$decimals}, beside \code{sort}.
+Values are never rounded by either.
 
 Where \code{dqf_note} is present it is accompanied by a \code{dqf_note_truncated}
 logical flag: StatCan's writer stores each note in a single-byte-length
