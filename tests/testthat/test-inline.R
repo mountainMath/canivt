@@ -84,3 +84,17 @@ test_that("ivt_f2_split_bilingual splits language pairs, not dual English names"
   expect_equal(s$en[7], nm[7])
   expect_equal(s$en[8], nm[8])
 })
+
+test_that("a custom label is cut where its declared quality flag begins", {
+  gnr <- "\\(\\s*[0-9][0-9.]*\\s*%\\)\\s*$"
+  lab <- c("Canada 20000 (  5.1%)", "Vancouver CMA 933 00001 (  5.7%)",
+           "Trust Area 00009", "No flag here (  1.0%)", NA)
+  flag <- c("20000", "00001", "00009", "00000", "00000")
+  cut <- ivt_f2_label_tail_cut(lab, flag, gnr)
+  # the name is everything before the declared flag: nothing inside it is read
+  expect_identical(trimws(substr(lab, 1L, cut))[1:3],
+                   c("Canada", "Vancouver CMA 933", "Trust Area"))
+  expect_true(all(is.na(cut[4:5])))
+  # the flag must be a token of its own, not the end of a longer one
+  expect_true(is.na(ivt_f2_label_tail_cut("Area 100001", "00001", gnr)))
+})

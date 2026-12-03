@@ -86,9 +86,10 @@ Key semantics:
   (`ivt_f2_dim_field_attrs()`). Neither
   ever rounds or reorders a value. `geo_attributes = TRUE` adds nothing now (same reader; it only
   keeps the tibble shape with all-NA columns).
-  **A declared column always wins over a token parsed from a label**; only the
-  split of a combined display label (`"name (code) type flag"`) is
-  content-driven. A dictionary that does not parse yields NO geography, loudly
+  **A declared column always wins over a token parsed from a label**; the
+  split of a combined display label (`"name (code) type flag"`) is checked
+  against the member's declared identifier (identifier column, else `Code`),
+  and a code no column declares is loud (`canivt_geo_label_code`). A dictionary that does not parse yields NO geography, loudly
   (`canivt_geo_dict_declined`) — there is no second reader.
 
 ## Code map (`R/`) — full detail in [`code-map.md`](../inst/notes/code-map.md)
@@ -352,10 +353,16 @@ chain and the descriptor byte walk are gone.
   sNaN artefact destroys one status bit per NaN-shaped `width = 8` word **in the
   source file** (`canivt_status_nan_quieted`, raised via `ivt_source_truncation()`
   so strict keeps it a warning).
-- **Combined geography labels are still split by content.** The label column
-  is declared; its internal grammar (`"name (code) type flag"`, `"name [code]"`,
-  `"code - name"`, the custom extracts' `"name code (gnr%)"` — the last loud,
-  `canivt_geo_custom`) is not.
+- **A combined geography label's grammar is not declared; its tokens mostly
+  are** (measured 2026-12-03, `coverage.md`, "The combined label, measured").
+  The code inside `"name (code) type flag"` / `"code - name"` IS the member's
+  declared identifier on all 63 such tables (488,696 members, none differing),
+  so the split is verified, not guessed. Three things stay content-only and
+  must not be "recovered" further: the `[code]` of the three Census of
+  Agriculture geographies (in no column — loud, `canivt_geo_label_code`), the
+  census labels' type and quality-flag tokens (no column on 57 of 61 tables),
+  and whatever a custom extract writes inside its name (`"Vancouver CMA 933"`
+  is kept whole: the label is cut only at its declared quality flag).
 - **One dimension has no parsable `Code` column** (00040231 dim 3 `Date`, a
   1-member time table that declines); 829 of 830 parse since the slot-record
   correction. **Accepted by design (2026-12-03):** a dimension or geography

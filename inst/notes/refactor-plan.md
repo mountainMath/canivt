@@ -36,10 +36,14 @@ Open:
    witness), `ivt_f2_dim_slot_alloc()` 8. Each goes when item 1 removes its
    caller.
 3. `ivt_f2_dim_dir()` → `ivt_slot_dir()` (same matrix, one implementation).
-4. **Combined-label derivation is still content-driven** (`ivt_f2_parse_inline()`
-   and the two `[code]` / `code - name` forms, `canivt_geo_custom`): the label
-   column is declared, its internal grammar is not. The view block (`@572`) may
-   say how the viewer splits it — not looked at.
+4. **Combined-label grammar: settled 2026-12-03, nothing left to consolidate.**
+   No declaration of the grammar was found (the viewer shows the label whole;
+   the view block `@572` was still not read for one; the
+   `[code]` bytes of the Census of Agriculture labels occur nowhere else in
+   the file), but the code token is the declared identifier on every other
+   combined table, so the split is checked against it and loud where no
+   column backs it (`canivt_geo_label_code`). See coverage.md, "The combined
+   label, measured".
 
 ## 1. Correctness-adjacent fixes — DONE
 

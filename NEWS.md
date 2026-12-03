@@ -1,5 +1,14 @@
 # canivt (development version)
 
+* **Geography codes read out of a display label are checked against the
+  file's own identifier.** On every table whose labels read
+  `"name (code) …"` or `"code - name"` the code equals the member's declared
+  identifier, so nothing changes there. The three Census of Agriculture
+  tables write `"name [code]"` and declare that code nowhere else; their
+  `geo_uid` now comes with a `canivt_geo_label_code` warning. Custom
+  extracts' labels are cut at their declared quality flag instead of at
+  trailing digits: they no longer warn, and `CRO0166131_CT1_1`'s geography is
+  named `"Vancouver CMA 933"` as written, not `"Vancouver CMA"`.
 * **Declared member groups.** Where a table states which members a member is
   made of, `metadata$dimensions[[k]]$groups` now carries it (`member_id`,
   `child_id`, `kind`), geography included, and `ivt_write_metadata()` writes

@@ -532,15 +532,55 @@ the chain):
 | what the dictionary holds | tables | derivation |
 |---|---|---|
 | the modern attribute schema (`GEO_NAME`, `DGUID`, `GEO_LEVEL`, `DQF_CODE` …) | 51 | none — every output column is a dictionary column |
-| a display-label column, with or without separate code / UID / level columns | 99 | a combined label is split by its dominant form (`"name (code) type flag [(pct%)]"`, `"name [code]"`, `"code - name"`); a declared column wins over any token parsed out |
+| a display-label column, with or without separate code / UID / level columns | 99 | a combined label is split by its dominant form (`"name (code) type flag [(pct%)]"`, `"name [code]"`, `"code - name"`) and the code checked against the member's declared identifier; a declared column wins over any token parsed out |
 | a column of `<code>/<code>` identifiers | 4 | origin-destination flow → `geo_res_*` / `geo_work_*` |
 | no text column | 5 | the `Code` column's member codes are the geography (CBP DA tables, 1981 EA profiles) |
 
 **Location is declared; only the split of a combined label is content-driven**
-— and loud where it guesses (the name-subtraction fill; `canivt_geo_custom`
-for the five custom extracts' `"name code (gnr%)"`). Every geography dimension
+— checked against the declared identifier, and loud where it guesses (the
+name-subtraction fill; `canivt_geo_label_code` for a code no column declares).
+See "The combined label, measured" below. Every geography dimension
 has a parsed `Code` column since the slot-record correction of 2026-12-03
 (markers.md §E.1a); `canivt_geo_undeclared` fires on 0 corpus tables.
+
+#### The combined label, measured (2026-12-03)
+
+The question was whether the file declares how a combined label is put
+together. Nothing found says so: dictionaries with the same field names
+(`English Desc`, `Geo Code Geo`, `DQ QD` …) hold three different label forms,
+the viewer shows the label whole, and the header was not searched further
+for a grammar. What the file *does*
+declare, on most tables, is the label's **tokens**, in other columns — so the
+split can be checked instead of trusted.
+
+| label form | tables | members | the code token | other tokens |
+|---|---|---|---|---|
+| `"name (code) [type] flag [(pct%)]"` | 61 | 482,494 | equals the identifier column on 34 tables (268,251 members) and the `Code` column on the other 27 (214,243): **every member** | flag: a declared column on 4 tables (802 of 802 equal), label-only on 57; type: label-only; rate: a declared column on all 6 2016 census tables and one custom extract, label-only on the 2021 order |
+| `"code - name"` | 2 | 6,228 | equals the `Code` column on all 6,202 members that carry one (the 26 provinces carry none) | — |
+| `"name [code]"` | 3 | 7,316 | **in no column** — the bytes occur twice in the file, once per language label; the `Code` column holds `GEO1`, `GEO2` … | — |
+| `"name flag (pct%)"` (custom extracts) | 5 | 25 | none in the label | flag: the declared `DQ` column, at the label's tail on 25 of 25 |
+| a plain name | 28 | — | — | — |
+
+Consequences, all in `ivt_f2_geo_dict()`:
+
+- A code split out of a label is compared with the member's declared
+  identifier (identifier column, else `Code`). Equal on all 488,696 members of
+  the 63 parenthesised / code-first tables, so they stay quiet; a code no
+  column declares raises `canivt_geo_label_code` — the three Census of
+  Agriculture tables (`00040200`, `00040207`, `00040231`), whose `geo_uid` is
+  a reading of the label's punctuation and nothing else.
+- A custom extract's label is cut where its **declared** quality flag begins
+  (`ivt_f2_label_tail_cut()`), so the name is everything before it and nothing
+  is read out of the name. `canivt_geo_custom` no longer fires on a corpus
+  table (it remains for a label with a rate and no declared flag). One name
+  changes: `CRO0166131_CT1_1` is `"Vancouver CMA 933"`, not `"Vancouver CMA"`
+  — the `933` is in no column, so stripping it was a guess.
+- Ledger: the five custom extracts become strict-clean; `00040200` and
+  `00040207` stop being strict-clean (`00040231` already was not).
+- Still content-only, and reported as such rather than recovered: the census
+  labels' type and flag tokens (no column declares them on 57 of 61 tables),
+  and the two members of `ord-08035_ct1_2021` whose code sits mid-name (the
+  name-subtraction fill, loud).
 
 What changed in output against the chain (diffed member-for-member on all 192
 tables, light and full; every other table is identical):

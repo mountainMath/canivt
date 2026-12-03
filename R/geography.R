@@ -173,6 +173,26 @@ ivt_f2_geo_dict_impl <- function(raw) {
   }
   pe <- ivt_f2_parse_inline(label)
   seen <- !is.na(label)
+  # The member's DECLARED identifier: the identifier column, else the `Code`
+  # column. The code token of a combined label is this identifier wherever
+  # the file declares one (every parenthesised and code-first label of the
+  # corpus), so the split is checked against it: a token no column declares
+  # is a reading of the label's text and says so (`undeclared()`).
+  id <- if (is.null(uid)) rep(NA_character_, n) else uid
+  cs <- ivt_f2_dim_code_slots(raw, gk)
+  if (!is.null(cs) && length(cs$codes) == n && !isTRUE(cs$time)) {
+    dc <- trimws(cs$codes)
+    id <- ifelse(is.na(id) | !nzchar(id), dc, id)
+  }
+  undeclared <- function(code) {
+    bad <- seen & !is.na(code) & (is.na(id) | code != id)
+    if (any(bad))
+      ivt_fallback(paste(
+        "{sum(bad)} of {sum(seen)} geography code(s) were split out of the",
+        "combined display label by its punctuation alone: no dictionary column",
+        "declares them (first: \"{trimws(label[which(bad)[1L]])}\")."),
+        class = "canivt_geo_label_code")
+  }
   combined <- mean(!is.na(pe$code[seen])) >= 0.8
   # which combined form: the census vintages' "<name> (<code>) <type> <flag>"
   # carries the member's attributes, the "<name> [<code>]" / "<code> - <name>"
@@ -183,6 +203,7 @@ ivt_f2_geo_dict_impl <- function(raw) {
   na_n <- rep(NA_character_, n)
   if (paren) {
     nm <- pe$name; codes <- pe$code
+    undeclared(codes)
     if (!is.null(uid)) codes <- ifelse(is.na(uid) | !nzchar(uid), codes, uid)
     nm_fr <- if (is.null(lab_fr)) na_n else ivt_f2_parse_inline(lab_fr)$name
     miss <- is.na(nm) & seen
@@ -218,6 +239,7 @@ ivt_f2_geo_dict_impl <- function(raw) {
     pe <- split1(label)
     pf <- if (is.null(lab_fr)) NULL else split1(lab_fr)
     code <- ifelse(pe$hit, pe$code, NA_character_)
+    undeclared(code)
     g <- tibble::tibble(
       member_id = seq_len(n), geo_label = label,
       geo_name = ifelse(pe$hit, pe$name, trimws(label, "right")),
@@ -226,7 +248,15 @@ ivt_f2_geo_dict_impl <- function(raw) {
       geo_uid = if (is.null(uid)) code else ifelse(is.na(uid) | !nzchar(uid), code, uid))
   } else {
     name <- label
-    if (mean(grepl(gnr, label[seen])) >= 0.5) {
+    # "<name> <flag> (<rate>%)" with the flag DECLARED: the label ends with
+    # the member's own quality-flag column value, and the name is everything
+    # before it -- nothing is read out of the name itself
+    dq <- which(!is.na(role) & role == "dqf_code" & has)[1L]
+    cut <- if (is.na(dq)) rep(NA_integer_, n) else
+      ivt_f2_label_tail_cut(label, trimws(cols[[dq]]), gnr)
+    if (any(seen) && !anyNA(cut[seen])) {
+      name <- ifelse(seen, trimws(substr(label, 1L, cut)), label)
+    } else if (mean(grepl(gnr, label[seen])) >= 0.5) {
       # "<name> <code> <flag> (<rate>%)": the name is what precedes the
       # trailing numeric tokens
       name <- trimws(sub("\\s+[0-9][0-9 ]*$", "", trimws(sub(gnr, "", label))))
@@ -263,6 +293,19 @@ ivt_f2_geo_dict_impl <- function(raw) {
     g$geo_uid <- g$geo_code; g$geo_code <- NULL
   }
   extras(g)
+}
+
+# Where a combined label's declared tail begins: the label is
+# `<name> <flag>[ (<rate>%)]`, `flag` being the member's value in the
+# dictionary's quality-flag column. Returns, per member, the length of the
+# name part, or NA where the label does not end with the declared flag.
+ivt_f2_label_tail_cut <- function(label, flag, rate_pat) {
+  body <- sub(rate_pat, "", label)
+  body <- sub("\\s+$", "", body)
+  ok <- !is.na(body) & !is.na(flag) & nzchar(flag) & endsWith(body, flag)
+  at <- nchar(body) - nchar(flag)
+  ok <- ok & at >= 1L & substr(body, at, at) == " "
+  ifelse(ok, at, NA_integer_)
 }
 
 # Output column names for passed-through dictionary columns: `geo_` + the

@@ -1366,6 +1366,15 @@ against scraped per-geography ground truth (Canada + provinces, GIDs
 
 #### Inline combined-block format variants
 
+The label's grammar is declared nowhere, but its code token is: on every
+parenthesised and code-first table of the corpus the code inside the label
+equals the member's identifier column, or its `Code` column where there is
+none. The reader checks each split against that and warns
+(`canivt_geo_label_code`) when a code is backed by no column — the
+`"<name> [<code>]"` labels of the Census of Agriculture tables. A custom
+extract's `"<name> <flag> (<rate>%)"` is cut where its declared quality flag
+begins.
+
 The inline geography "combined block" packs the member's name, code and (usually)
 a data-quality flag into one string, but the field ORDER differs by vintage. Two
 patterns cover the corpus, tried in order by `ivt_f2_parse_inline()`:

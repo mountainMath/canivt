@@ -327,7 +327,8 @@ needed:
   member's label is simply the label column at the member's slot. A geography
   is no exception: its name, identifier, level, type and quality flag are more
   columns of the same dictionary. Only the older vintages' combined display
-  label (`"Vancouver (5915022) CY 00000"`) has to be split by its content.
+  label (`"Vancouver (5915022) CY 00000"`) has to be split by its content, and
+  the code that comes out is checked against the member's declared identifier.
   Two numeric columns sit beside the text ones, one unsigned word per slot:
   `_Decimals`, the number of decimals a member is displayed with (it marks the
   rate members of a dimension that mixes counts and percentages, and on the
