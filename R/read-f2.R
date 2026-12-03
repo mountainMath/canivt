@@ -322,11 +322,6 @@ ivt_f2_dimensions <- function(raw) {
   })
 }
 
-ivt_f2_dimension_names <- function(raw) {
-  dims <- ivt_f2_dimensions(raw)
-  if (length(dims)) vapply(dims, `[[`, "", "name") else "Geography"
-}
-
 # Table identity for the legacy format, read from the out-of-line title blocks
 # that header u32 @48/@40 point at (framing `01 01 <u16 len>` then
 # "<product_id>\r\n<title>"). The modern format keeps this inline (ivt_table_info).
@@ -541,14 +536,8 @@ ivt_geo_col_order <- function(nms)
 
 # Read the full codebook metadata for ANY supported family. The descriptor-driven
 # dimension model and the codebook member/footnote scans are format-agnostic; only
-# the geography layout differs, and that is keyed off the header (`inline` for the
-# pre-DGUID legacy layout) and the geography codebook's shape:
-#   - inline (legacy, e.g. 1991): no DGUID array; key by member id only. Names and
-#     GEOUIDs come from read_ivt(geo_attributes = TRUE) via ivt_f2_geographies().
-#   - single clean codebook (the small family-1 reference tables, e.g. 166
-#     geographies in 98-10-0241): names + DGUIDs are one block each (`geo_simple`).
-#   - chunked codebook (the large family-2 tables): DGUIDs via the fast scan, names
-#     only via read_ivt(geo_attributes = TRUE).
+# geography is a dimension like the others, read from its field dictionary
+# (`geography.R`).
 # `geographies` is a uniform list with `member_id`, an optional `geo_name`, and an
 # optional `geo_uid` (the DGUID, or the bare GEOUID for pre-DGUID tables).
 ivt_f2_metadata <- function(raw, dir = NULL) {
@@ -614,9 +603,7 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
   # is always RECTANGULAR (every present column has `member_id` length) and can be
   # coerced with `tibble::as_tibble()` / `as.data.frame()`. Callers test presence
   # with `geographies[["geo_name"]]` etc., which returns NULL for an absent column
-  # just as it did for the old NULL slot -- the uid-only chunked tables
-  # (98-10-0023, the 2021 residence x work flow crosstabs) legitimately carry no
-  # `geo_name` on the default path (names via read_ivt(geo_attributes = TRUE)).
+  # just as it did for the old NULL slot.
   n_members <- if (!is.null(g$geo_uid)) length(g$geo_uid)
                else if (!is.null(g$geo_name)) length(g$geo_name)
                else if (!is.na(n_geo)) as.integer(n_geo) else 0L
@@ -798,11 +785,9 @@ ivt_f2_tidy <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
     if (language == "fr" && !is.null(geo[[paste0(key, "_fr")]]))
       geo[[paste0(key, "_fr")]] else geo[[key]]
   }
-  # geography columns, included only when decoded: `geo_label` (display Member
-  # Name), `geo_name` (schema GEO_NAME) + `geo_level` come from the full attribute
-  # table (read_ivt(geo_attributes = TRUE)), `geo_uid` from the light path (DGUID;
-  # legacy files have none until geo_attributes = TRUE). If nothing is available,
-  # fall back to the bare member id.
+  # geography columns, included only when the file declares them: `geo_label`
+  # (display Member Name), `geo_name` (schema GEO_NAME), `geo_uid`, `geo_level`.
+  # If nothing is available, fall back to the bare member id.
   out <- tibble::tibble(.rows = nrow(cells))
   if (!is.null(geo[["geo_label"]])) out$geo_label <- fix(gval("geo_label"))[cells$geo]
   if (!is.null(geo[["geo_name"]]))  out$geo_name  <- fix(gval("geo_name"))[cells$geo]

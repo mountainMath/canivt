@@ -64,11 +64,10 @@ test_that("family-2 files are detected as family 2", {
   # where the header slot points at a struct whose first u32 is the directory
   # (one indirection deeper than the small tables), so the schema comes from the
   # directory, not the codebook-window scan.
-  d <- ivt_f2_geo_block_dir(raw)
-  expect_false(is.null(d))
-  expect_true(ivt_f2_dir_has_geo(raw, d))
-  expect_equal(ivt_f2_geo_schema(raw)[1:3],
-               c("GEO_NAME", "GEO_TYPE_DESC", "GEO_TYPE_ABBR"))
+  f <- ivt_f2_dim_fields(raw, 1L)
+  expect_false(is.null(f))
+  expect_true(all(c("GEO_NAME_EN", "GEO_TYPE_DESC_EN", "GEO_TYPE_ABBR_EN",
+                    "DGUID_EN") %in% f$name))
 })
 
 test_that("family-2 directory enumerates the expected geographies", {
@@ -132,10 +131,12 @@ test_that("family-2 ivt_tidy labels geography by DGUID and ages/genders", {
   x <- read_ivt(p, complete = FALSE)
   # default: data columns named by the terse structural slug
   td <- ivt_tidy(x)
-  expect_equal(names(td), c("geo_uid", "age", "gender", "value"))
+  expect_equal(names(td), c("geo_label", "geo_name", "geo_uid", "geo_level",
+                            "age", "gender", "value"))
   # dim_names = "label" uses the full English dimension labels
   expect_equal(names(ivt_tidy(x, dim_names = "label")),
-               c("geo_uid", "Age (in single years), average age and median age (128)",
+               c("geo_label", "geo_name", "geo_uid", "geo_level",
+                 "Age (in single years), average age and median age (128)",
                  "Gender (3)", "value"))
 
   can <- td[x$cells$geo == 1L, ]
@@ -157,7 +158,6 @@ test_that("the header dimension slot table resolves every dimension's directory"
   expect_equal(length(slots), 3L)
   d_geo <- ivt_f2_dim_dir(raw, 1L, slots)
   expect_equal(nrow(d_geo), 6244L)                  # the chunked geography codebook
-  expect_identical(d_geo, ivt_f2_geo_block_dir(raw))
   # the data-dimension directories carry the label pairs positionally: reading
   # them needs no tail-window scan and reproduces the marker-anchored labels.
   lab <- ivt_f2_dim_dir_labels(raw)
@@ -221,24 +221,13 @@ test_that("directory footnote text blocks are told apart from member arrays", {
   expect_false(ivt_f2_dir_is_text_block(fn, 0L, length(fn) - 1L))    # u16 != len-4
 })
 
-test_that("family-2 geography attributes come from the directory-driven read", {
-  p <- sample_ivt_f2()
-  skip_if(p == "", "no family-2 sample (set CANIVT_SAMPLE_IVT_F2)")
-  raw <- readBin(p, "raw", n = file.info(p)$size)
-  # the block directory resolves and lists the codebook regularly, so the
-  # positional (stride-free) reader is the one that runs -- not the fallback.
-  dir_tbl <- ivt_f2_geo_attrs_dir(raw)
-  expect_false(is.null(dir_tbl))
-  expect_identical(dir_tbl, ivt_f2_geo_attributes(raw))
-})
-
 test_that("family-2 decodes the full geography attribute table", {
   p <- sample_ivt_f2()
   skip_if(p == "", "no family-2 sample (set CANIVT_SAMPLE_IVT_F2)")
   raw <- readBin(p, "raw", n = file.info(p)$size)
-  ga <- ivt_f2_geo_attributes(raw)
+  ga <- ivt_f2_geographies(raw)
   expect_equal(nrow(ga), 63404L)
-  expect_true(all(c("geo_label", "geo_label_fr", "geo_name", "geo_name_fr", "dguid",
+  expect_true(all(c("geo_label", "geo_label_fr", "geo_name", "geo_name_fr", "geo_uid",
                     "geo_level", "geo_type_abbr", "prov_abbr", "alt_geo_code",
                     "pr_code", "dqf_code", "tnr_short_form") %in% names(ga)))
 
@@ -253,7 +242,7 @@ test_that("family-2 decodes the full geography attribute table", {
   # Canada (member 1) — every attribute
   ca <- ga[ga$member_id == 1L, ]
   expect_equal(ca$geo_name, "Canada")
-  expect_equal(ca$dguid, "2021A000011124")
+  expect_equal(ca$geo_uid, "2021A000011124")
   expect_equal(ca$geo_level, "Country")
   expect_equal(ca$pr_code, "01")
   expect_equal(ca$dqf_code, "20000")        # data-quality flag
@@ -265,46 +254,15 @@ test_that("family-2 decodes the full geography attribute table", {
   # geographies whose type description contains a Windows-1252 byte (curly
   # apostrophe 0x92) or whose neighbours do — these split the array before the
   # is_label_byte fix; they must now decode exactly.
-  expect_equal(ga$geo_type[ga$dguid == "2021A00055927802"], "Tla’amin Lands")
-  expect_equal(ga$geo_type[ga$dguid == "2021A00055927806"], "Indian government district")
-  expect_equal(ga$geo_name[ga$dguid == "2021A00056104006"], "Sambaa K’e")  # was NA
+  expect_equal(ga$geo_type[ga$geo_uid == "2021A00055927802"], "Tla’amin Lands")
+  expect_equal(ga$geo_type[ga$geo_uid == "2021A00055927806"], "Indian government district")
+  expect_equal(ga$geo_name[ga$geo_uid == "2021A00056104006"], "Sambaa K’e")  # was NA
 
   # named places and codes elsewhere in the file
   expect_equal(ga$geo_name[ga$member_id == 2L], "Newfoundland and Labrador")
   expect_equal(ga$prov_abbr[ga$member_id == 2L], "N.L.")
   expect_equal(ga$geo_name[ga$member_id == 6L], "Portugal Cove South")
   expect_equal(ga$alt_geo_code[ga$member_id == 6L], "1001105")
-})
-
-test_that("chunked geography is marker+schema anchored, not year-locked", {
-  p <- sample_ivt_f2()
-  skip_if(p == "", "no family-2 sample (set CANIVT_SAMPLE_IVT_F2)")
-  raw <- readBin(p, "raw", n = file.info(p)$size)
-
-  # attribute slots come from the file's schema field list, reproducing the fixed
-  # fallback order exactly (so no hard-coded slot table drives the read).
-  slots <- ivt_f2_geo_slot_map(raw)
-  expect_equal(slots, IVT_F2_ATTR_SLOTS)
-  schema <- ivt_f2_geo_schema(raw)                 # readable despite the ~18 MB tail
-  expect_equal(schema[1], "GEO_NAME")
-  expect_true("DGUID" %in% schema)
-
-  # groups are segmented structurally (contiguous DGUID-block runs) with
-  # deterministic member ids — no DGUID array, no "2021" content anchor.
-  blocks <- ivt_f2_codebook_blocks(raw)
-  groups <- ivt_f2_geo_groups_chunked(blocks)
-  expect_true(length(groups) >= 1L)
-  expect_equal(groups[[1]]$starts[1], 1L)
-  # group sizes double then take the remainder; member ids are 256-chunk spaced.
-  gsz <- vapply(groups, `[[`, integer(1), "G")
-  expect_equal(gsz[1:2], c(1L, 1L))
-  expect_equal(groups[[2]]$starts[1], 257L)
-
-  # the DGUID column now falls out of its own schema slot and is byte-identical to
-  # the fast (de-year-locked) DGUID scan.
-  dg_slot <- ivt_f2_extract_attr(blocks, groups, slots[["dguid"]],
-                                 ivt_f2_geo_count(raw), dguid_slot = slots[["dguid"]])
-  expect_equal(dg_slot, ivt_f2_geo_dguids(raw))
 })
 
 test_that("DGUID shape admits dotted census-tract codes but not bare numbers", {
@@ -329,15 +287,9 @@ test_that("a trailing partial chunk is not dropped (98-10-0013 ADA)", {
   # (a header pointer -> a table of block offsets/lengths), confirmed by its field
   # name -- not by a fixed window. On this table the directory lists the dictionary
   # block directly.
-  blk <- ivt_f2_geo_dict_block(raw)
-  expect_false(is.null(blk))
-  expect_true(grepl("GEO_NAME_EN",
-                    raw_to_latin1(raw[(blk[["off"]] + 1L):(blk[["off"]] + blk[["len"]])]),
-                    fixed = TRUE))
-  schema <- ivt_f2_geo_schema(raw)
-  expect_false(is.null(schema))
-  expect_equal(schema[1], "GEO_NAME")
-  expect_true("DGUID" %in% schema)
+  f <- ivt_f2_dim_fields(raw, ivt_f2_geo_dim_index(raw))
+  expect_false(is.null(f))
+  expect_true(all(c("GEO_NAME_EN", "DGUID_EN") %in% f$name))
 
   # the last chunk group ends in a 71-member partial that an early >=150-record
   # block floor once silently dropped (decoding 5,376 of 5,447). The read now goes
@@ -348,14 +300,14 @@ test_that("a trailing partial chunk is not dropped (98-10-0013 ADA)", {
   # the stride path, whose root override then mislabelled the DQF columns). Those
   # footnote blocks are now skipped, so every geography, DGUID and all, is recovered
   # schema-exact in member order with no warning.
-  ws <- testthat::capture_warnings(ga <- ivt_f2_geo_attributes(raw))
+  ws <- testthat::capture_warnings(ga <- ivt_f2_geographies(raw))
   expect_length(ws, 0L)
   expect_equal(nrow(ga), 5447L)
-  expect_equal(sum(!is.na(ga$dguid)), 5447L)
-  expect_equal(length(unique(ga$dguid)), 5447L)
-  expect_equal(ga$dguid[1], "2021A000011124")           # Canada
-  expect_equal(ga$dguid[2], "2021A000210")              # Newfoundland and Labrador
-  expect_equal(ga$dguid[5447], "2021S051662080008")     # last member of the 71-partial
+  expect_equal(sum(!is.na(ga$geo_uid)), 5447L)
+  expect_equal(length(unique(ga$geo_uid)), 5447L)
+  expect_equal(ga$geo_uid[1], "2021A000011124")           # Canada
+  expect_equal(ga$geo_uid[2], "2021A000210")              # Newfoundland and Labrador
+  expect_equal(ga$geo_uid[5447], "2021S051662080008")     # last member of the 71-partial
 
   # the root chunk (members 1..256) is reverse-stored in the file, but the
   # directory-driven read walks blocks in the header block directory's logical
@@ -466,10 +418,10 @@ test_that("98-10-0129 flags DQF_NOTE truncated at the container ceiling (loud)",
   # 252-char (0xFC) single-byte Pascal-record length ceiling: verified at the byte
   # level, a truncated note record is `[FC][252 text bytes][00]` cut mid-word, and
   # the byte after the 00 terminator opens the NEXT member's record -- there is no
-  # continuation, so nothing is missed. On the default (uid-only) metadata path
-  # dqf_note is not decoded, so nothing is flagged.
-  m0 <- ivt_f2_metadata(raw)
-  expect_null(m0$geographies$dqf_note_truncated)
+  # continuation, so nothing is missed. The default metadata path reads the
+  # same declared DQF_NOTE column, so it carries the same flag.
+  m0 <- suppressWarnings(ivt_f2_metadata(raw))
+  expect_equal(sum(m0$geographies$dqf_note_truncated, na.rm = TRUE), 2448L)
 
   # The full geography table (the geo_attributes = TRUE path) carries the companion
   # flag: it marks exactly the 2,448 notes at the ceiling and a classed notice fires
@@ -545,24 +497,24 @@ test_that("1991 inline geography codebook decodes GEOUIDs and bilingual names", 
   expect_match(d$title, "^E9101 - Population by Single Years of Age")
   expect_match(ivt_f2_title_blocks(raw)[[1L]]$source, "1991 Census")
 
-  g <- ivt_f2_geo_inline(raw)
+  g <- ivt_f2_geo_dict(raw)
   expect_equal(nrow(g), 41859L)
   expect_equal(names(g), c("member_id", "geo_label", "geo_name", "geo_name_fr",
-                           "geouid", "geo_type_abbr", "dqf_code",
+                           "geo_uid", "geo_type_abbr", "dqf_code",
                            "tnr_short_form"))
 
   # GEOUIDs are bare codes (no year/area-type DGUID prefix); the stored display
   # label is the bilingual combined string, split into its EN/FR halves.
-  expect_equal(g$geouid[1], "00")
+  expect_equal(g$geo_uid[1], "00")
   expect_equal(g$geo_label[1], "Canada")
   expect_equal(g$geo_name[1], "Canada")
   expect_equal(g$geo_name_fr[1], "Canada")
-  expect_equal(g$geouid[2], "10")
+  expect_equal(g$geo_uid[2], "10")
   expect_equal(g$geo_label[2], "Newfoundland | Terre-Neuve")
   expect_equal(g$geo_name[2], "Newfoundland")
   expect_equal(g$geo_name_fr[2], "Terre-Neuve")
   # an enumeration area: name equals its code
-  ea <- g[g$geouid == "10002257", ]
+  ea <- g[g$geo_uid == "10002257", ]
   expect_equal(ea$geo_label, "10002257")
   expect_equal(ea$geo_name, "10002257")
 
@@ -588,17 +540,16 @@ test_that("1991 inline geography is read positionally from the block directory",
   raw <- readBin(p, "raw", n = file.info(p)$size)
 
   # the directory-driven read resolves (schema-absent layout + dim-1 directory)
-  g <- ivt_f2_geo_inline_dir(raw)
+  g <- ivt_f2_geo_dict(raw)
   expect_false(is.null(g))
   expect_equal(nrow(g), 41859L)
-  expect_identical(g, ivt_f2_geo_inline(raw))          # and is the primary path
 
   # the tail chunks are stored out of byte order; the old byte-ascending scan +
   # first-appearance dedup misordered members 39425..41859. The directory order
   # matches the StatCan Beyond 20/20 viewer's member list (all 41,859 validated).
-  expect_equal(g$geouid[39425], "59020114")
-  expect_equal(g$geouid[39432], "59020151")
-  expect_equal(g$geouid[41859], "61002216")
+  expect_equal(g$geo_uid[39425], "59020114")
+  expect_equal(g$geo_uid[39432], "59020151")
+  expect_equal(g$geo_uid[41859], "61002216")
   # display names keep their accents (parsed from the combined block, not the
   # accent-stripped search-name array); the EN/FR halves split off the label
   expect_equal(g$geo_label[904],
@@ -721,37 +672,36 @@ test_that("pre-DGUID geography is read positionally from the block directory", {
   p11 <- sample_ivt_2011()
   if (p11 != "") {
     raw <- readBin(p11, "raw", n = file.info(p11)$size)
-    g <- ivt_f2_geo_inline_dir(raw)
+    g <- ivt_f2_geo_dict(raw)
     expect_false(is.null(g))
-    expect_identical(g, ivt_f2_geo_inline(raw))        # and it is the primary path
     expect_equal(nrow(g), 5447L)
-    expect_false(anyNA(g$geouid))
+    expect_false(anyNA(g$geo_uid))
     # in the tail range the byte-order scan misordered (its final 71-member
     # partial chunk is also a bit-headed dense block the run-scanner fragments)
-    expect_equal(g$geouid[4097], "7050100.05")
-    expect_equal(g$geouid[5447], "9700103.00")
+    expect_equal(g$geo_uid[4097], "7050100.05")
+    expect_equal(g$geo_uid[5447], "9700103.00")
   }
   p06 <- sample_ivt_2006()
   if (p06 != "") {
     raw <- readBin(p06, "raw", n = file.info(p06)$size)
-    g <- ivt_f2_geo_inline_dir(raw)
+    g <- ivt_f2_geo_dict(raw)
     expect_false(is.null(g))
     expect_equal(nrow(g), 57523L)
-    expect_false(anyNA(g$geouid))
+    expect_false(anyNA(g$geo_uid))
     # the 2006 vintage has NO separate code array (3 runs per group; the uid is
     # the combined block's parsed code) and stores the last group's partial chunk
     # FIRST within each run
-    expect_equal(g$geouid[9473], "24470100247")
+    expect_equal(g$geo_uid[9473], "24470100247")
     expect_equal(g$geo_name[9473], "24470247")
-    expect_equal(g$geouid[57523], "62080870017")
+    expect_equal(g$geo_uid[57523], "62080870017")
   }
   p16 <- sample_ivt_2016()
   if (p16 != "") {
     raw <- readBin(p16, "raw", n = file.info(p16)$size)
-    g <- ivt_f2_geo_inline_dir(raw)
+    g <- ivt_f2_geo_dict(raw)
     expect_false(is.null(g))                           # extra leading run tolerated
     expect_equal(nrow(g), 174L)
-    expect_equal(g$geouid[c(1L, 174L)], c("01", "62"))
+    expect_equal(g$geo_uid[c(1L, 174L)], c("01", "62"))
   }
   if (p11 == "" && p06 == "" && p16 == "")
     skip("no pre-DGUID sample (set CANIVT_SAMPLE_IVT_2011 / _2006 / _2016)")
@@ -778,28 +728,6 @@ test_that("the master directory and DQF legend read from their header slots", {
   # and it is exposed on the metadata
   m <- ivt_f2_metadata(raw)
   expect_identical(m$dqf_legend, lg)
-})
-
-test_that("the whole file layout maps from the header", {
-  p <- sample_ivt_f2()
-  if (p != "") {
-    L <- ivt_f2_header_layout(readBin(p, "raw", n = file.info(p)$size))
-    expect_equal(L$version, "modern")        # inline identity, DGUID codebook
-    expect_equal(L$field_count, 11)          # geography attributes
-    expect_equal(L$directory, 35950)
-    expect_equal(L$value_pages, 167038)
-    expect_equal(L$n_pages, 15851L)
-    expect_true(is.na(L$title_en))           # titles inline in the modern format
-  }
-  q <- sample_ivt_1991()
-  if (q != "") {
-    L <- ivt_f2_header_layout(readBin(q, "raw", n = file.info(q)$size))
-    expect_equal(L$version, "legacy")        # out-of-line titles, pre-DGUID
-    expect_equal(L$field_count, 12)
-    expect_equal(L$directory, 2019)
-    expect_equal(L$value_pages, 133107)
-    expect_false(is.na(L$title_en))          # legacy stores titles out of line
-  }
 })
 
 test_that("the 1991 legacy file carries the same dimension slot table", {
@@ -1079,7 +1007,7 @@ test_that("the 2016 income table decodes, with suppression as ABSENT cells", {
   # the geography reads positionally despite two odd-sized auxiliary blocks
   # BEFORE the group runs (the walk skips leading non-conforming blocks);
   # member order == the viewer d0 list, 4,868/4,868
-  gd <- ivt_f2_geo_inline_dir(raw)
+  gd <- ivt_f2_geo_dict(raw)
   expect_equal(nrow(gd), 4868L)
   expect_equal(gd$geo_name[1], "Canada")
 

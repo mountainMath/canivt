@@ -104,7 +104,10 @@ for (i in seq_len(nrow(ledger))) {
       if (isTRUE(row$strict_clean)) {
         # strict + clean: the read resolved through the primary path with no
         # warning at all (under strict a fallback would have ERRORED above)
-        expect_identical(got$warnings, character(0))
+        # (a statement about the SOURCE -- StatCan's writer truncating a
+        # DQF_NOTE -- is not a fallback and stays a warning under strict)
+        expect_identical(setdiff(got$warnings, "canivt_dqf_note_truncated"),
+                         character(0))
       } else {
         # a known fallback: must warn with the class, must not error
         expect_gt(got$fallback, 0L)

@@ -113,12 +113,14 @@ ivt_marker_observe <- function(raw, budget = 60000L) {
   # (Informational -- NOT a closure set. The `81 02 <sub> 00` prefix is a generic
   # block header shared by many record types, so its sub-codes are not closed;
   # only 01/02/03 are the NAME markers of §E. See markers.md.)
-  ents <- tryCatch(ivt_f2_geo_entries(raw), error = function(e) NULL)
-  if (!is.null(ents)) {
-    for (r in seq_len(ents$n)) {
-      if (ivt_f2_dir_is_text_block(raw, ents$off(r), ents$len(r))) {
-        obs$text_block <- TRUE; break
-      }
+  gdir <- tryCatch(ivt_quietly({
+    gd <- ivt_f2_geo_dim_index(raw)
+    if (gd > 0L) ivt_f2_dim_dir(raw, gd) else NULL
+  }), error = function(e) NULL)
+  for (r in seq_len(NROW(gdir))) {
+    if (ivt_f2_dir_is_text_block(raw, as.integer(gdir[r, "off"]),
+                                 as.integer(gdir[r, "len"]))) {
+      obs$text_block <- TRUE; break
     }
   }
   obs

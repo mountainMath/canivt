@@ -65,11 +65,18 @@ Key semantics:
   mislabels most of it. A code the legend does not name is counted, never
   translated. See `status.R` in `code-map.md`, and `ivt-format.md`, "The
   cell-status block".
-- **Geography metadata is on the DEFAULT path**: `metadata$geographies` packs
-  every decoded per-member column (bilingual labels, `geo_uid`, level/type,
-  geocodes, `dqf_code`, `tnr_short_form`; all-NA columns dropped).
-  `read_ivt(geo_attributes = TRUE)` adds the full attribute table for large
-  chunked tables (~30 s block scan).
+- **Geography is a dimension like any other, read from its field dictionary**
+  (`geography.R`, `ivt_f2_geo_dict()`): the dictionary names every attribute
+  column, the `Code` column says which record is which member. One reader for
+  all 159 geography-bearing tables; `metadata$geographies` packs every declared
+  per-member column (bilingual labels, `geo_uid`, level/type, geocodes,
+  `dqf_code`, `dqf_note`, `tnr_short_form`; all-NA columns dropped) on the
+  DEFAULT path. `geo_attributes = TRUE` adds nothing now (same reader; it only
+  keeps the tibble shape with all-NA columns).
+  **A declared column always wins over a token parsed from a label**; only the
+  split of a combined display label (`"name (code) type flag"`) is
+  content-driven. A dictionary that does not parse yields NO geography, loudly
+  (`canivt_geo_dict_declined`) — there is no second reader.
 
 ## Code map (`R/`) — full detail in [`code-map.md`](../inst/notes/code-map.md)
 
@@ -87,7 +94,8 @@ Key semantics:
 | `records.R` | zero-suppressed fixed-width records (every `81 01` / `81 02` master-directory block): the title block and the 82-byte dimension records — **the primary descriptor read** |
 | `fields.R` | **the dimension field dictionary** (a dimension directory is a column store): `ivt_f2_dim_code_slots()` — the `Code` column, **the member declaration** — and `ivt_f2_dim_field_labels()` — labels addressed by slot |
 | `dimdir.R` | bilingual labels, dimension names, the `@824` header slot table, count reconcile |
-| `codebook-f2.R` | the unified codebook: geography dispatcher + specializer chain, slot/time declarations, slugs |
+| `geography.R` | **geography from the dimension's field dictionary**: `ivt_f2_dim_field_table()` (every text column by slot), `ivt_f2_geo_dict()` — the only geography reader |
+| `codebook-f2.R` | the descriptor (records block, or the `02` generation's codebook), slot/time declarations, combined-label parsing helpers, slugs, the detection gate |
 | `read-f2.R` | unified metadata + tidy, dimensions, footnotes |
 | `read.R` | public `read_ivt()` / `ivt_metadata()` / `ivt_tidy()`, family detector + support gate |
 | `net.R` | the one network transport: `ivt_fetch_file()` / `ivt_fetch_html()` / `ivt_fetch_final_url()` — through `safeconduct` when installed (www12 is behind a Cloudflare browser check that a cleared browser passes ONCE per browser; page reads AND file downloads there get a fresh browser per request, retried on a 403/429, `ivt_read_page()`; needs safeconduct ≥ 0.1.0.9000, whose read spills a body over 16 MB to a download; older hangs above ~24 MB), base R otherwise; failures are `canivt_offline` |
@@ -177,21 +185,19 @@ and [`coverage.md`](../inst/notes/coverage.md).
   non-`_` text fields, EN/FR by the `lang` tag; untagged → dictionary order, and
   only when at most two hold values (else decline). Needs `dim$declared`.
   The positional member-array read (`ivt_f2_dim_dir_label1()`) is the fallback,
-  and still the geography path.
+  for a dimension whose label read declines; geography has its own dictionary
+  read (`geography.R`).
 - **The declared slot map also addresses the CODEBOOK member arrays**, not only
   the presence bitmap: a label array may be written one record per allocated
   slot, so an interior hole defeats the trailing-NA trim.
   `ivt_f2_dir_member_arrays(slots=)` accepts `v[slots]` only when
   `which(!is.na(v))` is *exactly* the declared slots.
-- **`ivt_f2_descriptor_impl()`'s `descriptor_from_slots` early return reconciles
-  too** — skipping `ivt_f2_dim_count_reconcile()` drops `$slots` for any
-  dimension whose `16 00` block declares live slots above 1.
-- **Four count witnesses, in order.** (1) the descriptor record — but **double-01
-  records are ambiguous** (`[type][count][01][01]` is shared by the
-  reference-period record and the profile "Values" placeholder), and a count of
-  exactly **256 from a REBUILT descriptor is a chunk cap**, re-found by name via
-  `ivt_f2_desc_declared_count()` (markers.md §D.1, raises only,
-  `canivt_declared_count`). (2) the **declared allocation**: `alloc >
+- **Every descriptor path reconciles** (`ivt_f2_dim_count_reconcile()`) —
+  skipping it drops `$slots` for any dimension whose `Code` column declares
+  live slots above 1.
+- **Four count witnesses, in order.** (1) the descriptor record's count field
+  (a count of exactly **256 read from a codebook member array is a chunk cap**,
+  never a count — the record is the oracle). (2) the **declared allocation**: `alloc >
   4·nextpow2(count)` means the descriptor was under-read, and the codebook member
   array's own LENGTH is adopted when it lies between the two
   (`canivt_underdeclared_count`). (3) a **chunk run**, including a LEADING
@@ -239,10 +245,12 @@ and [`coverage.md`](../inst/notes/coverage.md).
   leading copy of it, otherwise the short name. On the `02` generation the
   record count can exceed the member count, so the codebook stays the count
   source there and the records supply names only.
-- **The byte walk is the loud fallback** for a file with no records block: it
-  anchors on the doubled name (the **first copy may be truncated**, ~14 chars;
-  the name may start with an uppercase letter **or a digit**) and handles the
-  **INVERTED layout** and **PROSE-BLEED names**. The type is a
+- **There is no byte-walk fallback.** The doubled-name walk (truncated first
+  copies, the INVERTED layout, PROSE-BLEED names), the rebuild from the `@824`
+  slot table and the by-name count oracle were deleted 2026-12-03: 0 of 192
+  corpus files reached them. A file with no records block and no `02`-generation
+  codebook descriptor has no descriptor and is refused — do not re-grow a
+  content-driven recovery; find the declaration. The type is a
   storage/classification tag, **not** dimension identity. The header **`n_dim`
   field is unreliable** — gate on `length(d$dims)`.
 - **The title is the title block's field, not text after a literal**: the
@@ -303,9 +311,10 @@ The decoder, unified metadata, uniform geography parsing, the attribute table,
 commuting-flow decoding, footnote scope, geo-name completeness, the `16 00`
 mid-section, the `0xa` reason codes and their `@698` legend are all **done**; the
 onboarding backlog is cleared and the refusal ledger is empty. Since
-2026-12-03 the page directory, the nesting padding, member counts/slots and
-data-dimension labels are **declared reads** (slot table, record `bits`, field
-dictionary); the type-00 sub-A module is gone.
+2026-12-03 the page directory, the nesting padding, member counts/slots,
+data-dimension labels and geography are **declared reads** (slot table, record
+`bits`, field dictionary); the type-00 sub-A module, the geography specializer
+chain and the descriptor byte walk are gone.
 
 - **The SECOND tail block is NOT decoded** (opened 2026-07-27). On 8 corpus
   tables, index bits address words past the mask's `rec_bytes`. Content is packed
@@ -320,11 +329,11 @@ dictionary); the type-00 sub-A module is gone.
   sNaN artefact destroys one status bit per NaN-shaped `width = 8` word **in the
   source file** (`canivt_status_nan_quieted`, raised via `ivt_source_truncation()`
   so strict keeps it a warning).
-- **Geography is not yet on the field dictionary.** Data-dimension members and
-  labels are declared reads (`fields.R`); the geography attributes still go
-  through the specializer chain in `codebook-f2.R`, though the dictionary names
-  every column. Move them over validating against `geo-snapshot.csv`, then
-  delete the specializers and the unreached descriptor byte walk.
+- **Combined geography labels are still split by content.** The label column
+  is declared; its internal grammar (`"name (code) type flag"`, `"name [code]"`,
+  `"code - name"`, the custom extracts' `"name code (gnr%)"` — the last loud,
+  `canivt_geo_custom`) is not. Six geography dimensions have no `Code`
+  declaration and are read at slots `1..n` (`canivt_geo_undeclared`).
 - **Eight dimensions have no parsable `Code` column** and three declare hidden
   members — listed in `coverage.md`, "The declared container".
 - **`Rcpp` fast path** — only if pure-R decode becomes a bottleneck (~5 s for

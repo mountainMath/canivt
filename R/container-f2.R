@@ -55,8 +55,6 @@ IVT_MARKER_WIDTHS <- c(2L, 4L, 8L)
 ivt_f2_marker_b0 <- as.integer(outer(IVT_MARKER_WIDTHS, c(0x80L, 0xa0L), "+"))
 ivt_f2_marker_b0_dense <- IVT_MARKER_WIDTHS
 ivt_f2_marker_b3 <- c(0x08L, 0x09L, 0x0aL, 0x0bL, 0x0cL, 0x0dL, 0x0eL)
-ivt_f2_is_marker_byte0 <- function(b) b %in% ivt_f2_marker_b0
-
 # Whole-marker test at a 0-based page offset.
 ivt_f2_is_marker <- function(raw, off) {
   b0 <- as.integer(raw[off + 1L])
@@ -109,14 +107,6 @@ ivt_dir_entry <- function(raw, o, n = length(raw)) {
 ivt_f2_entry_valid <- function(raw, o, n) {
   e <- ivt_dir_entry(raw, o, n)
   !is.null(e) && e$marker && e$off >= 1024L
-}
-
-# An UNWRITTEN entry slot: all eight bytes zero. The directory pads every level to
-# its declared allocation, so an entry the writer never populated is a zero record
-# -- the same absence a wholly suppressed geography leaves behind.
-ivt_dir_entry_blank <- function(raw, o, n = length(raw)) {
-  if (o + 8L > n) return(FALSE)
-  rd_u32(raw, o) == 0 && rd_u16(raw, o + 4L) == 0L && rd_u16(raw, o + 6L) == 0L
 }
 
 # The page directory as the file declares it (slot 1 of the header slot table,

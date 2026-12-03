@@ -3,11 +3,11 @@
 #' The file header is two self-described tables. Bytes 4..23 declare them:
 #'
 #' ```
-#' @4   u32  offset of table 1                     (32)
-#' @8   u16  its entry count, u16 its record size  (64 x 8)
-#' @12  u32  offset of table 2                     (544)
-#' @16  u16  its entry count, u16 its record size  (32 x 14)
-#' @20  u32  directory chunk size, in entries      (4096)
+#' @@4   u32  offset of table 1                     (32)
+#' @@8   u16  its entry count, u16 its record size  (64 x 8)
+#' @@12  u32  offset of table 2                     (544)
+#' @@16  u16  its entry count, u16 its record size  (32 x 14)
+#' @@20  u32  directory chunk size, in entries      (4096)
 #' ```
 #'
 #' Table 2 is the **slot table**: one 14-byte record per section of the file,

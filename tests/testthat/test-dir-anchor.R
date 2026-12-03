@@ -1,19 +1,6 @@
 # Unit tests for the directory-base helpers and the chunk-run count arithmetic --
 # pure functions, no sample .ivt needed.
 
-test_that("ivt_dir_entry_blank recognises only the all-zero 8-byte record", {
-  blank <- as.raw(rep(0L, 8L))
-  expect_true(ivt_dir_entry_blank(blank, 0L))
-  # a real entry: u32 offset + two u16 sizes
-  ent <- as.raw(c(0x00, 0x08, 0x00, 0x00, 0x10, 0x00, 0x10, 0x00))
-  expect_false(ivt_dir_entry_blank(ent, 0L))
-  # a zero offset with a non-zero size is NOT blank -- blankness is all eight bytes
-  half <- as.raw(c(0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00))
-  expect_false(ivt_dir_entry_blank(half, 0L))
-  # past the end of the buffer
-  expect_false(ivt_dir_entry_blank(as.raw(rep(0L, 4L)), 0L))
-})
-
 test_that("ivt_f2_slot_chunk_multiset resolves a run with a LEADING partial", {
   # SP_VB0LLW_PROVSIC4dec1997's SIC-4 industry codebook, EN + FR copies:
   # [94][256][256][256][256][137] per copy = 1255 members

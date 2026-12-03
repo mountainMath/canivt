@@ -1,0 +1,266 @@
+# Geography, read through the dimension's FIELD DICTIONARY.
+#
+# A geography is a dimension like any other: its directory is a column store
+# (`fields.R`), its `Code` column declares the member slots, and every attribute
+# the file holds about a member -- display label, name, identifier, level, type,
+# quality flag, non-response rate -- is a named text column addressed BY SLOT.
+# Nothing here locates a block by what it looks like: the dictionary names the
+# columns, the chunk index says where each one is, and the slot map says which
+# record belongs to which member.
+#
+# What remains content-driven is DERIVATION, not location: several vintages
+# store one combined display string per member ("Vancouver (5915022) CY 00000",
+# "St. John's (001) ... / Bay Roberts (005) ...") and the name, code, type and
+# flag are split out of that declared column (`ivt_f2_parse_inline()`,
+# `ivt_f2_flow_sides()`). A declared column always wins over a parsed token.
+
+# Every text column of dimension `k` at the member slots `pos`:
+# `list(fields, cols)` -- `fields` the dictionary rows of the non-system text
+# columns, `cols` one character vector per row (`NA` where a slot holds no
+# value; an all-`NA` vector for a column that was never written). NULL when the
+# dimension has no dictionary or a written chunk of any column does not parse:
+# a column store is read whole or not at all.
+ivt_f2_dim_field_table <- function(raw, k, pos) {
+  f <- ivt_f2_dim_fields(raw, k)
+  if (is.null(f) || !length(pos)) return(NULL)
+  tf <- ivt_f2_label_fields(f)
+  cols <- vector("list", length(tf))
+  for (j in seq_along(tf)) {
+    ch <- ivt_f2_field_chunks(raw, f, tf[j])
+    if (is.null(ch)) return(NULL)
+    if (!length(ch) || !any(ch > 0L)) {              # declared, never written
+      cols[[j]] <- rep(NA_character_, length(pos)); next
+    }
+    v <- tryCatch(ivt_f2_field_text(raw, f, tf[j]), error = function(e) NULL)
+    if (is.null(v)) return(NULL)
+    cols[[j]] <- sub("[\r\n]+$", "", v[pos])         # NA past the written slots
+  }
+  fl <- f[tf, , drop = FALSE]
+  attr(fl, "dir") <- NULL
+  list(fields = fl, cols = cols)
+}
+
+# The canonical output column of one geography dictionary field, by the
+# file's OWN field name: the modern schema's stems (`GEO_NAME`, `DGUID`,
+# `DQF_CODE` ..., `ivt_f2_stem_col()`), else the older exports' vocabulary
+# (`ivt_f2_geo_field_role()`). NA for a column that is not surfaced.
+ivt_f2_geo_dict_role <- function(name) {
+  vapply(name, function(nm) {
+    stem <- sub("_(EN|FR)$", "", nm)
+    r <- ivt_f2_stem_col(stem)
+    if (!is.na(r)) return(if (r == "dguid") "geo_uid" else r)
+    if (grepl("^type$", trimws(nm), ignore.case = TRUE)) return("geo_type_abbr")
+    ivt_f2_geo_field_role(nm)
+  }, character(1), USE.NAMES = FALSE)
+}
+
+# The geography table of a file, from the geography dimension's field
+# dictionary. Returns a tibble (`member_id` first) or NULL when the file has no
+# geography dimension, the dimension has no dictionary, or a column fails to
+# parse -- the caller's fallback chain then runs, loudly.
+ivt_f2_geo_dict <- function(raw)
+  ivt_memo(raw, "geo_dict", function() ivt_f2_geo_dict_impl(raw))
+
+ivt_f2_geo_dict_impl <- function(raw) {
+  d <- ivt_f2_descriptor(raw)
+  if (is.null(d) || !length(d$dims)) return(NULL)
+  gk <- ivt_f2_geo_dim_index(raw, d)
+  if (is.na(gk) || gk < 1L) return(NULL)
+  dim <- d$dims[[gk]]
+  n <- as.integer(dim$count)
+  if (is.na(n) || n < 1L) return(NULL)
+  pos <- if (is.null(dim$slots)) seq_len(n) else as.integer(dim$slots)
+  if (length(pos) != n) return(NULL)
+  tb <- ivt_f2_dim_field_table(raw, gk, pos)
+  if (is.null(tb)) return(NULL)
+  f <- tb$fields; cols <- tb$cols
+  has <- vapply(cols, function(v) !all(is.na(v)), logical(1))
+  role <- ivt_f2_geo_dict_role(f$name)
+  # the first column carrying a role, preferring one that holds values and is
+  # not the French copy of a bilingual attribute pair
+  pick <- function(r, lang = NULL) {
+    i <- which(!is.na(role) & role == r & has)
+    if (!is.null(lang)) i <- i[f$lang[i] == lang]
+    else if (any(f$lang[i] != 2L)) i <- i[f$lang[i] != 2L]
+    if (length(i)) cols[[i[1L]]] else NULL
+  }
+  # the member's display label: the dictionary's first English / first French
+  # text column; an untagged dictionary names it by role
+  en_i <- which(f$lang == 1L & has)[1L]
+  fr_i <- which(f$lang == 2L & has)[1L]
+  label  <- if (!is.na(en_i)) cols[[en_i]] else pick("geo_name")
+  lab_fr <- if (!is.na(fr_i)) cols[[fr_i]] else NULL
+  # the label columns are spoken for: they carry no attribute role
+  role[c(en_i, fr_i)[!is.na(c(en_i, fr_i))]] <- NA_character_
+  if (!isTRUE(dim$declared))
+    ivt_fallback(paste(
+      "The geography dimension's `Code` column does not declare its member",
+      "slots; its {n} members were read from the first {n} slots of the",
+      "dictionary's columns."), class = "canivt_geo_undeclared")
+  g <- NULL
+  if (is.null(label)) {
+    # no text column at all: the member codes ARE the geography
+    cs <- ivt_f2_dim_code_slots(raw, gk)
+    if (is.null(cs) || length(cs$codes) != n || anyNA(cs$codes) ||
+        isTRUE(cs$time)) return(NULL)
+    return(tibble::tibble(member_id = seq_len(n), geo_name = cs$codes,
+                          geo_uid = cs$codes))
+  }
+  if (any(startsWith(f$name, "GEO_NAME"))) {
+    # the modern attribute schema: every output column is a dictionary column
+    g <- list(geo_label = label, geo_label_fr = lab_fr,
+              geo_name = pick("geo_name", 1L), geo_name_fr = pick("geo_name", 2L))
+    for (r in c("geo_uid", "geo_level", "geo_type", "geo_type_abbr", "prov_abbr",
+                "alt_geo_code", "pr_code", "dqf_code", "dqf_note", "tnr_short_form"))
+      g[[r]] <- pick(r) %||% rep(NA_character_, n)
+    g <- g[!vapply(g, is.null, logical(1))]
+    return(tibble::as_tibble(c(list(member_id = seq_len(n)), g)))
+  }
+  uid_col <- pick("geo_uid")
+  uid <- if (is.null(uid_col)) NULL else trimws(uid_col)
+  # origin-destination flow: a column of "<code>/<code>" member identifiers
+  flow_re <- "^[0-9]{3,9}/[0-9]{3,9}$"
+  fl_i <- which(vapply(cols, function(v) {
+    v <- trimws(v[!is.na(v)]); length(v) > 0L && mean(grepl(flow_re, v)) >= 0.9
+  }, logical(1)))[1L]
+  if (!is.na(fl_i)) {
+    sides <- which(is.na(role) & f$lang == 0L & has & seq_along(cols) != fl_i &
+                   vapply(cols, function(v)
+                     mean(grepl("\\([0-9]{3,9}\\)", v[!is.na(v)])) >= 0.8 &&
+                     !any(grepl(" / ", v, fixed = TRUE), na.rm = TRUE), logical(1)))
+    return(ivt_f2_flow_table(trimws(cols[[fl_i]]), trimws(label),
+                             if (is.null(lab_fr)) rep(NA_character_, n) else trimws(lab_fr),
+                             cols[sides]))
+  }
+  pe <- ivt_f2_parse_inline(label)
+  seen <- !is.na(label)
+  combined <- mean(!is.na(pe$code[seen])) >= 0.8
+  # which combined form: the census vintages' "<name> (<code>) <type> <flag>"
+  # carries the member's attributes, the "<name> [<code>]" / "<code> - <name>"
+  # forms only a code
+  paren <- combined && mean(grepl(IVT_F2_INLINE_PAT, label[seen], perl = TRUE) |
+                            grepl(IVT_F2_INLINE_PAT2, label[seen], perl = TRUE)) >= 0.8
+  gnr <- "\\(\\s*[0-9][0-9.]*\\s*%\\)\\s*$"
+  na_n <- rep(NA_character_, n)
+  if (paren) {
+    nm <- pe$name; codes <- pe$code
+    if (!is.null(uid)) codes <- ifelse(is.na(uid) | !nzchar(uid), codes, uid)
+    nm_fr <- if (is.null(lab_fr)) na_n else ivt_f2_parse_inline(lab_fr)$name
+    miss <- is.na(nm) & seen
+    if (any(miss)) {
+      nm[miss] <- ivt_f2_inline_name_subtract(label[miss], codes[miss])
+      if (!is.null(lab_fr)) {
+        mf <- is.na(nm_fr) & !is.na(lab_fr)
+        nm_fr[mf] <- ivt_f2_inline_name_subtract(lab_fr[mf], codes[mf])
+      }
+      ivt_fallback(paste(
+        "{sum(miss)} geography display name(s) were recovered by subtracting the",
+        "code / quality-flag tokens from the combined inline string (the positional",
+        "parse found no name -- a mid-name code or a code-only geography)."))
+    }
+    g <- ivt_f2_inline_table(nm, nm_fr, codes, pe$flag, pe$type, pe$tnr)
+    names(g)[names(g) == "geouid"] <- "geo_uid"
+  } else if (combined) {
+    # one form per dictionary: the one most labels take. A member that does
+    # not take it keeps its whole label as its name -- a parenthesised word in
+    # a "<code> - <name> (Part)" label is not a code.
+    p3 <- grepl(IVT_F2_INLINE_PAT3, label[seen], perl = TRUE)
+    p4 <- grepl(IVT_F2_INLINE_PAT4, label[seen], perl = TRUE)
+    split1 <- function(v) {
+      if (sum(p3) >= sum(p4))
+        list(hit = grepl(IVT_F2_INLINE_PAT3, v, perl = TRUE),
+             name = sub(IVT_F2_INLINE_PAT3, "\\1", v, perl = TRUE),
+             code = sub(IVT_F2_INLINE_PAT3, "\\2", v, perl = TRUE))
+      else
+        list(hit = grepl(IVT_F2_INLINE_PAT4, v, perl = TRUE),
+             name = sub(IVT_F2_INLINE_PAT4, "\\2", v, perl = TRUE),
+             code = sub(IVT_F2_INLINE_PAT4, "\\1", v, perl = TRUE))
+    }
+    pe <- split1(label)
+    pf <- if (is.null(lab_fr)) NULL else split1(lab_fr)
+    code <- ifelse(pe$hit, pe$code, NA_character_)
+    g <- tibble::tibble(
+      member_id = seq_len(n), geo_label = label,
+      geo_name = ifelse(pe$hit, pe$name, trimws(label, "right")),
+      geo_name_fr = if (is.null(pf)) na_n
+                    else ifelse(pf$hit, pf$name, trimws(lab_fr, "right")),
+      geo_uid = if (is.null(uid)) code else ifelse(is.na(uid) | !nzchar(uid), code, uid))
+  } else {
+    name <- label
+    if (mean(grepl(gnr, label[seen])) >= 0.5) {
+      # "<name> <code> <flag> (<rate>%)": the name is what precedes the
+      # trailing numeric tokens
+      name <- trimws(sub("\\s+[0-9][0-9 ]*$", "", trimws(sub(gnr, "", label))))
+      ivt_fallback(paste(
+        "Geography names split by content from the custom-extract combined",
+        "label (\"<name> <code> (gnr%)\")."), "canivt_geo_custom")
+    }
+    g <- tibble::tibble(member_id = seq_len(n), geo_label = label, geo_name = name,
+                        geo_name_fr = if (is.null(lab_fr)) na_n else lab_fr,
+                        geo_uid = if (is.null(uid)) na_n else uid)
+  }
+  # declared attribute columns win over anything parsed out of the label
+  for (r in c("geo_code", "geo_level", "geo_type_abbr", "dqf_code", "tnr_short_form")) {
+    v <- pick(r)
+    if (is.null(v)) next
+    v <- trimws(v)
+    # a rate column that holds no numbers is not a rate (CRO0163850_CT6 keeps
+    # a geography code under its "GNR (%)" heading)
+    if (r == "tnr_short_form" &&
+        !all(grepl("^[0-9]+([.,][0-9]+)?$", v[!is.na(v) & nzchar(v)]))) next
+    g[[r]] <- if (is.null(g[[r]])) v else ifelse(is.na(v) | !nzchar(v), g[[r]], v)
+  }
+  # a dictionary that declares a code and no separate identifier column: the
+  # code IS the member's identifier (one column, not two copies)
+  if (is.null(uid) && !is.null(g[["geo_code"]]) && all(is.na(g$geo_uid))) {
+    g$geo_uid <- g$geo_code; g$geo_code <- NULL
+  }
+  g
+}
+
+# The origin-destination flow table from the dictionary's columns: `uids` the
+# "<residence>/<work>" member identifiers, `label` / `lab_fr` the combined
+# English / French display strings, `sides` the single-side "Name (code) ..."
+# columns (the source of a side name the combined string does not yield).
+ivt_f2_flow_table <- function(uids, label, lab_fr, sides = list()) {
+  n_geo <- length(uids)
+  label[is.na(label)] <- lab_fr[is.na(label)]
+  upart    <- strsplit(uids, "/", fixed = TRUE)
+  res_uid  <- vapply(upart, function(x) if (length(x) >= 1L) x[1L] else NA_character_, "")
+  work_uid <- vapply(upart, function(x) if (length(x) >= 2L) x[2L] else NA_character_, "")
+  en <- ivt_f2_flow_sides(label);  fr <- ivt_f2_flow_sides(lab_fr)
+  name_dict <- new.env(hash = TRUE, parent = emptyenv())
+  from_dict <- function(nm, code) {
+    miss <- is.na(nm) & !is.na(code)
+    if (!any(miss)) return(nm)
+    if (!length(ls(name_dict))) for (s in sides) {
+      p <- ivt_f2_parse_inline(trimws(s))
+      ok <- !is.na(p$code) & !is.na(p$name) & !grepl("^[0-9)([:space:]]", p$name)
+      for (i in which(ok & !duplicated(p$code)))
+        if (is.null(name_dict[[p$code[i]]])) name_dict[[p$code[i]]] <- p$name[i]
+    }
+    nm[miss] <- vapply(code[miss], function(cc) {
+      v <- name_dict[[cc]]; if (is.null(v)) NA_character_ else v }, "")
+    nm
+  }
+  res_name  <- from_dict(en$res,  res_uid)
+  work_name <- from_dict(en$work, work_uid)
+  res_fr  <- fr$res;  res_fr[is.na(res_fr)]   <- res_name[is.na(res_fr)]
+  work_fr <- fr$work; work_fr[is.na(work_fr)] <- work_name[is.na(work_fr)]
+  join <- function(a, b) ifelse(is.na(a) & is.na(b), NA_character_,
+            paste(ifelse(is.na(a), "", a), ifelse(is.na(b), "", b), sep = " / "))
+  synth <- is.na(label) & !is.na(res_name) & !is.na(work_name)
+  label[synth] <- paste0(res_name[synth], " (", res_uid[synth], ") / ",
+                         work_name[synth], " (", work_uid[synth], ")")
+  gaps <- sum(is.na(res_name) | is.na(work_name) | is.na(res_uid) | is.na(work_uid))
+  if (gaps > 0L)
+    ivt_fallback(paste(
+      "{gaps} of {n_geo} commuting-flow geographies did not fully decode",
+      "(missing residence/work name or code); those members carry NA geography",
+      "metadata."), class = "canivt_geo_flow_gap")
+  tibble::tibble(member_id = seq_len(n_geo), geo_label = label,
+                 geo_name = join(res_name, work_name),
+                 geo_name_fr = join(res_fr, work_fr), geo_uid = uids,
+                 geo_res_name = res_name, geo_res_name_fr = res_fr, geo_res_uid = res_uid,
+                 geo_work_name = work_name, geo_work_name_fr = work_fr, geo_work_uid = work_uid)
+}

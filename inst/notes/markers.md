@@ -42,9 +42,9 @@ signatures — the decoder reads a structure at each rather than scanning for it
 | `@40`  | u32 | French title (0 in the modern inline format) | `IVT_HDR_TITLE_FR_PTR` |
 | `@48`  | u32 | English title (0 in the modern inline format) | `IVT_HDR_TITLE_EN_PTR` |
 | `@544` | u32 | **master directory** (whole-file sections) | `IVT_HDR_MASTER_SLOT` |
-| `@552` | u32 | geography field/attribute count (11 / 12) | `IVT_HDR_GEO_FIELDS` |
-| `@558` | u16 | **page directory** start — **LOW 16 BITS only** (`ivt_idx0()` unwraps `+ k·65536`) | `IVT_HDR_DIR_PTR` |
-| `@572` | u32 | codebook region start | `IVT_HDR_CODEBOOK_PTR` |
+| `@552` | u32 | geography field/attribute count (11 / 12) | — (constant removed; the dictionary declares the fields) |
+| `@558` | u16 | **page directory** start — **LOW 16 BITS only** (`ivt_idx0()` unwraps `+ k·65536`) | — (constant removed; low half of slot 1's pointer, §B.0) |
+| `@572` | u32 | codebook region start | — (constant removed; slot 2 of the slot table, §B.0) |
 | `@698` | u32 | **cell-status legend** entry array (the `0xa` reason codes; 0 where the vintage declares none) | `IVT_HDR_STATUS_LEGEND` |
 | `@712` | u32 | **DQF legend** directory | `IVT_HDR_DQF_SLOT` |
 | `@824 + 14·(k−1)` | 14 B | per-dimension **block-directory slot** record `[u32 dir_ptr][u32 alloc][u32 n_entries][u16 flag]`, dimension `k` (1 = geography). `alloc` = `nextpow2(n_entries)` (allocated capacity, 243/243). `n_entries` = number of codebook **BLOCKS**, NOT members (members are packed inside the label-array blocks); a dimension's blocks are individually addressed and may interleave across dimensions. `flag` = 1 only on the 3 double-indirection chunked-DGUID geo dirs (else 0); `ivt_f2_dim_dir()` uses it to direct the indirection-depth order (metadata-driven, other depth kept as fallback); semantic inferred/unproven — see ivt-format.md "The 14-byte slot record, field by field" | `IVT_HDR_DIM_SLOT0` / `IVT_HDR_DIM_STRIDE` |
@@ -281,7 +281,11 @@ the dimension's `Code` field (§E.0) on 822 / 822 dimensions that have one. The
 old allocation read (`ivt_f2_dim_slot_alloc()`: the `16 00` block's u16, else
 `nextpow2(extent)`) stays as the fallback for a file without a records block.
 
-### D.1 The record framing as a count ORACLE (`ivt_f2_desc_declared_count()`)
+### D.1 The record framing as a count ORACLE (RETIRED 2026-12-03)
+
+> History. The by-name count oracle `ivt_f2_desc_declared_count()` and the
+> rebuild it corrected were deleted with the byte walk: the records block
+> (§D.0a) is the count source and no corpus file reached this path.
 
 The walk above needs **both** name copies to anchor a record. Where the second
 copy is unusable the record is skipped and, if enough records are lost, the whole
@@ -369,7 +373,7 @@ single dimension's block directory carries several of these, told apart by `b5`:
 |-------|------|---------|-----------|
 | `81 02 <n> 00 22 00 <field names>` | `0x22` | **field-schema dictionary** — the dimension's column vocabulary (`Code`, `Label`/`Etiquette`, …); the reference/time dimension names its sole field after itself ("Timeseries"), the naming fallback | `ivt_f2_02_schema_name()` |
 | `81 02 02 00 56 00 <EN><sep><desc><FR><sep><desc>` | `0x56` | **bilingual dimension-name marker** — the primary dimension-name source (a directory also holds a `.. 02 00 16 00` code array, so the generic doubled-name reader grabs a code; the `56` sub-byte uniquely tags the name) | `ivt_f2_02_name_marker()` |
-| `81 02 <alloc-u16> 16 00 …<tail Pascal codes>` | `0x16` | **member CODE array / member-slot table** — present in EVERY generation (each dimension of every corpus table carries this block or the `08 00` time table). The leading **u16 `alloc` is the dimension's DECLARED member-slot allocation**, the basis of the paging geometry (`ivt_f2_dim_slot_alloc()` → `ivt_layout()`): presence-bit nesting and page-directory strides pad each level to it. Almost always `nextpow2(count)`, but it can exceed it — LFHR Table-023's Hours allocates **32 slots for 10 members**, producing the "doubled-window" directory the retired `ivt_survey_double()` probe used to infer from page sizes. On chunked >alloc-member dimensions the u16 is a block-local allocation (observed 1024) below the member count — then it is NOT the slot capacity (fall back to nextpow2(extent)). The mid-section between the marker and the codes is a **22-bit record per slot**, `alloc` of them, byte-pair-swapped and MSB-first, the run padded up to an EVEN byte count (`nb = ceil(alloc·22/8)`, rounded up to even) — see §E.1a. Pascal member codes follow at the block tail; a member/label source for a reference dimension with no label array (years "1979-80", SEX "0"/"1"/"2"). Trailing pad slots (empty/whitespace) dropped | `ivt_f2_dim_slot_table()`, `ivt_f2_code_array_members()`, `ivt_f2_dim_slot_alloc()` |
+| `81 02 <alloc-u16> 16 00 …<tail Pascal codes>` | `0x16` | **member CODE array / member-slot table** — present in EVERY generation (each dimension of every corpus table carries this block or the `08 00` time table). The leading **u16 `alloc` is the dimension's DECLARED member-slot allocation**, the basis of the paging geometry (`ivt_f2_dim_slot_alloc()` → `ivt_layout()`): presence-bit nesting and page-directory strides pad each level to it. Almost always `nextpow2(count)`, but it can exceed it — LFHR Table-023's Hours allocates **32 slots for 10 members**, producing the "doubled-window" directory the retired `ivt_survey_double()` probe used to infer from page sizes. On chunked >alloc-member dimensions the u16 is a block-local allocation (observed 1024) below the member count — then it is NOT the slot capacity (fall back to nextpow2(extent)). The mid-section between the marker and the codes is a **22-bit record per slot**, `alloc` of them, byte-pair-swapped and MSB-first, the run padded up to an EVEN byte count (`nb = ceil(alloc·22/8)`, rounded up to even) — see §E.1a. Pascal member codes follow at the block tail; a member/label source for a reference dimension with no label array (years "1979-80", SEX "0"/"1"/"2"). Trailing pad slots (empty/whitespace) dropped | `ivt_f2_slot_block()`, `ivt_f2_code_array_members()`, `ivt_f2_dim_slot_alloc()` |
 | `81 02 <alloc-u16> 08 00 <alloc slot-flag bytes> … <u24 dates>` | `0x08` | **time-series member table** — `alloc` is a full **u16** slot-capacity (long monthly series need >255 slots: LFHR `NAZQV2/Table-023`'s 276-month Timeseries allocates 512; the older `08 00`-sub-marker guard, which assumed `alloc < 256` by requiring a `00` high byte, dropped it). `alloc` one-byte member-SLOT flags (**byte-pair-swapped** like every container bitmap; non-zero = populated slot, deleted members leave HOLES — tb611996's periods sit at slots {1,2,4}) + one 3-byte little-endian date per populated slot, right-aligned at the block end: **days since 0000-03-01** (proleptic Gregorian; the value lands on Jan 1 of the period's year for annual series, the ISO month-start for a monthly one). Count = non-zero flags; labels are GENERATED from the dates; a clipped leading date (h2530002 stores 36 of 37) is extrapolated backward by the median step. The presence bitmap and page directory address these members **by slot**, so the layout carries `dims[[k]]$slots`. This block is the `16 00` mid-section's counterpart: a reference-period dimension carries one or the other, never both, and both DECLARE the same two things — the member count and the member slot positions. `ivt_f2_dim_time_declared()` feeds it to the same `ivt_f2_dim_slot_declared()` count reconcile, gated on every populated slot resolving to a plausible date (`SP3_RHUXA9_801`'s "Date" reads **3386** in the descriptor and **23** annual members, 1980–2002, here) | `ivt_f2_time_members()` |
 
 ### E.1a. The `16 00` mid-section — the per-slot record
@@ -556,6 +560,13 @@ layout.
 
 ## Change log
 
+- **2026-12-03** — **Geography on the dictionary; the byte walk deleted.** No
+  new marker. Geography attributes are the geography dimension's dictionary
+  columns (§E.0), read by `ivt_f2_geo_dict()` (`geography.R`) — the
+  marker-and-schema anchored geography readers are gone. The descriptor is the
+  records block (§D.0a) or the `02` generation's codebook; the doubled-name
+  byte walk of §D and the count oracle of §D.1 are history, kept here as the
+  description of bytes the records read now explains.
 - **2026-12-03** — **The declared container.** Four reads moved from inference
   to the file's own declarations: the header slot table (§B.0; the page
   directory is slot 1, with its entry count — the `@558` unwrap, the blank-led

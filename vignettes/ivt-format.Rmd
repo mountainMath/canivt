@@ -249,8 +249,8 @@ written.
 ## Reading the layout from the header
 
 The fixed header points at every major section, so the layout can be read up
-front without scanning for markers. `ivt_f2_header_layout()` (uniform across the
-modern and legacy formats) returns these as byte offsets:
+front without scanning for markers (uniform across the modern and legacy
+formats), as byte offsets:
 
 | header offset | section |
 |---|---|
@@ -324,7 +324,10 @@ needed:
   record per column, naming it, typing it, tagging its language and pointing at
   the index of its chunks. The `Code` column's chunks are slot tables whose live
   slots *are* the members; the text columns hold one value per slot, so a
-  member's label is simply the label column at the member's slot.
+  member's label is simply the label column at the member's slot. A geography
+  is no exception: its name, identifier, level, type and quality flag are more
+  columns of the same dictionary. Only the older vintages' combined display
+  label (`"Vancouver (5915022) CY 00000"`) has to be split by its content.
 
 The witnesses below are what remains for the handful of dimensions whose `Code`
 column does not settle the count (see `inst/notes/coverage.md`).
@@ -379,9 +382,11 @@ straddle case.
 
 The full per-geography codebook — name, DGUID, geographic level and type
 (+ abbreviation), two geocodes, the data-quality flag and note, and the
-non-response rate — decodes exactly for all 63,404 geographies; it is attached by
-`read_ivt(geo_attributes = TRUE)` (internally `ivt_f2_geo_attributes()`), while
-the default metadata path already carries the names and DGUIDs.
+non-response rate — decodes exactly for all 63,404 geographies, and is part of
+the default metadata. Each attribute is a named column of the geography
+dimension's field dictionary (`GEO_NAME_EN`, `DGUID_EN`, `DQF_CODE_EN` …), read
+at the member's slot like any other dimension's label (see "Dimensions"
+above).
 
 ## Case B — a data dimension straddles: per-geography directories (98-10-0241)
 
@@ -679,11 +684,11 @@ path, and their industry labels are read from the label columns at those slots.
 
 | Region | Function(s) | Source file(s) |
 |--------|-------------|----------------|
-| Header identity, dimension descriptor, layout | `ivt_metadata()`; (internal) `ivt_f2_header_layout()`, `ivt_f2_descriptor()` | `R/codebook-f2.R`, `R/dimdir.R` |
+| Header identity, dimension descriptor, layout | `ivt_metadata()`; (internal) `ivt_slot_dir()`, `ivt_f2_descriptor()` | `R/slots.R`, `R/records.R`, `R/codebook-f2.R` |
 | Page directory / geography index | (internal) `ivt_layout()` | `R/decode.R`, `R/container*.R` |
 | Presence bitmap + value codec (both straddle cases) | (internal) `ivt_decode()` | `R/decode.R`, `R/decode-f2.R` |
 | Index bitmap + cell-status tail (zeros vs missing) | `read_ivt(missing = TRUE)`, `ivt_missing()`, `ivt_tidy_missing()`; (internal) `ivt_page_status()`, `ivt_f2_status_legend()` | `R/status.R`, `R/complete.R` |
-| Codebook labels, DGUIDs/GEOUIDs, geography attributes, footnotes | `ivt_metadata()`, `read_ivt(geo_attributes = TRUE)`; (internal) `ivt_f2_geo_attributes()` | `R/codebook-f2.R`, `R/dimdir.R`, `R/read-f2.R` |
+| Codebook labels, DGUIDs/GEOUIDs, geography attributes, footnotes | `ivt_metadata()`; (internal) `ivt_f2_geo_dict()`, `ivt_f2_dim_field_labels()` | `R/geography.R`, `R/fields.R`, `R/dimdir.R`, `R/read-f2.R` |
 | Tidy / write outputs | `ivt_tidy()`, `ivt_write_*()` | `R/read.R`, `R/write.R` |
 
 ## Validation

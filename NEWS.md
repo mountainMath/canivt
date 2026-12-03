@@ -16,6 +16,48 @@
   unchanged — read by slot they match the provisional assignment on every
   member — and five of the tables gain French labels. `CACMA3-2`'s industry
   dimension has 322 members (nine cell-less phantom members are gone).
+* **Geography is read from the geography dimension's field dictionary** — the
+  same column store every other dimension uses. The dictionary names each
+  attribute column, the chunk index says where it is, and the `Code` column
+  says which record belongs to which member; the chain of lineage-specific
+  geography readers (and its `canivt_geo_datadim`, `canivt_geo_bare_codes`,
+  `canivt_geo_unparsed`, `canivt_geo_count` warnings) is gone. All 159
+  geography-bearing corpus tables are served by the one reader, in 78 s for the
+  whole corpus (was 265 s; 427 s with `geo_attributes = TRUE`).
+  - **The default path now carries the full attribute set** on the large
+    DGUID tables (names, level, type, geocodes, `dqf_code`, `dqf_note` and its
+    `dqf_note_truncated` flag, `tnr_short_form`). `geo_attributes = TRUE` no
+    longer adds anything; it only returns `metadata$geographies` as a tibble
+    that keeps its all-`NA` columns. `ivt_tidy()` on those tables
+    returns `geo_label`, `geo_name`, `geo_uid`, `geo_level` where it returned
+    `geo_uid` alone.
+  - **A declared column wins over a token parsed from a label.** Corrections
+    on ten tables: `95F0200XDB96003` had name and identifier swapped on 5
+    members; `98100006` member 1 (Canada) was all `NA`; the CMHC movers tables,
+    `CRO0163850_CT6` and `CRO0166131_CT1_1` reported the quality flag or a
+    parsed token as `geo_uid` and now report the declared `UID` column (plus
+    `geo_code`, `geo_level`, `dqf_code`); `EO2654_2011_Van`'s `geo_uid` is the
+    declared `46514031`, with the `CU46514031` code as `geo_code`;
+    `CDCSDNAIC3dec2006` no longer reads `(Part)` / `(Labrador)` as a code on 35
+    members and keeps its label verbatim; `97-563-XCB2006058` member 1 is
+    `Canada` with `dqf_code` `20000` rather than one fused string.
+  - Six geography dimensions do not declare their member slots and are read
+    from the first *n* slots, with a `canivt_geo_undeclared` warning. A
+    dictionary that does not parse yields no geography and a
+    `canivt_geo_dict_declined` warning — there is no second reader.
+  - 36 more corpus tables read with no fallback at all under
+    `options(canivt.strict = TRUE)` (171 of 192, was 137). Two (`93-337-X`,
+    `93-338-X`) go the other way: their geography was always read
+    positionally, and that is now said.
+  - The `canivt_dqf_note_truncated` warning, formerly raised only with
+    `geo_attributes = TRUE`, now accompanies a default read of the tables it
+    applies to.
+* **Unreached recovery code is deleted** (about 2,700 lines): the descriptor
+  byte walk with its inverted-layout and prose-bleed handling, the rebuild of a
+  descriptor from the header slot table, and the by-name count oracle
+  (`canivt_declared_count`). All 192 corpus tables read their descriptor from
+  the dimension records block (158) or the `02` generation's codebook (34); a
+  file with neither is refused rather than guessed at.
 * **Label corrections from the dictionary's language tag.** `EMPLOY1` returned
   French labels as `members` and no `members_fr`; `accs` had its fiscal-year
   dimension's English and French swapped; `00060221` returned English labels as

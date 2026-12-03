@@ -11,30 +11,35 @@ Every step was gated on the same net: the corpus ledger
 (`CANIVT_CORPUS_TESTS=1`, exact cell counts *and* that known fallbacks still
 warn) FAIL 0, plus the geography snapshot (§7.1) `identical()`.
 
-## 0. The declared container — steps 1–3a DONE (2026-12-03), rest OPEN
+## 0. The declared container — DONE (2026-12-03), four items OPEN
 
 Done: header slot table (`slots.R`), record `bits` geometry, `Code`-column
 member declaration and slot-addressed data-dimension labels (`fields.R`);
-`suba.R`, the `@558` anchor helpers and the directory marker scan deleted.
+**geography on the field dictionary** (`geography.R` — one reader, the
+specializer chain deleted); `suba.R`, the `@558` anchor helpers, the directory
+marker scan, the descriptor byte walk, `ivt_f2_descriptor_from_slots()` and the
+by-name count oracle deleted (measured first: 0 of 192 corpus files reached
+them). Sections 1–8 below are the history of the code this replaced — the
+functions they name are mostly gone.
 
-Open, in order:
+Open:
 
-1. **Geography on the field dictionary.** The dictionary names every attribute
-   column (`GEO_UID`, `GEO_LEVEL`, DGUID, names, DQF …) and its chunks are the
-   same text/code chunks. Build one `ivt_f2_dim_field_table(raw, k)` returning
-   every column by slot, diff it against `geo-snapshot.csv` per table, then
-   retire the specializers one at a time (attrs / inline / flow / bare-codes).
-2. **The eight undeclared dimensions** and the three hidden-member NAICS axes
-   (`coverage.md`, "The declared container") — once settled,
+1. **The eight undeclared dimensions** (six are geographies, read loud at
+   slots `1..n` — `canivt_geo_undeclared`) and the three hidden-member NAICS
+   axes (`coverage.md`, "The declared container") — once settled,
    `ivt_f2_slot_chunked_count()`, `ivt_f2_slot_chunk_multiset()`, the chunk
    veto and the container count witness lose their last callers.
-3. **Delete the descriptor byte walk** (`walk_records`, `ivt_f2_descriptor_name`,
-   the inverted / prose-bleed handling) and `ivt_f2_descriptor_from_slots()` —
-   measure first which corpus files still reach them (expected: none with a
-   records block).
-4. `ivt_f2_dim_dir()` → `ivt_slot_dir()` (same matrix, one implementation);
-   `ivt_f2_dim_dir_label1()` and `ivt_f2_dir_entry_members()` go when geography
-   no longer needs them; `ivt_f2_dim_slot_alloc()` when no file lacks `bits`.
+2. **Still reached, so kept** (corpus files reaching each, measured):
+   `ivt_f2_dim_slot_expand()` 158, `ivt_f2_dim_dir_label1()` 33 (dimensions
+   whose label read declines — time dimensions, EDDTAB16's attribute table),
+   `ivt_f2_dir_entry_members()` 192 (the count reconcile's member-array
+   witness), `ivt_f2_dim_slot_alloc()` 8. Each goes when item 1 removes its
+   caller.
+3. `ivt_f2_dim_dir()` → `ivt_slot_dir()` (same matrix, one implementation).
+4. **Combined-label derivation is still content-driven** (`ivt_f2_parse_inline()`
+   and the two `[code]` / `code - name` forms, `canivt_geo_custom`): the label
+   column is declared, its internal grammar is not. The view block (`@572`) may
+   say how the viewer splits it — not looked at.
 
 ## 1. Correctness-adjacent fixes — DONE
 

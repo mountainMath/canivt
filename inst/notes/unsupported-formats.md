@@ -73,7 +73,8 @@ file that does gets a row again.
 
 In this cluster the outer directory stride is a **non-declared physical constant**:
 no `16 00` slot table exists for any dimension in these files (measured — every
-`ivt_f2_dim_slot_table()` call returns NULL), so nothing in the file states it and
+`ivt_f2_dim_slot_table()` call returned NULL; since 2026-12-03 these
+tables are declared reads and the rule is history), so nothing in the file states it and
 it can only be measured from the page directory. An **unmeasurable stride is a
 refusal**, because the modelled geometry would then be unverified.
 

@@ -71,7 +71,7 @@ Check these first — most rejections in the last four sweeps were one of them:
 | symptom | usual cause | fix that landed |
 |---|---|---|
 | a dimension read as exactly **256** | count taken from a slot-directory member block, which caps at one 256-member chunk | `ivt_f2_slot_chunked_count()` via `ivt_f2_dim_count_reconcile()` (`canivt_chunked_count`) — recovers the true chunked count on both the generic and `02`-gen paths |
-| descriptor short by one dimension | an unadmitted record framing (`01 02` reference-period facet; bare-`02` name separator; INVERTED records before the signature; prose bleeding into names) | widen `ivt_f2_descriptor()`'s anchors; last resort `ivt_f2_descriptor_from_slots()` |
+| descriptor short by one dimension | an unadmitted record framing (`01 02` reference-period facet; bare-`02` name separator; INVERTED records before the signature; prose bleeding into names) | historical — the byte walk and `ivt_f2_descriptor_from_slots()` were deleted 2026-12-03; the 82-byte records block (`records.R`) declares every dimension |
 | preflight rejects a plausible descriptor | exact-fit demanded on a page with a head block / allocation tail | exact fit only for `b2 == 0 && b3 == 08`; `≤` otherwise |
 | directory looks "doubled" | the dimension's **declared slot allocation** exceeds `nextpow2(count)`, or an interior **deleted member slot** leaves gaps | `ivt_f2_dim_slot_alloc()` pads to the declaration; `ivt_f2_dim_slot_expand()` for deleted slots (`canivt_deleted_slot`) |
 | large `canivt_skipped_pages` count | sparse directory over-walked by the cartesian, resolving onto codebook bytes | `ivt_skip_is_lost_page()` — an entry counts only if its target validates as a page by geometry |

@@ -220,6 +220,19 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   of known block types that the parser reaches by other routes, not a new
   structure. Reading the directory instead of the three named slots would be a
   simplification, not a capability.
+- [~] **The geography dictionary's `Unof. / Non-of.` column** (57 corpus
+  tables, a value for every member). Declared, read by
+  `ivt_f2_dim_field_table()`, mapped to no output column. Its content varies by
+  vintage — the bare name plus type on the 2016 tables (`"Taloyoak HAM"`
+  beside the label `"Taloyoak (6208087) HAM 00101 (  8.5%)"`), the bare code on
+  the 2001 ones (`"24J1K"`) — so it is not one attribute. Where it is the name
+  it is a declared witness for the name the combined-label split derives, and
+  40 of these tables also declare `UID/IDU` (the code; already preferred over
+  the parsed token) and several a `GNR…(%)` column: on those the split is
+  reduced to the type abbreviation and quality flag. Comparing the split
+  against these columns table by table is the way to retire it.
+- [~] `_Sort`, `_Description`, `_ItemNotes2`, `Order`, `Cansim_sort` — the
+  dictionary's system (`_`) and ordering columns.
 
 ## [?] Read structurally but semantics unproven
 
@@ -509,34 +522,70 @@ dimension). Geography is a dimension here too.
   read self-validates. Validated on 98F0172X/95F0170X (39 notes, 131 refs) and
   1003011 (40 notes cited by nobody → all table scope).
 
-## [x] Geography read — one path, recover-then-specialize
+## [x] Geography read — the dimension's field dictionary (2026-12-03)
 
-The geography read is a single path (refactor-plan.md §7): Stage 1
-`ivt_f2_geo_entries()` locates the geo block directory ONCE and exposes lazy
-memoized per-entry accessors that all six readers consume; the dispatcher
-`ivt_f2_geo_read(raw, full)` runs the ordered specializer chain (flow → inline →
-schema → custom → bare) that `ivt_f2_geo_light()` and `ivt_f2_geographies()` share
-as thin wrappers. Stage 3 `ivt_f2_geo_combined()` (`canivt_geo_unparsed`, loud) is
-the last-resort net: `ivt_f2_geo_assemble_runs()` rebuilds the parallel member
-arrays with the same group/chunk geometry as the schema'd reader, inferring the
-run count from the block count.
+A geography is a dimension like any other. Its directory is a column store
+(`fields.R`): the dictionary names every attribute column, the chunk index says
+where each one is, and the `Code` column says which record belongs to which
+member. `ivt_f2_geo_dict()` (`geography.R`) is the **only** geography reader;
+`ivt_f2_geo_read()` returns it or, when the dictionary does not parse, nothing
+and a `canivt_geo_dict_declined` warning (0 corpus tables). The specializer
+chain this replaced (flow → inline → schema → custom → bare → combined, with
+the shared `ivt_f2_geo_entries()` locator) is deleted; sections below that name
+its functions are history.
 
-**Column identity is metadata-driven where the file declares it.** The schema-less
-custom exports carry a `81 02` field dictionary (`ivt_f2_geo_field_schema()`, the
-data-dim `Code / English Desc / Desc Français / … / UID/IDU` vocabulary the
-modern-DGUID grep misses); when its named columns match the runs 1-to-1,
-`ivt_f2_geo_field_roles()` maps each run by the file's own field names. Only
-without a matching dictionary does it fall to the content heuristic (display name =
-most human-readable non-uid run; uid = unique digit-bearing code; whole-string last
-resort). Recovered: **EO3278_T1_CDCSD** schema-driven 5,146/5,146 names + the
-declared `UID/IDU` uids (the heuristic had mis-picked the `Geo Code` column);
-**EO2654_2011_Van** 3,433/3,433 via a header-name geo-dim fallback
-(`canivt_geo_by_name`) + short-directory acceptance (`canivt_geo_dir_short`,
-validated by `ivt_f2_check_geo_count()`) — still heuristic, see Open gaps.
+Measured over the corpus (192 tables, 159 with a geography, 1,120,112
+geography members; 78 s for all of them, against 265 s light / 427 s full on
+the chain):
 
-The whole read is snapshot-guarded (`tests/testthat/fixtures/geo-snapshot.csv` —
-light for all 170 corpus tables, full for 25; opt-in `test-geo-snapshot.R`), and
-geography identity feeds only the slug/metadata, never the positional cell decode.
+| what the dictionary holds | tables | derivation |
+|---|---|---|
+| the modern attribute schema (`GEO_NAME`, `DGUID`, `GEO_LEVEL`, `DQF_CODE` …) | 51 | none — every output column is a dictionary column |
+| a display-label column, with or without separate code / UID / level columns | 99 | a combined label is split by its dominant form (`"name (code) type flag [(pct%)]"`, `"name [code]"`, `"code - name"`); a declared column wins over any token parsed out |
+| a column of `<code>/<code>` identifiers | 4 | origin-destination flow → `geo_res_*` / `geo_work_*` |
+| no text column | 5 | the `Code` column's member codes are the geography (CBP DA tables, 1981 EA profiles) |
+
+**Location is declared; only the split of a combined label is content-driven**
+— and loud where it guesses (the name-subtraction fill; `canivt_geo_custom`
+for the five custom extracts' `"name code (gnr%)"`). Six geography dimensions
+have no parsable `Code` column (93-337-X, 93-338-X, CDCSDNAIC3dec2006,
+00040231, 00040200, 00040207) and are read at slots `1..n`, loud
+(`canivt_geo_undeclared`).
+
+What changed in output against the chain (diffed member-for-member on all 192
+tables, light and full; every other table is identical):
+
+- **The default path carries the full attribute set** on the large DGUID
+  tables — light and full now come from the same read (`geo_attributes = TRUE`
+  only keeps the tibble shape with its all-`NA` columns), and `dqf_note_truncated` appears on the default path.
+- **95F0200XDB96003**: five members had name and identifier swapped.
+- **98100006** member 1 was all-`NA`; it is Canada.
+- **CMHC2016_movers_T1/T2/T3, CRO0163850_CT6, CRO0166131_CT1_1**: `geo_uid`
+  was the quality flag (`20000`) or a parsed token; it is the declared `UID`
+  column, and `geo_code` / `geo_level` / `dqf_code` are new.
+- **EO2654_2011_Van**: `geo_uid` `CU46514031` → `46514031` (the declared UID;
+  the `CU…` code is `geo_code`).
+- **CDCSDNAIC3dec2006**: `geo_label` verbatim (`"1001101 - Division…"`);
+  `(Part)` / `(Labrador)` no longer read as a code on 35 members; a spurious
+  `dqf_code` gone; `Type` surfaced as `geo_type_abbr`.
+- **97-563-XCB2006058** member 1: `"Canada (01)   20000"` → name `Canada`,
+  `dqf_code` `20000`.
+- **1006454, 95F0200XDB96003, ord-08035, cro0172986_ct7/ct8** gain declared
+  `geo_code` / `geo_level` / `dqf_code` columns.
+- Warning classes gone: `canivt_geo_datadim`, `canivt_geo_bare_codes`,
+  `canivt_geo_flow`, `canivt_geo_unparsed`, `canivt_geo_count`.
+
+The read is snapshot-guarded (`tests/testthat/fixtures/geo-snapshot.csv`,
+opt-in `test-geo-snapshot.R`), and geography identity feeds only the
+slug/metadata, never the positional cell decode.
+
+**The descriptor fallbacks went with it.** Measured reach over the corpus:
+158 tables read the dimension records block, 34 (`02` generation) the codebook
+descriptor; none reached the doubled-name byte walk, the inverted / prose-bleed
+handling, `ivt_f2_descriptor_from_slots()` or `ivt_f2_desc_declared_count()`,
+which are deleted (about 2,700 lines with the geography chain). The lineage
+table below still names them for the tables they first onboarded — those
+tables now resolve on the records block.
 
 ## [x] Lineage coverage
 
@@ -962,6 +1011,18 @@ two label columns hold a value for any member**. EDDTAB16's second dimension has
 eight (`Geocode2`, `ProvName`, `CARName` …): that is an attribute table, the
 read declines, and the dimension keeps its old labels.
 
+**Ledger movement of the geography step (same day):** `corpus-ledger.csv` 36
+rows `strict_clean` FALSE → TRUE and two TRUE → FALSE (`93-337-X`, `93-338-X`:
+geography read at slots `1..n` without a `Code` declaration — unchanged
+values, now loud `canivt_geo_undeclared`) — **171 of 192 strict-clean**, no
+`n_cells` change. The sweep tolerates `canivt_dqf_note_truncated` on a
+strict-clean row (a statement about the source, raised on the default path
+now that the default path reads `dqf_note`). `geo-snapshot.csv` regenerated:
+72 light hashes change (the 18 reviewed content differences, the rest the
+default path gaining the attribute columns); the `canivt_geo_datadim`,
+`_bare_codes`, `_flow` and `_unparsed` warning classes are gone, leaving
+`canivt_geo_undeclared` 6, `canivt_geo_custom` 5, `canivt_geo_by_name` 3.
+
 Still on the old paths, and why:
 
 - **Business-Register NAICS axes** (CDNAIC3_LOC-1, PRVNAIC3_LOC-1,
@@ -973,9 +1034,8 @@ Still on the old paths, and why:
   3, CDCSDNAIC3dec2006 dim 1, EDDTAB16 dim 2, 00040231 dims 1 and 3,
   00040200 / 00040207 dim 1) and keep the descriptor / chunk-run / container
   read. Not yet looked at.
-- **Geography** still reads its attributes through the specializer chain; the
-  dictionary names every one of those columns, so this is the next move
-  (validate against `geo-snapshot.csv` before deleting a specializer).
+- **Geography** moved to the dictionary the same day — see "Geography read"
+  above.
 - **Time dimensions** have no label column; their labels are generated from the
   time table's dates, as before.
 

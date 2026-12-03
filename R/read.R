@@ -53,14 +53,13 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #' most likely to misread silently.
 #'
 #' @param path Path to an `.ivt` file.
-#' @param geo_attributes For the large chunked family-2 tables only: if `TRUE`,
-#'   decode the full geography attribute table (names, level/type, geocodes,
-#'   data-quality flag, non-response rate) from the codebook so [ivt_tidy()]
-#'   can label geographies by name. This adds a codebook block-scan (tens of
-#'   seconds); the default `FALSE` keeps those tables keyed by DGUID. Small
-#'   schema'd tables and the pre-DGUID (inline-codebook) tables already carry
-#'   their full attribute set on the default metadata path. Ignored for
-#'   family-1 tables.
+#' @param geo_attributes Retained for compatibility. Every table now carries
+#'   its full geography attribute set (names, level/type, geocodes,
+#'   data-quality flag, non-response rate) on the default path, read from the
+#'   geography dimension's field dictionary. `TRUE` only changes the shape of
+#'   `metadata$geographies` for the tables whose geography straddles a page: a
+#'   tibble that keeps its all-`NA` columns, instead of a list with them
+#'   dropped.
 #' @param missing If `TRUE` (default `FALSE`) also return the flagged cells on
 #'   their own, as a `missing` tibble: the same member-id columns as `cells`, no
 #'   `value`, plus `symbol` and `status`. On the completed table (the default)
@@ -482,9 +481,9 @@ print.ivt <- function(x, ...) {
     else if (!is.null(m$geographies[["geo_name"]]))
       "geography labelled by name + uid"
     else if (!is.null(m$geographies[["geo_uid"]]))
-      "geography labelled by uid (read_ivt(geo_attributes=TRUE) for names)"
+      "geography labelled by uid (the file declares no names)"
     else
-      "geography keyed by member id (read_ivt(geo_attributes=TRUE) for names)"
+      "geography keyed by member id (the file declares no names or uids)"
   cli::cli_text(cli::col_grey(geo_msg))
   # An absent cell is a zero or a missing value; say which form this table is
   # in, so a store-only read does not look like a published table with no

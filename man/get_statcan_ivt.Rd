@@ -30,8 +30,8 @@ catalogue lookup. A \strong{named} length-one vector/list (\code{c(key = "url-or
 is a manual import: its name is the cache key and its value a URL or local
 file path to a zipped or raw \code{.ivt}.}
 
-\item{geo_attributes}{Passed to \code{\link[=read_ivt]{read_ivt()}}: decode the full family-2
-geography attribute table (slower) so geographies can be labelled by name.}
+\item{geo_attributes}{Passed to \code{\link[=read_ivt]{read_ivt()}}; retained for compatibility
+(the full geography attribute set is on the default path).}
 
 \item{labels}{Passed to \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}: write labelled columns
 (\code{TRUE}, default) or the compact integer-id table.}

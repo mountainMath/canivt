@@ -103,16 +103,14 @@ test_that("geography is parsed from the file's attribute schema, content-free", 
   # the geography attribute schema is read from the file (the named field list),
   # not hard-coded -- it names each attribute array so DGUID/GEO_NAME are addressed
   # by name rather than by sniffing a "2021..." prefix or a "Canada" first entry.
-  schema <- ivt_f2_geo_schema(raw)
-  expect_true(all(c("GEO_NAME", "DGUID") %in% schema))
-  expect_equal(schema[1], "GEO_NAME")
-  s <- ivt_f2_geo_simple(raw, ivt_f2_geo_count(raw))
-  expect_equal(length(s$name), 166L)
-  expect_equal(length(s$dguid), 166L)
-  # DGUIDs are byte-identical to the legacy "2021..."-content scan, but located
-  # purely by the schema's DGUID slot (no year literal).
-  expect_equal(s$dguid, ivt_f2_geo_dguids(raw))
-  expect_false(anyNA(s$name))
+  f <- ivt_f2_dim_fields(raw, ivt_f2_geo_dim_index(raw))
+  expect_true(all(c("GEO_NAME_EN", "DGUID_EN") %in% f$name))
+  s <- ivt_f2_geo_dict(raw)
+  expect_equal(nrow(s), 166L)
+  expect_false(anyNA(s$geo_name))
+  # DGUIDs come from the declared DGUID column (no year literal)
+  expect_true(all(grepl(IVT_F2_DGUID_RE, s$geo_uid)))
+  expect_equal(s$geo_uid[1], "2021A000011124")
 })
 
 test_that("the header dimension slot table drives labels and footnotes", {
@@ -342,9 +340,9 @@ test_that("98-10-0662 is detected as family 1 and decodes (small file, mixed int
   # attribute, and it comes from the display label, not a synthesized value).
   expect_true(is.na(m$geographies$geo_level[26]))
   expect_equal(m$geographies$geo_uid[27], "2021A000210")  # Newfoundland and Labrador
-  at <- ivt_f2_geo_attributes(raw)
+  at <- ivt_f2_geo_dict(raw)
   expect_equal(nrow(at), 91L)
-  expect_true(all(is.na(unlist(at[26, c("geo_name", "dguid", "geo_type_abbr", "pr_code")]))))
+  expect_true(all(is.na(unlist(at[26, c("geo_name", "geo_uid", "geo_type_abbr", "pr_code")]))))
   expect_equal(at$geo_label[26], "Canada outside Quebec and New Brunswick")
 })
 

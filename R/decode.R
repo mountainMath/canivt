@@ -37,8 +37,6 @@ NULL
 # Fixed page presence capacity: 2048 bits = 256 bytes. The nested dimensions fill
 # it innermost-first; the first dimension that overflows it straddles.
 IVT_PRES_BITS  <- 2048L
-IVT_PRES_BYTES <- IVT_PRES_BITS %/% 8L
-
 # The highest page-directory entry index any container can address: every entry is
 # 8 bytes and is reached as `idx0 + 8L * k` in 32-bit integer arithmetic, so a
 # cartesian past this is not merely absent from the file, it is unrepresentable.

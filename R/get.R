@@ -46,8 +46,8 @@
 #'   catalogue lookup. A **named** length-one vector/list (`c(key = "url-or-path")`)
 #'   is a manual import: its name is the cache key and its value a URL or local
 #'   file path to a zipped or raw `.ivt`.
-#' @param geo_attributes Passed to [read_ivt()]: decode the full family-2
-#'   geography attribute table (slower) so geographies can be labelled by name.
+#' @param geo_attributes Passed to [read_ivt()]; retained for compatibility
+#'   (the full geography attribute set is on the default path).
 #' @param labels Passed to [ivt_write_parquet()]: write labelled columns
 #'   (`TRUE`, default) or the compact integer-id table.
 #' @param missing Passed to [read_ivt()]: additionally cache the flagged cells
@@ -153,7 +153,7 @@ get_statcan_ivt <- function(catalogue, geo_attributes = FALSE, labels = TRUE,
   # store it folds out of, and this function's whole output is a file -- so hand
   # the PATH to the writer and let it decode, write and drop a chunk at a time
   # (`stream.R`). The result is the same file; only the peak memory differs.
-  # `geo_attributes = TRUE` still materialises: it needs the full attribute read.
+  # `geo_attributes = TRUE` still materialises (it asks for the tibble shape).
   # So does the store (`complete = FALSE`), which is small by construction.
   if (isTRUE(complete) && !isTRUE(geo_attributes)) {
     ivt_write_parquet(ivt_path, path = parquet, labels = labels,

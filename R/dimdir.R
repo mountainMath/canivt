@@ -64,7 +64,7 @@
 #'    `[min off, max off+len)` as one dimension's byte range, and do not assume the
 #'    blocks tile without gaps.
 #'
-#' The old `IVT_F2_DIR_SLOTS = c(824, 572, 712)` guesses were partial hits on
+#' Early guesses at three fixed slots (`824`, `572`, `712`) were partial hits on
 #' this table: `@824` is dimension 1 (geography); `@852` is dimension 3 (the
 #' 4-byte-aligned probing missed the odd 14-byte-strided slots in between).
 #'
@@ -429,7 +429,7 @@ ivt_f2_label_lang_fallback <- function(nm, a, b) {
 # per directory (152 of 155 dimension directories have exactly one; the other 3 --
 # the ord-08035 custom export -- have none, exactly where the descriptor name also
 # fails to recover), so the marker resolves WITHOUT the descriptor name. That
-# demotes the five-heuristic `ivt_f2_descriptor_name()` recovery from load-bearing
+# demotes the descriptor-name recovery (since deleted) from load-bearing
 # to a mere cross-check for label reads: a dimension whose name is misread still
 # gets its labels as long as its slot directory carries the (unique) named marker.
 # Some directories also carry a small (len ~16) `81 02 02 00` stub with no name --
@@ -779,7 +779,7 @@ ivt_f2_dim_count_container <- function(raw, dims) {
 }
 
 # DECLARED slot positions, from the dimension's own member-code block
-# (`ivt_f2_dim_slot_table()`: the 22-bit-per-slot mid-section of
+# (`ivt_f2_slot_block()`: the 22-bit-per-slot mid-section of
 # `[81 02][u16 alloc][16 00]`). This is the file STATING which of its allocated
 # slots hold members and which of those are LIVE -- the third and strongest count
 # witness, and the only one that gives slot POSITIONS:
@@ -1189,18 +1189,6 @@ ivt_f2_dim_dir_labels <- function(raw) {
     out[[k]] <- lab
   }
   out
-}
-
-# Byte span [start, end) covered by the geography dimension's block directory --
-# the metadata-declared bound of the whole geography codebook (dictionary, member
-# ids, ordinals, marker, label/attribute blocks, footnotes). Used to bound the
-# content scans (`ivt_f2_geo_marker_region()`, and through it the DGUID byte scan)
-# by the file's own metadata instead of a marker-to-marker window. Returns
-# c(start, end) or NULL when the geography dimension's directory does not resolve.
-ivt_f2_geo_dir_span <- function(raw) {
-  d <- ivt_f2_dim_dir(raw, ivt_f2_geo_dim_index(raw))
-  if (is.null(d)) return(NULL)
-  c(min(d[, "off"]), min(length(raw), max(d[, "off"] + d[, "len"])))
 }
 
 # --- Master directory + DQF legend --------------------------------------------

@@ -61,7 +61,7 @@ The footnote legend (EN "Footnote N" / FR "Renvoi N") is embedded near the start
 the codebook region rather than in a separate block; `ivt_footnotes()` recovers it
 from the last 200 KB.
 
-### Header layout map (`ivt_f2_header_layout()`)
+### Header layout map
 
 The whole file layout reads from **fixed header offsets**, uniform across both the
 modern and legacy formats — no marker scanning:
@@ -80,8 +80,7 @@ u32 @558  → page directory start — slot 1 of the header slot table at @544,
 u32 @572  → codebook region start (~124.31M / 22.75M)
 ```
 
-`ivt_f2_header_layout()` returns these plus `value_pages` (= `min` page offset),
-`n_pages`, and `eof`. The page directory then lists every value page
+The page directory then lists every value page
 (`[u32 offset][u16 size][u16 size]`), so all data blocks are located from the
 header without marker scanning.
 
@@ -1150,6 +1149,39 @@ used slots live; the other 1,262 keep their code and label and their cells are
 in the pages. `live` there means "presented", so those dimensions are still
 sized by the chunk-run and container witnesses, loudly.
 
+### Geography is a dimension: its attributes are dictionary columns
+
+Nothing about a geography is stored specially. Its directory is the same column
+store, and what a member carries is whatever columns the dictionary names:
+
+- the **modern schema** (2016+ census tables) names one column per attribute,
+  each in an `_EN` and `_FR` copy: `GEO_NAME`, `GEO_TYPE_DESC`, `GEO_TYPE_ABBR`,
+  `GEO_LEVEL`, `PROV_ABBR`, `DGUID`, `ALT_GEO_CODE`, `PR_CODE`, `DQF_CODE`,
+  `DQF_NOTE`, `TNR_SHORT_FORM` (names may be cut at 13 characters), after the
+  display-label pair. Every output column is one of these, read at the member's
+  slot;
+- the **older and custom exports** name their own (`English Desc`,
+  `Desc française`, `Geo Code`, `UID/IDU`, `Level/Niveau`, `DQ QD`, `GNR (%)`),
+  mapped by the field name;
+- the **older census vintages** hold a single display-label pair whose text
+  combines several attributes — `"Vancouver (5915022) CY 00000"` (1991–2016),
+  `"Abbotsford [932]"`, `"1001101 - Division No. 1, Subd. V"`. The column is
+  declared; the split into name, code, type and flag is the one content-driven
+  step, applied in the form most of the dictionary's labels take. A member that
+  does not take it keeps its whole label as its name;
+- an **origin-destination flow** geography holds a column of
+  `<residence>/<work>` identifiers beside the combined label, and decodes as two
+  geographies;
+- a dictionary with **no text column** (Business Patterns DA tables, 1981 EA
+  profiles) leaves the `Code` column's member codes as the geography.
+
+A declared column always wins over a token parsed out of a label: a custom
+extract whose label ends in the quality flag and whose dictionary also has a
+`UID/IDU` column takes its identifier from the column. `canivt` has one reader
+for all of this (`ivt_f2_geo_dict()`, `R/geography.R`); when a dictionary does
+not parse there is no second, content-driven reader — the geography is left
+empty with a warning.
+
 ## The older `02 00 20 00` survey-generation container
 
 Every table discussed so far starts with the 4-byte signature `04 00 20 00`. A
@@ -1259,7 +1291,7 @@ against scraped per-geography ground truth (Canada + provinces, GIDs
   lines under the **"Footnotes"** header, ending at the next section header.
   Validated: 40 footnotes (1..40) for 1003011. `ivt_f2_metadata()` uses this for the
   legacy format and the framed parser for the modern one.
-- **Geography codebook PORTED to canivt (`ivt_f2_geo_inline()`), validated exact
+- **Geography codebook PORTED to canivt (then `ivt_f2_geo_inline()`; since 2026-12-03 the dictionary read, `ivt_f2_geo_dict()`), validated exact
   for all 41,859 geographies.** Each entry packs `"<name> (<GEOUID>)   <dqf_code>"`:
   a **bilingual** name (`"English | French"`, e.g. `Newfoundland | Terre-Neuve`),
   the bare **GEOUID** (a shortened DGUID — the 2016+ DGUID prepends a year and a
@@ -1286,7 +1318,7 @@ patterns cover the corpus, tried in order by `ivt_f2_parse_inline()`:
   Tried only after the flag-trailing form, so the older vintages are unaffected.
 
 The block is read **positionally** from the geography dimension's slot directory
-(`ivt_f2_geo_inline_dir()`), which lays down, per 256-member chunk, several runs:
+(historically `ivt_f2_geo_inline_dir()`; the same blocks are now the dictionary's label-column chunks), which lays down, per 256-member chunk, several runs:
 two combined runs (English then French — often near-identical, only province-level
 names translate) plus separate code / type / ordinal arrays. Both combined runs
 are parsed, giving `geo_name` (English, chosen by `ivt_f2_frscore()`) and
@@ -1417,8 +1449,8 @@ chunk is caught against the file's own declared count rather than trusted blindl
 | `ivt_family()` / `ivt_f2_find_directory()` (container detection) | **yes** — 1991 is detected as family 2, directory found (10,465 pages, marker `82 01 80 08`) |
 | `ivt_find_member_blocks()` (Pascal block scanner) | **yes** — reused unchanged |
 | first-appearance de-dup → member order | **yes** — concept reused (GEOUID instead of DGUID) |
-| `ivt_f2_geo_dguids()` (the `2021…` pattern scan) | **no** — pre-DGUID, returns empty; `ivt_f2_geo_is_inline()` routes to the inline parser |
-| `ivt_f2_geo_attributes()` (slotted DGUID-anchored group parser) | **no** — 1991 packs name+code+flag into one block, so a much simpler inline parser is used |
+| the DGUID pattern scan (removed 2026-12-03) | **no** — pre-DGUID, returns empty; `ivt_f2_geo_is_inline()` routes to the inline parser |
+| the slotted DGUID-anchored group parser (removed 2026-12-03) | **no** — 1991 packs name+code+flag into one block, so a much simpler inline parser is used |
 | bilingual handling | **new** — 1991 names are one `"EN | FR"` string; 2021 stores EN and FR as separate blocks |
 | `ivt_f2_descriptor()` (header dimension metadata) | **yes** — same descriptor in both; gives 1991 its dimension counts/names/title without a Variable List |
 | `ivt_f2_dim_member_labels()` (Age/Sex labels) | **yes, unchanged** — 1991 Age(110)/Sex(3) labels decode exact (EN block precedes the `1..n` ordinal, same as 2021) |
@@ -1643,7 +1675,7 @@ So the codebook encodes the geography **names, two geocodes, the geographic
 level/type (EN+FR), per-member data-quality flags and non-response rates** — all
 present and value-matched.
 
-### Group structure — fully decoded (`ivt_f2_geo_attributes()`)
+### Group structure — fully decoded (historical reader; the groups are the dictionary columns' chunk lists)
 
 The codebook is split into **groups** of growing size (`1, 1, 2, 4, 8, 16, 32, 64,
 120` 256-member chunks for 98-10-0023 — coarse geographies first, dissemination

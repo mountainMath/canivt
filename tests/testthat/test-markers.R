@@ -166,8 +166,7 @@ test_that("declared slot table decodes the documented 22-bit records", {
              0x02, 0x42, 0x43,        # slot 2 live, "BC"
              0x44)                    # slot 3 deleted, bare "D"
   blk <- as.raw(c(0x81, 0x02, 0x04, 0x00, 0x16, 0x00, sw, codes))
-  dir <- matrix(c(0L, length(blk)), 1L, 2L, dimnames = list(NULL, c("off", "len")))
-  st <- ivt_f2_dim_slot_table(blk, dir)
+  st <- ivt_f2_slot_block(blk, 0L, length(blk))
   expect_equal(st$alloc, 4L)
   expect_equal(st$used, 1:3)
   expect_equal(st$live, c(1L, 2L))
@@ -177,8 +176,7 @@ test_that("declared slot table decodes the documented 22-bit records", {
   expect_true(st$codes_ok)               # byte-exact: nothing left over
   # a code array that does not consume exactly is reported, not silently accepted
   bad <- as.raw(c(as.integer(blk), 0x00))
-  dirb <- matrix(c(0L, length(bad)), 1L, 2L, dimnames = list(NULL, c("off", "len")))
-  expect_false(ivt_f2_dim_slot_table(bad, dirb)$codes_ok)
+  expect_false(isTRUE(ivt_f2_slot_block(bad, 0L, length(bad))$codes_ok))
 })
 
 # §E.1: the `81 02 <alloc> 08 00` time-series member table declares the same two
@@ -213,13 +211,13 @@ test_that("declared slot tables parse byte-exactly on the bundled sample", {
   skip_if(!nzchar(f), "no bundled sample")
   raw <- readBin(f, "raw", file.size(f))
   d <- ivt_quietly(ivt_f2_descriptor(raw))
-  slots <- ivt_f2_dim_slots(raw, m = length(d$dims))
   seen <- 0L
   for (k in seq_along(d$dims)) {
-    st <- ivt_f2_dim_slot_table(raw, ivt_quietly(ivt_f2_dim_dir(raw, k, slots)))
+    # a declaration is adopted whole or not at all: non-NULL means every chunk's
+    # code array was consumed byte-exactly
+    st <- ivt_f2_dim_code_slots(raw, k)
     if (is.null(st)) next
     seen <- seen + 1L
-    expect_true(st$codes_ok)
     # every dimension of this table is dense: used == live == the member count
     expect_identical(st$live, st$used)
     expect_identical(length(st$live), as.integer(d$dims[[k]]$count))

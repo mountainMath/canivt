@@ -9,14 +9,13 @@ read_ivt(path, geo_attributes = FALSE, missing = FALSE, complete = TRUE)
 \arguments{
 \item{path}{Path to an \code{.ivt} file.}
 
-\item{geo_attributes}{For the large chunked family-2 tables only: if \code{TRUE},
-decode the full geography attribute table (names, level/type, geocodes,
-data-quality flag, non-response rate) from the codebook so \code{\link[=ivt_tidy]{ivt_tidy()}}
-can label geographies by name. This adds a codebook block-scan (tens of
-seconds); the default \code{FALSE} keeps those tables keyed by DGUID. Small
-schema'd tables and the pre-DGUID (inline-codebook) tables already carry
-their full attribute set on the default metadata path. Ignored for
-family-1 tables.}
+\item{geo_attributes}{Retained for compatibility. Every table now carries
+its full geography attribute set (names, level/type, geocodes,
+data-quality flag, non-response rate) on the default path, read from the
+geography dimension's field dictionary. \code{TRUE} only changes the shape of
+\code{metadata$geographies} for the tables whose geography straddles a page: a
+tibble that keeps its all-\code{NA} columns, instead of a list with them
+dropped.}
 
 \item{missing}{If \code{TRUE} (default \code{FALSE}) also return the flagged cells on
 their own, as a \code{missing} tibble: the same member-id columns as \code{cells}, no

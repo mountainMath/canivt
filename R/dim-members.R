@@ -26,8 +26,7 @@
 # DENSE run's ROLE is inferred (ordinal vs label vs uid), the dictionary supplying the
 # vocabulary and the EN-before-FR schema order (`ivt_f2_dim_dict_en_first()`).
 
-# The field dictionary for ANY dimension's block directory (generalised from the
-# geography-only `ivt_f2_geo_field_schema()`). Scans the directory for the
+# The field dictionary for ANY dimension's block directory. Scans the directory for the
 # `81 02 <nfields> 00` block and returns its ordered `[02][len][name]` field names
 # (latin-1), or NULL. "Code" is dropped by the i=5 header skip because it uses a
 # different framing (it is the ordinal, not a stored value run).
@@ -54,26 +53,6 @@ ivt_f2_dim_field_schema <- function(raw, dir) {
     if (length(out) >= 2L) return(out)
   }
   NULL
-}
-
-# One dimension's members as a tibble, read positionally from its slot directory.
-# Columns: `member_id` (1..count, the stored order), `ordinal` (the member-ordinal
-# block when present, else member_id), `label_en` / `label_fr` (the two member-label
-# runs, EN/FR by the dictionary schema order), and `uid` when the dictionary names a
-# `UID/IDU` field and a code-like run carries it. Geography-specific columns (level,
-# data quality) are NOT surfaced here yet -- this prototype covers the data-dimension
-# and simple-schema geography case, to prove the shared reader reproduces the
-# validated labels before the geography specializers are migrated onto it.
-#
-# Returns NULL when the dimension's directory / marker does not resolve (the caller
-# keeps the existing per-reader fallback).
-ivt_f2_dim_members <- function(raw, k, slots = NULL, d = NULL, include_notes = TRUE) {
-  if (is.null(d)) d <- ivt_f2_descriptor(raw)
-  if (is.null(d) || k < 1L || k > length(d$dims)) return(NULL)
-  if (is.null(slots)) slots <- ivt_f2_dim_slots(raw, m = length(d$dims))
-  dir <- ivt_f2_dim_dir(raw, k, slots)
-  if (is.null(dir)) return(NULL)
-  ivt_f2_dim_members_from_dir(raw, d$dims[[k]], dir, include_notes = include_notes)
 }
 
 # One dimension's FRENCH NAME, read from its own block directory. The doubled-name
