@@ -43,10 +43,12 @@ Open:
 2. **Still reached, so kept**: `ivt_f2_dim_dir_label1()` (dimensions whose
    dictionary label read declines — time dimensions, EDDTAB16's attribute
    table), `ivt_f2_dim_slot_alloc()` (padding where a record's `bits` cannot
-   hold the members). Unreached by the corpus but kept, each a small guard on
-   a reached path: `ivt_f2_dim_dict_en_first()`,
-   `ivt_f2_label_lang_fallback()`, `ivt_f2_02_schema_name()`,
-   `ivt_skip_is_lost_page()` (a data-loss report, not a recovery).
+   hold the members). The last four unreached helpers went the same day:
+   `ivt_f2_dim_dict_en_first()` and `ivt_f2_label_lang_fallback()` (two
+   untagged label runs on the positional path are now reported in directory
+   order, loud `canivt_label_lang_undeclared`), `ivt_f2_02_schema_name()`
+   (the records block names every dimension), and `ivt_skip_is_lost_page()`
+   (every valid entry that lands off a page counts as a skipped page).
 3. `ivt_f2_dim_dir()` → `ivt_slot_dir()` — **DONE (2026-12-04)**: one slot
    reader (`slots.R`), `ivt_slot_blocks()` for a slot's block list.
    - **`ivt_f2_geographies()` is test-only since 2026-12-04**

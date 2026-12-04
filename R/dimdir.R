@@ -42,90 +42,6 @@ ivt_f2_dim_dir <- function(raw, k) {
   ivt_slot_blocks(raw, IVT_SLOT_DIM0 + as.integer(k) - 1L)
 }
 
-# Which of a dimension's two member-label blocks is English, decided by a
-# STRUCTURAL marker rather than by scoring the text. Every data dimension carries
-# a dictionary/schema block (`81 02 <nfields> 00` ...) that names its columns --
-# `Code`, `English Desc`, `Desc Francais`/`Desc fran` (1991), `_Description`,
-# `_ItemNotes2` -- and the member-label blocks are laid down in that schema order.
-# So the language of the two blocks is fixed by whether `English Desc` precedes
-# `Desc Fran...` in the schema (it does on every validated table). Returns TRUE
-# (English block first), FALSE (French first), or NA when no schema block is
-# found (the caller then falls back to `ivt_f2_frscore()`).
-ivt_f2_dim_dict_en_first <- function(raw, dir) {
-  for (r in seq_len(nrow(dir))) {
-    off <- dir[r, "off"]; ln <- dir[r, "len"]
-    if (ln < 12L || ln > 400L || off + ln > length(raw)) next
-    if (as.integer(raw[off + 1L]) != 0x81L) next
-    txt <- raw_to_latin1(raw[(off + 1L):(off + ln)])
-    # case-insensitive: 98-10-* store "Desc Francais", 1991 "Desc fran"
-    ie <- regexpr("English Desc", txt, ignore.case = TRUE)
-    ifr <- regexpr("Desc Fran", txt, ignore.case = TRUE)
-    if (ie > 0L && ifr > 0L) return(ie < ifr)
-  }
-  # The survey generations' dictionary uses different field vocabularies --
-  # "Label" (EN) / "Etiquette" (FR) (00060117's Quantifier, stored in a schema
-  # CONTINUATION block without the `81 02` tag), or the single-letter fields
-  # "E" / "F" right after "Code" (tb611996's dimensions: Pascal records
-  # `01 45` / `01 46` inside the `.. 22 00` schema block) -- so this second
-  # pass scans every short entry and drops the tag gate. Same structural rule:
-  # the language of the two member-label blocks is the dictionary's field order.
-  for (r in seq_len(nrow(dir))) {
-    off <- dir[r, "off"]; ln <- dir[r, "len"]
-    if (ln < 12L || ln > 400L || off + ln > length(raw)) next
-    win <- raw[(off + 1L):(off + ln)]
-    txt <- raw_to_latin1(win)
-    ie <- regexpr("\\bLabel\\b", txt)
-    ifr <- regexpr("\\bEtiquette\\b", txt, ignore.case = TRUE)
-    if (ie > 0L && ifr > 0L) return(ie < ifr)
-    # PRSIC1dec1999's "English Label" / "Etiquette" pair: the EN field name is
-    # immediately followed by binary bytes that decode to word chars ("English
-    # Labelco", "...nd"), breaking the `\bLabel\b` trailing boundary above, so
-    # anchor on the "English Label" phrase (leading boundary only).
-    ie <- regexpr("English Label", txt)
-    ifr <- regexpr("\\bEtiquette\\b", txt, ignore.case = TRUE)
-    if (ie > 0L && ifr > 0L) return(ie < ifr)
-    ie <- regexpr("Description_E", txt)                # 00060208-style field pair
-    ifr <- regexpr("Description_F", txt)
-    if (ie > 0L && ifr > 0L) return(ie < ifr)
-    # EMPLOY1-style "Desc" / "Descf" pair ("_Description" has no word boundary
-    # before "Desc", so it cannot shadow the standalone field name)
-    ie <- regexpr("\\bDesc\\b", txt)
-    ifr <- regexpr("\\bDescf\\b", txt)
-    if (ie > 0L && ifr > 0L) return(ie < ifr)
-    # the remaining survey-generation vocabularies live inside a tagged
-    # `81 02 <n> 00 22 00` schema block; the tag gate keeps member-label text
-    # (a language-of-instruction dimension's "English"/"French" members, say)
-    # from ever matching these looser word pairs
-    if (ln >= 8L && win[1] == as.raw(0x81) && win[2] == as.raw(0x02) &&
-        win[5] == as.raw(0x22) && win[6] == as.raw(0x00)) {
-      # the `04`-gen "Description" / "Description_FRA" pair (LFHR/agriculture/
-      # justice: h2530002, table_5_c/_6_c, 00040200/07/31, ucr2.2). Leading
-      # boundary only: the field-struct bytes after a name can decode to word
-      # chars ("Descriptionarge" -- the "English Labelco" phenomenon above), so
-      # a trailing `\b` misses bled names. The lookbehind excludes the sparse
-      # "_Description" notes field; the English position is any occurrence that
-      # is not the "Description_FRA" field itself.
-      ifr <- regexpr("Description_FRA", txt)
-      if (ifr > 0L) {
-        starts <- gregexpr("(?<![_A-Za-z])Description", txt, perl = TRUE)[[1L]]
-        en_pos <- setdiff(starts[starts > 0L], ifr)
-        if (length(en_pos)) return(min(en_pos) < ifr)
-      }
-      # the accs justice-survey "English" / "French" | "Francais" pair
-      # (leading-boundary only, bleed-tolerant as above)
-      ie <- regexpr("(?<![A-Za-z])English", txt, perl = TRUE)
-      ifr <- regexpr("(?<![A-Za-z])(French|Fran[\u00e7c]ais)", txt, perl = TRUE)
-      if (ie > 0L && ifr > 0L) return(ie < ifr)
-      # the single-letter E/F fields (the Pascal pair `01 45`/`01 46` is too
-      # short to trust outside the tagged block)
-      pe <- grepRaw(as.raw(c(0x01, 0x45)), win, fixed = TRUE)
-      pf <- grepRaw(as.raw(c(0x01, 0x46)), win, fixed = TRUE)
-      if (length(pe) && length(pf)) return(pe[1] < pf[1])
-    }
-  }
-  NA
-}
-
 # The dimension name embedded in a "Total - <name>" member label (the first
 # member of a dimension is almost always "Total - <dimension name>", in whichever
 # language the block is). A fallback for the FRENCH dimension name where the
@@ -148,10 +64,9 @@ ivt_f2_total_name <- function(labels) {
 # dictionary-schema order (English Desc then Desc Francais). We take the first two
 # clean member-array entries after the marker (each candidate's trailing `count`
 # records; the block can carry a couple of leading framing bytes the Pascal scan
-# misreads as records, e.g. 98-10-0077's Ages), then assign languages by the
-# schema (`ivt_f2_dim_dict_en_first()`) -- a structural marker, not a content
-# guess. `ivt_f2_frscore()` is used only when the schema block is absent (then a
-# loud fallback fires). The marker entry is matched to the dimension NAME (prefix
+# misreads as records, e.g. 98-10-0077's Ages); two untagged label runs are
+# reported in directory order, loudly (`canivt_label_lang_undeclared`). The
+# marker entry is matched to the dimension NAME (prefix
 # match), so a directory that belongs to something else on an unknown layout
 # yields NULL rather than wrong labels. Returns `list(en, fr, name_fr)` (labels
 # untrimmed, as stored; `fr`/`name_fr` NULL/NA when only one block is present) or
@@ -161,7 +76,7 @@ ivt_f2_dim_dir_label1 <- function(raw, dim, dir) {
   if (is.null(nm) || is.na(nm) || !nzchar(nm)) return(NULL)
   # delegate to the unified per-dimension member reader (dim-members.R): it collects
   # the clean member-value runs, isolates the ordinal (Code) run, and assigns the two
-  # label runs EN/FR by the dictionary schema order -- the same logic this function
+  # label runs EN/FR in directory order -- the same logic this function
   # used to carry inline, now shared with the geography read. Repackage its tibble as
   # the historical `list(en, fr, name_fr)` the label consumers expect.
   m <- ivt_f2_dim_members_from_dir(raw, dim, dir, include_notes = FALSE)
@@ -244,22 +159,6 @@ ivt_f2_dir_member_arrays <- function(raw, dir, cnt, rows, accept,
     if (length(out) >= max_keep) break
   }
   out
-}
-
-# Language order of a dimension's two member-label blocks when the dictionary
-# schema block is absent: decided by content score (`ivt_f2_pick_en()`), loudly
-# -- the schema order (English Desc before Desc Francais) is the primary read.
-# This is the LOUD counterpart to the geography paths' SILENT primary use of the
-# same score: here a schema order exists to prefer, so content scoring is a
-# fallback and warns; there block order genuinely varies per group, so it is the
-# correct primary read (the philosophy is stated once at `ivt_f2_pick_en()`).
-ivt_f2_label_lang_fallback <- function(nm, a, b) {
-  en_first <- ivt_f2_pick_en(a, b)$en_first
-  ivt_fallback(paste(
-    "Dimension {.val {nm}} carries no English Desc/Desc Fran schema block;",
-    "its English vs French label blocks were told apart by content score,",
-    "not the schema order."))
-  en_first
 }
 
 # Index of the directory entry holding a dimension's doubled-name marker block.

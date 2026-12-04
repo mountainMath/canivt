@@ -12,6 +12,12 @@
   The classes `canivt_chunked_count`, `canivt_underdeclared_count`,
   `canivt_zero_count`, `canivt_container_count` and `canivt_deleted_slot` no
   longer exist.
+* Two smaller consequences of the same clean-up. A valid page-directory
+  entry that does not land on a decodable page is always counted in
+  `canivt_skipped_pages` (a geometry screen used to excuse some). Two
+  untagged label runs read positionally are reported in directory order with
+  a `canivt_label_lang_undeclared` warning, not ordered by a content score.
+  Neither occurs on any corpus table.
 * **`geo_attributes` is removed** from `read_ivt()` and `get_statcan_ivt()`
   (breaking). Every table has carried its full geography attribute set on the
   default path since geography moved to the field dictionary; the argument

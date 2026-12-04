@@ -24,7 +24,7 @@
 #     could scatter them into a per-member column here.)
 # So the run -> column mapping is NOT positional against the dictionary; each clean
 # DENSE run's ROLE is inferred (ordinal vs label vs uid), the dictionary supplying the
-# vocabulary and the EN-before-FR schema order (`ivt_f2_dim_dict_en_first()`).
+# vocabulary; two untagged label runs are reported in directory order.
 
 # The field dictionary for ANY dimension's block directory. Scans the directory for the
 # `81 02 <nfields> 00` block and returns its ordered `[02][len][name]` field names
@@ -188,14 +188,18 @@ ivt_f2_dim_members_from_dir <- function(raw, dim, dir, include_notes = TRUE) {
   }
   if (!length(text_runs)) return(NULL)
 
-  # EN vs FR by the dictionary schema (English Desc before Desc Francais); the loud
-  # content-score fallback only when the dimension carries no schema block.
+  # Two label runs on this positional path carry no language tag. They are
+  # reported in directory order -- the order the dictionary read uses for
+  # untagged columns -- and loudly: nothing here says which is English. (No
+  # corpus dimension reaches this; the schema-vocabulary match and the content
+  # score that used to decide it were removed 2026-12-04.)
   label_en <- text_runs[[1L]]; label_fr <- NULL
   if (length(text_runs) >= 2L) {
-    en_first <- ivt_f2_dim_dict_en_first(raw, dir)
-    if (is.na(en_first)) en_first <- ivt_f2_label_lang_fallback(nm, text_runs[[1L]], text_runs[[2L]])
-    label_en <- if (en_first) text_runs[[1L]] else text_runs[[2L]]
-    label_fr <- if (en_first) text_runs[[2L]] else text_runs[[1L]]
+    label_fr <- text_runs[[2L]]
+    ivt_fallback(paste(
+      "Dimension {.val {nm}} has two untagged label runs; they are reported in",
+      "directory order (first as English, second as French), which the file",
+      "does not declare."), class = "canivt_label_lang_undeclared")
   }
 
   # a uid run, when the dictionary NAMES a UID/IDU field and a further run is code-like

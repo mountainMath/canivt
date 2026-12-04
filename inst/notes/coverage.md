@@ -144,9 +144,9 @@ decoded (see below).
 - [x] **French member labels + French dimension names.** Each dimension's slot
   directory carries a dictionary/schema block naming its fields
   `Code · English Desc · Desc Français` (`Desc fran` in 1991), and the member
-  blocks are laid down in that **schema order** — EN vs FR is a **structural**
-  decision (`ivt_f2_dim_dict_en_first()`), with `ivt_f2_frscore()` only as a loud
-  fallback. Each dimension gains `members_fr`/`name_fr`; `dimension_names_fr` is
+  blocks are laid down in that **schema order** — EN vs FR is the column's `lang` tag in
+  the field dictionary (`fields.R`); untagged columns are taken in dictionary
+  order. Each dimension gains `members_fr`/`name_fr`; `dimension_names_fr` is
   on the metadata list. The French dimension name comes from the French
   `Total - <name>` first member; NA where the first member is not a
   `Total - …` label. Where the identity text carries the "Liste de variables"
@@ -469,14 +469,12 @@ every supported table:
   append an absent-cell mask / allocation slack after the dense run). Overrun
   aborts (`canivt_page_overrun`). Decoding stays presence-authoritative, so a tail
   never affects it.
-- **No silent page skips** — a directory entry pointing at a REAL value page we
-  cannot decode warns (`canivt_skipped_pages`). "Real page" is validated by
-  GEOMETRY (`ivt_skip_is_lost_page()`), not the four marker bytes alone: the
-  target must be a value page whose presence record and tightest value run fit the
-  entry's allocated size. That separates a genuinely undecodable page from a
-  codebook block coincidentally addressed when a **sparse** directory is
-  over-walked (a whole unwritten window resolves onto codebook offsets, NONE of
-  them a real page — see "Sparse directories" below). The tally dedups by offset.
+- **No silent page skips** — a valid directory entry whose target is not a
+  page we can decode warns (`canivt_skipped_pages`), deduped by offset. A
+  geometry screen (`ivt_skip_is_lost_page()`) used to excuse entries of an
+  over-walked sparse directory; that over-walk was a wrong member count, no
+  corpus directory produces one any more, and the screen was deleted
+  2026-12-04.
 - **Pre-flight** (`ivt_page_preflight()`) applies the above to the first pages plus
   a **capacity rule** (presence bits ≤ the page's real cell count) and a **span
   rule** (the highest valid directory entry must sit in the outer dimension's
@@ -1332,6 +1330,12 @@ Checked: every file's metadata is identical before and after except
 sections above that credit a lineage to one of these mechanisms record how the
 table was first cracked — the mechanism is gone, the declaration it was
 standing in for is what reads the table now.
+
+The four helpers the same measurement showed unreached followed:
+`ivt_f2_dim_dict_en_first()` / `ivt_f2_label_lang_fallback()` (two untagged
+label runs on the positional path are reported in directory order, loud
+`canivt_label_lang_undeclared`), `ivt_f2_02_schema_name()` and
+`ivt_skip_is_lost_page()`. Metadata identical on all 193 files.
 
 ## [x] The sub-A outer stride is a directory TILING (2026-07-26)
 

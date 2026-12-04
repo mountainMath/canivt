@@ -408,10 +408,8 @@ ivt_f2_frscore <- function(v) {
 # physical block language order is not fixed per file -- most groups are EN-first
 # but the geography root group is FR-first -- so there is no schema-declared order
 # to prefer and nothing to warn about; frscore is the read, not a fallback from
-# one. That is the opposite of `ivt_f2_dim_dir_label1()`, whose dictionary schema
-# block (`English Desc` before `Desc Fran...`) DOES fix the order: there frscore
-# is a genuine fallback for when the schema block is absent, so it warns
-# (`ivt_f2_label_lang_fallback()`). Same function, different status by context.
+# one. (The data-dimension label path does not score content: its columns
+# carry `lang` tags, and untagged runs are reported in directory order.)
 ivt_f2_pick_en <- function(a, b) {
   d <- which(!is.na(a) & !is.na(b) & a != b)
   en_first <- ivt_f2_frscore(a[d]) <= ivt_f2_frscore(b[d])
@@ -1219,38 +1217,6 @@ ivt_f2_02_name_clean <- function(nm) {
   if (nchar(pre) >= 3L) pre else nm
 }
 
-# The dimension name carried by a `02 00 20 00` survey dimension's FIELD-SCHEMA
-# block (`81 02 <nfields> 00 22 00 <field names>`). Every ordinary dimension's
-# first field is literally "Code"; the reference-period / time dimension carries
-# no name marker and instead names its single field after the dimension itself
-# ("Timeseries"). Return that field name when it is NOT the generic "Code"
-# placeholder, else NA.
-ivt_f2_02_schema_name <- function(raw, dir) {
-  if (is.null(dir)) return(NA_character_)
-  n <- length(raw)
-  for (r in seq_len(nrow(dir))) {
-    off <- dir[r, "off"]; len <- dir[r, "len"]
-    if (len < 8L || off + 6L > n) next
-    if (as.integer(raw[off + 1L]) != 0x81L || as.integer(raw[off + 2L]) != 0x02L ||
-        as.integer(raw[off + 4L]) != 0x00L || as.integer(raw[off + 5L]) != 0x22L) next
-    # the first field name follows a short binary header; scan for it. Skip the
-    # generic column vocabulary ("Code" is always field 1 on an ordinary dimension);
-    # only the reference-period dimension names its sole field after itself.
-    generic <- c("Code", "Label", "Etiquette")
-    hi <- off + len
-    for (p in (off + 6L):(hi - 1L)) {
-      rec <- rd_pascal(raw, p)
-      if (is.null(rec) || rec$end > hi) next
-      nm <- trimws(rec$text)
-      if (nchar(nm) >= 3L && !grepl("^_", nm)) {
-        if (!nm %in% generic) return(nm)
-        break                                        # "Code" first -> ordinary dim
-      }
-    }
-  }
-  NA_character_
-}
-
 # Dedicated dimension descriptor for the older `02 00 20 00` survey generation
 # (file byte 0 == 0x02: Health Statistics at a Glance 1999, Census of Agriculture
 # / Small Area Business 1996, provincial employment/training extracts). Its
@@ -1277,7 +1243,6 @@ ivt_f2_descriptor_02 <- function(raw) {
     if (is.null(dir)) return(NULL)
     cnt <- ivt_f2_slot_member_count(raw, dir)
     nm <- ivt_f2_02_name_marker(raw, dir)
-    if (is.na(nm)) nm <- ivt_f2_02_schema_name(raw, dir)
     if (is.na(cnt) || cnt < 1L) cnt <- NA_integer_
     dims[[k]] <- list(name = nm, count = as.integer(cnt), type = 0L)
     # a time-series member table can place its members at non-contiguous SLOTS
