@@ -12,7 +12,8 @@
 #'
 #' Table 1 is the **free list**: up to 64 `[u32 off][u16 len][u16 0]` entries,
 #' each a block the writer released and no directory refers to any more
-#' (`ivt_free_blocks()`). It is NOT a set of pointers to live blocks. Its
+#' (never read by the package; `tests/testthat/helper-free-list.R` reads it for
+#' the self-check). It is NOT a set of pointers to live blocks. Its
 #' entries 0, 1 and 2 were long read as "descriptor pointer `@32`" and "title
 #' pointers `@40` / `@48`": a freshly written file frees an early copy of its
 #' table record (and, on the older exports, of its two title strings) first, so
@@ -49,29 +50,9 @@
 #' @noRd
 NULL
 
-IVT_HDR_FREE_TABLE <- 4L     # u32 offset, then u16 count + u16 record size
 IVT_HDR_SLOT_TABLE <- 12L    # u32 offset, then u16 count + u16 record size
 IVT_HDR_DIR_CHUNK  <- 20L    # u32 directory chunk size, in entries
 IVT_SLOT_REC       <- 14L    # the slot record size this reader understands
-
-# The free list as the header declares it: an (off, len) matrix of the released
-# blocks, or NULL when the header does not declare a table of 8-byte records.
-# For accounting only (byte coverage, the self-checks) -- a free block's bytes
-# are stale by definition and no reader may follow one.
-ivt_free_blocks <- function(raw) {
-  n <- length(raw)
-  if (n < 24L) return(NULL)
-  off <- rd_u32(raw, IVT_HDR_FREE_TABLE)
-  cnt <- rd_u16(raw, IVT_HDR_FREE_TABLE + 4L)
-  rec <- rd_u16(raw, IVT_HDR_FREE_TABLE + 6L)
-  if (is.na(off) || is.na(cnt) || is.na(rec) || rec != 8L || cnt < 1L ||
-      off < 24 || off + cnt * rec > n) return(NULL)
-  ix <- rep(off + 8 * (seq_len(cnt) - 1L), each = 8L) + 1:8
-  b <- matrix(as.numeric(raw[ix]), nrow = 8L)
-  o <- b[1L, ] + 256 * b[2L, ] + 65536 * b[3L, ] + 16777216 * b[4L, ]
-  keep <- o > 0
-  cbind(off = o[keep], len = (b[5L, ] + 256 * b[6L, ])[keep])
-}
 
 # Slot roles (0-based slot numbers).
 IVT_SLOT_MASTER  <- 0L       # the master (whole-file section) directory

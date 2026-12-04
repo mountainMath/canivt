@@ -51,12 +51,15 @@ Open:
    (every valid entry that lands off a page counts as a skipped page).
 3. `ivt_f2_dim_dir()` → `ivt_slot_dir()` — **DONE (2026-12-04)**: one slot
    reader (`slots.R`), `ivt_slot_blocks()` for a slot's block list.
-   - **`ivt_f2_geographies()` is test-only since 2026-12-04**
-     (`read_ivt(geo_attributes = )` removed; no caller in `R/`). Kept because
-     the geography snapshot's `full_hash` and `test-decode-f2.R` read it.
-     Removal = drop `full_hash`, regenerate the snapshot, move the assertions
-     to the default path, delete `ivt_f2_geo_read(full = )` and
-     `ivt_f2_geo_list_to_tibble()` — one commit.
+   - **`ivt_f2_geographies()` — REMOVED (2026-12-04)**, with
+     `ivt_f2_geo_list_to_tibble()` and `ivt_f2_geo_read(full = )`: the
+     geography snapshot dropped its `full_hash` / `full_warnings` columns and
+     `test-decode-f2.R` asserts on `ivt_f2_metadata()$geographies`. Removed in
+     the same pass: `ivt_f2_dim_member_notes()` and the `include_notes`
+     argument (its only caller passed `FALSE`; member notes are read by
+     `ivt_f2_dir_footnotes()`), and `ivt_free_blocks()` moved out of `R/` into
+     `tests/testthat/helper-free-list.R` (the package never reads the free
+     list).
 4. **Combined-label grammar: settled 2026-12-03, nothing left to consolidate.**
    No declaration of the grammar was found (the viewer shows the label whole;
    the view block `@572` was still not read for one; the
@@ -315,7 +318,7 @@ the vocabulary + EN-before-FR order, never a positional guess."
   (`member_id`, `ordinal`, `label_en`, `label_fr`, `uid`), role-inferred.
   `ivt_f2_dim_dir_label1()` delegates to it — data-dim label parity **173/173
   byte-identical**. Also materializes the sparse `notes_en`/`notes_fr` column from
-  the `84 01` bitmap (opt-in `include_notes`), verified 173/173 identical to
+  the `84 01` bitmap (opt-in `include_notes`; removed 2026-12-04, unused), verified 173/173 identical to
   `ivt_f2_dir_footnotes()`'s member-scoped output.
 - [x] **§8.3 — migration BLOCKED (assessed, no code change).** A unified
   dim-members-style geography read reproduces the current output for **exactly

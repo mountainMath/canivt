@@ -3,6 +3,11 @@
 # areas). Point CANIVT_SAMPLE_IVT_F2 at a copy of 98100023.ivt to run these; they
 # skip otherwise.
 # locate_sample_ivt() lives in helper-samples.R (shared across test files).
+# The geography member table of the default metadata path (`metadata$geographies`
+# is a list of equal-length columns), as a data frame.
+geo_table <- function(raw)
+  as.data.frame(ivt_f2_metadata(raw)$geographies, stringsAsFactors = FALSE)
+
 sample_ivt_f2 <- function() {
   locate_sample_ivt("CANIVT_SAMPLE_IVT_F2", "98100023",
                     legacy = "/tmp/t23/98100023.ivt")
@@ -231,7 +236,7 @@ test_that("family-2 decodes the full geography attribute table", {
   p <- sample_ivt_f2()
   skip_if(p == "", "no family-2 sample (set CANIVT_SAMPLE_IVT_F2)")
   raw <- readBin(p, "raw", n = file.info(p)$size)
-  ga <- ivt_f2_geographies(raw)
+  ga <- geo_table(raw)
   expect_equal(nrow(ga), 63404L)
   expect_true(all(c("geo_label", "geo_label_fr", "geo_name", "geo_name_fr", "geo_uid",
                     "geo_level", "geo_type_abbr", "prov_abbr", "alt_geo_code",
@@ -306,7 +311,7 @@ test_that("a trailing partial chunk is not dropped (98-10-0013 ADA)", {
   # the stride path, whose root override then mislabelled the DQF columns). Those
   # footnote blocks are now skipped, so every geography, DGUID and all, is recovered
   # schema-exact in member order with no warning.
-  ws <- testthat::capture_warnings(ga <- ivt_f2_geographies(raw))
+  ws <- testthat::capture_warnings(ga <- geo_table(raw))
   expect_length(ws, 0L)
   expect_equal(nrow(ga), 5447L)
   expect_equal(sum(!is.na(ga$geo_uid)), 5447L)
@@ -428,10 +433,10 @@ test_that("98-10-0129 flags DQF_NOTE truncated at the container ceiling (loud)",
   m0 <- suppressWarnings(ivt_f2_metadata(raw))
   expect_equal(sum(m0$geographies$dqf_note_truncated, na.rm = TRUE), 2448L)
 
-  # The full geography table (internal `ivt_f2_geographies()`) carries the companion
-  # flag: it marks exactly the 2,448 notes at the ceiling and a classed notice fires
-  # (accepted by design: a byte-faithful read of a container limit).
-  ws <- testthat::capture_warnings(g <- ivt_f2_geographies(raw))
+  # The geography table carries the companion flag: it marks exactly the 2,448
+  # notes at the ceiling and a classed notice fires (accepted by design: a
+  # byte-faithful read of a container limit).
+  ws <- testthat::capture_warnings(g <- geo_table(raw))
   expect_true("dqf_note_truncated" %in% names(g))
   expect_equal(sum(g$dqf_note_truncated, na.rm = TRUE), 2448L)
   # the flag is exactly "note sits at the ceiling": no false negatives/positives,
@@ -443,7 +448,7 @@ test_that("98-10-0129 flags DQF_NOTE truncated at the container ceiling (loud)",
 
   # it is NOT a heuristic fallback: strict mode leaves it a warning, never an error
   withr::local_options(canivt.strict = TRUE)
-  expect_no_error(expect_warning(ivt_f2_geographies(raw),
+  expect_no_error(expect_warning(geo_table(raw),
                                  class = "canivt_dqf_note_truncated"))
 })
 
@@ -524,10 +529,9 @@ test_that("1991 inline geography codebook decodes GEOUIDs and bilingual names", 
   expect_equal(ea$geo_label, "10002257")
   expect_equal(ea$geo_name, "10002257")
 
-  # the unified, metadata-driven dispatcher returns the same leading schema as the
-  # 2021 path (member_id, geo_label, geo_name, geo_uid) and matches the
-  # header-declared count
-  gg <- ivt_f2_geographies(raw)
+  # the metadata path returns the same leading schema as the 2021 table
+  # (member_id, geo_label, geo_name, geo_uid) and matches the declared count
+  gg <- geo_table(raw)
   expect_equal(names(gg)[1:4], c("member_id", "geo_label", "geo_name", "geo_uid"))
   expect_equal(nrow(gg), ivt_f2_geo_count(raw))
   expect_equal(gg$geo_uid[1:2], c("00", "10"))

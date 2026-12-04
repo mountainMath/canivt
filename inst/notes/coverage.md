@@ -226,7 +226,8 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   list** — answered 2026-12-03. Not a block directory: none of its 380 entries
   over the corpus is referenced by any declared directory, and header +
   directories + listed blocks + free blocks tile every file with no overlap.
-  `ivt_free_blocks()` reads it for accounting; nothing is read through it. The
+  The package does not read it at all (a test helper, `ivt_free_blocks()`,
+  checks that no live directory block is listed in it). The
   old "descriptor pointer `@32`" and "title pointers `@40`/`@48`" were its
   entries 0–2, and reading them as live gave a wrong `product_id` on 13 tables
   and hid the footnotes of 4 (see `decode-history.md`).

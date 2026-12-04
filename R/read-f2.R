@@ -394,8 +394,7 @@ ivt_f2_attach_legacy_refs <- function(footnotes, dims, geo_names) {
   })
 }
 
-# Canonical geography column order, shared by `metadata$geographies` and the
-# full attribute table (`ivt_f2_geographies()`): the KEY columns first
+# Canonical geography column order of `metadata$geographies`: the KEY columns first
 # (member_id, display label, schema name, uid -- the documented leading
 # schema), then the French copies, then the attribute set. Columns a vintage
 # does not store are skipped; decoded columns outside the set (the flow sides

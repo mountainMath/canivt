@@ -199,13 +199,12 @@ ivt_f2_dir_entry_members <- function(raw, off, len) {
   list(values = vals[seq_len(k)], dense = TRUE)
 }
 
-ivt_f2_geo_read <- function(raw, full = FALSE) {
+ivt_f2_geo_read <- function(raw) {
   n_geo <- ivt_f2_geo_count(raw)
   # 0. THE DECLARED READ: the geography dimension's field dictionary names every
   #    per-member column and the Code column declares the member slots
-  #    (`ivt_f2_geo_dict()`, geography.R). One read for the light and the full
-  #    path. Everything below is the loud fallback for a file whose dictionary
-  #    does not parse.
+  #    (`ivt_f2_geo_dict()`, geography.R). Everything below is the loud report
+  #    for a file whose dictionary does not parse.
   g <- ivt_f2_geo_dict(raw)
   if (!is.null(g) && (is.na(n_geo) || nrow(g) == n_geo)) return(g)
   # No geography dimension: nothing to read, and nothing to report.
@@ -245,7 +244,7 @@ ivt_f2_geo_field_role <- function(field) {
 }
 
 ivt_f2_geo_light <- function(raw, n_geo) {
-  g <- ivt_f2_geo_read(raw, full = FALSE)
+  g <- ivt_f2_geo_read(raw)
   # the metadata contract: a list of per-member columns (all-NA columns dropped
   # downstream when packed into metadata$geographies), without `member_id`.
   if (is.data.frame(g)) g <- as.list(g[setdiff(names(g), "member_id")])
@@ -330,9 +329,8 @@ ivt_f2_dqf_note_truncated <- function(note) {
   out
 }
 
-# Attach a `dqf_note_truncated` companion flag beside `dqf_note` (works on the
-# geography list of the default path and the attribute tibble of
-# `ivt_f2_geographies()`) and, when any note is truncated at the container ceiling,
+# Attach a `dqf_note_truncated` companion flag beside `dqf_note` (on the
+# geography column list) and, when any note is truncated at the container ceiling,
 # raise a loud classed notice. A no-op when the object carries no `dqf_note`
 # (most tables: only the modern attribute schema declares the column).
 ivt_f2_flag_dqf_note_truncation <- function(g) {
@@ -807,39 +805,6 @@ ivt_f2_check_geo_names <- function(geo_name) {
       i = "The affected members carry NA geo_name; inspect the geography codebook."),
       class = "canivt_geo_name_gap")
   invisible(nmiss)
-}
-
-# Lift a light-style geography column list (what the custom / bare / uid-only
-# readers return -- the full path now reaches them via `ivt_f2_geo_read()`) to the
-# full tibble contract: a 1-based `member_id` then the columns the reader actually
-# produced. NULL columns (the uid-only reader's absent `geo_name`) are dropped, as
-# they carry no member data.
-ivt_f2_geo_list_to_tibble <- function(g) {
-  g <- g[!vapply(g, is.null, logical(1))]
-  n <- if (length(g)) max(lengths(g)) else 0L
-  tibble::as_tibble(c(list(member_id = seq_len(n)), g))
-}
-
-# The geography table as a tibble that KEEPS its all-NA columns: the same read
-# as the default path (`ivt_f2_geo_read()` -> `ivt_f2_geo_dict()`), in the shape
-# `read_ivt(geo_attributes = TRUE)` used to return.
-#
-# WHY IT IS KEPT (2026-12-04): nothing in the package calls it. `read_ivt()`
-# lost its `geo_attributes` argument, and `metadata$geographies` always comes
-# from `ivt_f2_geo_light()`. It stays only because the tests still read it:
-# the geography snapshot hashes its output (`full_hash` in
-# `fixtures/geo-snapshot.csv`, `helper-geo-snapshot.R`) and `test-decode-f2.R`
-# asserts on its columns. Removing it means dropping those `full_hash` columns,
-# regenerating the snapshot and moving the assertions to the default path --
-# do that in one commit, and take `ivt_f2_geo_read(full = )` and
-# `ivt_f2_geo_list_to_tibble()` with it.
-ivt_f2_geographies <- function(raw) {
-  g <- ivt_f2_geo_read(raw, full = TRUE)
-  # the schema / inline / flow readers return a tibble already; the custom / bare /
-  # uid readers return a list of columns -- lift it to a member-ordered tibble.
-  if (!is.data.frame(g)) g <- ivt_f2_geo_list_to_tibble(g)
-  g <- ivt_f2_flag_dqf_note_truncation(g)
-  g[, ivt_geo_col_order(names(g))]
 }
 
 # --- Header dimension descriptor ----------------------------------------------

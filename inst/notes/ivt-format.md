@@ -89,8 +89,7 @@ not chunked) immediately in front of 47 of the corpus's 57 chunked
 directories, and a single stray byte on one file. The region is a released
 block: on 5 files the free list's entry 0 is its offset with a length of 0, so
 the list could not record its size and it is never reused. Neither is
-interpreted. `ivt_free_blocks()` reads the
-list for accounting only.
+interpreted; the package does not read the list.
 
 Entries 0, 1 and 2 were read for years as "the descriptor pointer `@32`" and
 "the title pointers `@40` / `@48`". A freshly written file releases an early

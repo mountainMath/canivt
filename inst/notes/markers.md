@@ -38,7 +38,7 @@ signatures — the decoder reads a structure at each rather than scanning for it
 
 | offset | width | → | constant |
 |--------|-------|---|----------|
-| `@4`   | u32 + 2×u16 | header table 1: offset 32, 64 entries, 8 bytes each — the **free list** (§B.1) | `IVT_HDR_FREE_TABLE` |
+| `@4`   | u32 + 2×u16 | header table 1: offset 32, 64 entries, 8 bytes each — the **free list** (§B.1) | — (not read by the package) |
 | `@12`  | u32 + 2×u16 | header table 2: offset 544, 32 records, 14 bytes each — the **slot table** (§B.0) | `IVT_HDR_SLOT_TABLE` |
 | `@20`  | u32 | directory chunk size, 4096 entries | `IVT_HDR_DIR_CHUNK` |
 | `@32`, `@40`, `@48` | — | entries 0–2 of the free list. **Not pointers to live blocks** (once read as descriptor / FR title / EN title) | — (constants removed 2026-12-03) |
@@ -113,7 +113,9 @@ record, and on the older exports its two early title strings, before anything
 else (`1003011`: 77 bytes of `01 01 49 00 " 1003011  E9101 - Population selon
 …"` and the 83-byte English twin — superseded copies of the master-directory
 blobs). On a file edited later the same entries name something unrelated.
-Recognizer `ivt_free_blocks()`, for accounting only.
+No recognizer in `R/`: the package never reads the list. `ivt_free_blocks()` in
+`tests/testthat/helper-free-list.R` reads it for the self-check that no live
+directory block is listed in it.
 
 ## C. Page markers (cell decode) — `[b0] 01 [b2] [b3]`
 

@@ -100,7 +100,7 @@ Key semantics:
 | `utils-bytes.R` | low-level readers; **all offsets 0-based** |
 | `options.R` | `ivt_options()` — the readers' one `options` argument (`quieted_bit`, `max_cells`, `chunk_cells`, `strict`); `ivt_local_options()` applies it per call |
 | `fallback.R` | `ivt_fallback()` — every heuristic raises a classed `canivt_fallback`; `canivt.strict` upgrades to error; `ivt_quietly()` for probes |
-| `slots.R` | **the header slot table** (`@544`, 32 × 14 B): every block directory the file declares — `ivt_slot_dir()`, and `ivt_page_dir()` (slot 1, base + entry count); `ivt_free_blocks()` — the header's other table (`@32`), the writer's free list |
+| `slots.R` | **the header slot table** (`@544`, 32 × 14 B): every block directory the file declares — `ivt_slot_dir()`, and `ivt_page_dir()` (slot 1, base + entry count). The header's other table (`@32`) is the writer's free list — never read by the package |
 | `container.R` | `ivt_idx0()` / `ivt_dir_n()` — the declared page directory's base and length |
 | `decode.R` | **the unified cell decoder**: `ivt_layout()` + `ivt_decode()` |
 | `container-f2.R` | the page-marker byte model + `ivt_dir_entry()` (one 8-byte directory entry) |

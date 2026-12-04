@@ -1,12 +1,10 @@
-# Geography read snapshot -- the byte-identical net for the §7 geography
-# consolidation (refactor-plan.md §7). Opt-in exactly like the corpus ledger
+# Geography read snapshot. Opt-in exactly like the corpus ledger
 # (needs the local .ivt corpus), driven off the same ledger keys.
 #
 #   CANIVT_CORPUS_TESTS=1 CANIVT_IVT_CACHE=~/data/ivt_raw \
 #     Rscript -e 'devtools::test(filter = "geo-snapshot")'
 #
-# For each corpus table it re-reads geography through both paths (light always,
-# full for GEO_SNAP_FULL) and asserts the deterministic hash of the returned
+# For each corpus table it re-reads the geography and asserts the deterministic hash of the returned
 # object AND the ordered canivt_* warning set match fixtures/geo-snapshot.csv.
 # A hash change = the geography read drifted; a warning change = a loud fallback
 # appeared or vanished. Regenerate the fixture (only when a change is intended
@@ -31,16 +29,14 @@ geo_snap_fixture <- if (file.exists(geo_snap_fixture_path)) {
 }
 
 # The digest is a pure function of the file's bytes, so the capture parallelizes
-# (helper-parallel.R): compute every digest first, compare serially. This is the
-# sweep that gains most -- the GEO_SNAP_FULL rows each run a ~30 s attribute scan.
+# (helper-parallel.R): compute every digest first, compare serially.
 geo_snap_probe <- function(row) {
   f <- geo_snap_file(row$key)
   if (is.na(f)) return(list(absent = TRUE))
   raw <- readBin(f, "raw", file.size(f))
-  do_full <- !is.na(row$full_hash)
-  cap <- ivt_test_capture(geo_snap_digest(geo_snap_one(raw, do_full = do_full)))
+  cap <- ivt_test_capture(geo_snap_digest(geo_snap_one(raw)))
   rm(raw); gc(verbose = FALSE)
-  list(absent = FALSE, do_full = do_full, error = cap$error, digest = cap$value)
+  list(absent = FALSE, error = cap$error, digest = cap$value)
 }
 
 geo_snap_probes <- if (corpus_on && nrow(geo_snap_fixture)) {
@@ -63,10 +59,6 @@ for (i in seq_len(nrow(geo_snap_fixture))) {
 
       expect_identical(got$light_hash, row$light_hash)
       expect_identical(geo_snap_nastr(got$light_warnings), geo_snap_nastr(row$light_warnings))
-      if (isTRUE(p$do_full)) {
-        expect_identical(got$full_hash, row$full_hash)
-        expect_identical(geo_snap_nastr(got$full_warnings), geo_snap_nastr(row$full_warnings))
-      }
     })
   })
 }
@@ -93,11 +85,10 @@ geo_snapshot_regen <- function(
     # not NULL: `ivt_test_pmap()` reads a NULL result as a killed worker
     if (!length(hit)) return(list(absent = TRUE))
     raw <- readBin(hit[[1L]], "raw", file.size(hit[[1L]]))
-    d <- geo_snap_digest(geo_snap_one(raw, do_full = key %in% GEO_SNAP_FULL))
+    d <- geo_snap_digest(geo_snap_one(raw))
     rm(raw); gc(verbose = FALSE)
     data.frame(key = key, n_geo = d$n_geo,
                light_hash = d$light_hash, light_warnings = d$light_warnings,
-               full_hash = d$full_hash, full_warnings = d$full_warnings,
                stringsAsFactors = FALSE)
   }
   rows <- ivt_test_pmap(ledger$key, one)
