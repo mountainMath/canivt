@@ -2175,6 +2175,28 @@ sample-data (20 %) census tables counts under 10 are rounded to 0 or 10 — the
 value 5 is essentially absent — so "total 0 beside a component 10" is ordinary
 random rounding there, not evidence of a missing total.
 
+### The recoveries behind the declarations, deleted (2026-12-04)
+
+Every count witness in this file — the 256 chunk cap and the chunk run, the
+under-declared allocation, the page directory as third witness and as veto,
+the deleted-slot margin — was found while the member count was still read
+from places that only correlate with it. Each was a correct observation about
+one family of files, and each stood in for the same missing read: the `Code`
+column of the dimension's field dictionary, whose live slots are the members.
+
+With that read in place (2026-12-03) the recoveries were measured rather than
+argued about: every corpus file read with `missing = TRUE`, every internal
+function instrumented for reach, every warning class counted. 833 of 834
+dimensions are declared; none of the recovery classes fired; the label scans
+were reached by a single 1-member dimension (00040231 `Date`), for which they
+returned `"P"` — a scan hit that no declaration of that dimension backs. So they were deleted rather
+than kept "in case": a recovery nothing exercises is untested code that will
+answer confidently, and wrongly, on the first file that reaches it. A file
+that does is refused or reported, and the declaration is what to look for.
+
+Metadata before/after is identical on 192 of 193 files (the 193rd loses the
+`"P"`); ledgers unchanged.
+
 ### The sub-A outer stride is a TILING, not a progression (2026-07-26)
 
 > Superseded 2026-12-03 — see "The declared container" above.

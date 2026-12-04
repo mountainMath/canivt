@@ -1,205 +1,45 @@
-#' Header per-dimension directory slot table
+#' A dimension's block directory
 #'
-#' The fixed header carries one 14-byte record per descriptor dimension (in
-#' descriptor order, geography = dimension 1) at `@824 + 14*(k-1)`:
+#' Dimension `k`'s directory is slot `19 + k` of the header slot table
+#' (`slots.R`): a list of 8-byte `[u32 off][u16 used][u16 allocated]` entries
+#' naming that dimension's complete codebook in LOGICAL order -- its field
+#' dictionary, the `Code` column, member ordinals, the doubled-name marker
+#' block, the EN and FR member-label blocks, then that dimension's footnotes
+#' (EN/FR pairs).
 #'
-#'     [u32 dir_ptr][u32 alloc][u32 n_entries][u16 flag]
+#' TWO THINGS THIS DIRECTORY IS NOT (both have bitten a decode):
 #'
-#' `dir_ptr` points at that dimension's **block directory** -- a table of the
-#' familiar 8-byte entries `[u32 off][u16 len][u16 len]` (the same shape as the
-#' page directory) -- either directly, or (the big chunked geography directories,
-#' e.g. 98-10-0023's 6,244 entries) via a small struct whose first u32 is the
-#' directory pointer. `n_entries` is the entry count (the decoded table may run
-#' up to a few entries short when null slots are skipped), which makes the slot
-#' self-validating.
-#'
-#' All four fields are resolved except one flag; the decoder reads `dir_ptr` and
-#' `n_entries`, and cross-checks with `alloc`:
-#'  - `alloc` (@+4, once the `?` field): the block directory's power-of-two
-#'    ALLOCATED slot capacity, `== nextpow2(n_entries)` on 243/243 corpus slots
-#'    (n_entries is the used count). `ivt_f2_dim_dir_impl()` uses it to validate
-#'    n_entries -- a slot whose `alloc != nextpow2(n_entries)` is a misread and is
-#'    rejected before the directory is read.
-#'  - `flag` (@+12): 0 on 240/243 corpus slots, 1 on exactly the three
-#'    double-indirection chunked-DGUID GEOGRAPHY directories (98-10-0023/-0129/-0174).
-#'    `ivt_f2_dim_dir_impl()` uses it to DIRECT the indirection-depth order (flag != 0
-#'    -> try `slot -> struct -> directory` first; else the direct read first),
-#'    replacing the old direct-first trial-and-error with a metadata-driven choice.
-#'    The precise semantic is still inferred from three same-valued cases and
-#'    unproven, so the other depth stays a fallback and the `n_entries` check gates
-#'    every candidate -- a mis-flag reorders attempts, it cannot mis-read. The one
-#'    residual.
-#'
-#' Each dimension's directory lists that dimension's complete codebook in
-#' LOGICAL order with exact offsets and lengths: its dictionary/schema block,
-#' member-id table, member-ordinal block, the `81 02 02 00` doubled-name marker
-#' block, then the EN member-label block, the FR member-label block, and that
-#' dimension's footnotes (EN/FR pairs). This is the structure the tail-window
-#' scans (`ivt_f2_marker_labels()`, `ivt_footnotes()`) reconstruct by content;
-#' reading it positionally needs no windows and no adjacency heuristics, and
-#' attributes each footnote to its owning dimension. Decoded and validated on
-#' 98-10-0241, 98-10-0077 (7 dims), 98-10-0129 (4), 98-10-0023 and the 1991
-#' legacy 1003011 (3): every data-dimension label block byte-identical to the
-#' marker-anchored reader, every footnote set equal to the tail scan.
-#'
-#' TWO THINGS THIS TABLE IS NOT (both have bitten a decode, keep them in mind):
-#'
-#'  - **`n_entries` is a BLOCK count, NOT the member count.** The members live
-#'    *inside* one or two of the blocks (the EN and FR label arrays, each a single
-#'    entry holding every member); the rest of the `n_entries` blocks are
-#'    member-count-independent (schema, doubled-name marker, ordinal array, note
-#'    blocks, `84 01` note bitmap, `04 01` separators). There is no relation
-#'    between the two numbers -- ucr2.2_3-2006: Offence 24 entries / 30 members,
-#'    Geography 12 / 1, Year 4 / 1. The member count comes from the DESCRIPTOR,
-#'    reconciled against the member ARRAY (`ivt_f2_dir_member_count()` counts the
-#'    records inside the `01 01`/`81 01` block), NEVER from `n_entries`. Passing
-#'    `n_entries` as the count mis-nests the layout (the first UCR attempt decoded
-#'    24 cells against a 30-bit presence record).
+#'  - **Its entry count is a BLOCK count, NOT the member count.** The members
+#'    live *inside* one or two of the blocks; the rest are member-count
+#'    independent. ucr2.2_3-2006: Offence 24 entries / 30 members, Geography
+#'    12 / 1, Year 4 / 1. The member count comes from the descriptor and the
+#'    `Code` column, never from here.
 #'  - **A dimension's blocks are individually addressed, NOT one contiguous
-#'    region.** Each `[off, off+len)` is exact, but the blocks are frequently
-#'    non-adjacent and INTERLEAVED across dimensions (98-10-0241's seven dimensions'
-#'    `[min, max)` envelopes overlap; the chunked geography of 98-10-0023 is split
-#'    into non-adjacent regions whose envelope brackets the small data dims). So a
-#'    dimension's codebook is the exact SET of its `n_entries` blocks -- never treat
-#'    `[min off, max off+len)` as one dimension's byte range, and do not assume the
-#'    blocks tile without gaps.
-#'
-#' Early guesses at three fixed slots (`824`, `572`, `712`) were partial hits on
-#' this table: `@824` is dimension 1 (geography); `@852` is dimension 3 (the
-#' 4-byte-aligned probing missed the odd 14-byte-strided slots in between).
+#'    region.** They are non-adjacent and INTERLEAVED across dimensions, so a
+#'    dimension's codebook is the exact SET of its blocks -- never treat
+#'    `[min off, max off+len)` as one dimension's byte range.
 #'
 #' @keywords internal
 #' @noRd
 NULL
 
-IVT_HDR_DIM_SLOT0  <- 824L  # first per-dimension slot (dimension 1 = geography)
-IVT_HDR_DIM_STRIDE <- 14L   # 14-byte slot records
+# A slot's directory with its unwritten entries dropped: the (off, len) matrix
+# of the blocks it lists, in entry order, or NULL when the slot does not
+# resolve or lists nothing. For readers that walk a directory's blocks by
+# content; a reader that addresses entries BY NUMBER (a field's chunk list, a
+# legend's code index) must use `ivt_slot_dir()`, which keeps the positions.
+ivt_slot_blocks <- function(raw, i)
+  ivt_memo(raw, paste0("slot_blocks_", i), function() {
+    d <- ivt_slot_dir(raw, i)
+    if (is.null(d)) return(NULL)
+    d <- d[d[, "off"] > 0, c("off", "len"), drop = FALSE]
+    if (nrow(d)) d else NULL
+  })
 
-# The per-dimension slot records, one per descriptor dimension. Returns a list of
-# list(dim, slot, ptr, n_entries), or NULL when there is no descriptor / the
-# header is too short. `m` (the dimension count) can be passed by callers that
-# already hold the descriptor -- REQUIRED for the calls made from inside
-# `ivt_f2_descriptor()` itself (the count reconciliation), which must not
-# re-enter the descriptor parse.
-ivt_f2_dim_slots <- function(raw, m = NULL) {
-  if (is.null(m)) {
-    d <- ivt_f2_descriptor(raw)
-    # the 32-dim cap mirrors ivt_f2_decodable(): unsupported container variants
-    # misread the descriptor as hundreds of dimensions. Judge by the recovered
-    # dimension records, not the header count field (unreliable on some vintages,
-    # e.g. 95F0200XDB96003 reads 1026 with 4 clean dimensions).
-    m <- if (is.null(d)) 0L else length(d$dims)
-  }
-  if (m < 1L || m > 32L) return(NULL)
-  n <- length(raw)
-  out <- vector("list", m)
-  for (k in seq_len(m)) {
-    s <- IVT_HDR_DIM_SLOT0 + (k - 1L) * IVT_HDR_DIM_STRIDE
-    if (s + 12L > n) return(NULL)
-    out[[k]] <- list(dim = k, slot = s, ptr = rd_u32(raw, s),
-                     alloc = rd_u32(raw, s + 4L),
-                     n_entries = rd_u32(raw, s + 8L),
-                     # the u16 @+12 flag: 1 on the double-indirection chunked-geography
-                     # directories (dir_ptr -> struct -> directory), 0 on the direct ones.
-                     # Read defensively so a slot truncated at EOF still yields ptr/alloc/n.
-                     flag = if (s + 14L <= n) rd_u16(raw, s + 12L) else NA_integer_)
-  }
-  out
-}
-
-# Resolve dimension k's block directory from its header slot. Three header fields
-# drive it, all metadata: `alloc` (@+4) VETOES a misread slot up front
-# (alloc != nextpow2(n_entries)); `n_entries` (@+8) validates the decode (the
-# parsed table must reach it, up to 4 skipped null slots, and not run past it, so a
-# slot whose pointer means something else on some layout is rejected rather than
-# misread); and `flag` (@+12) directs which of the two indirection depths (slot ->
-# directory, vs slot -> struct -> directory) to try FIRST -- the double-indirection
-# chunked-geography directories carry flag != 0. Returns the (off, len) entry
-# matrix, or NULL.
-#
-# Memoized per (raw, k): each dimension's directory is consumed by the label,
-# ordinal, footnote AND geography readers, so it is decoded once. The result is
-# a pure function of the bytes and k (`slots` is deterministic given the
-# dimension count, so it does not key the cache).
-ivt_f2_dim_dir <- function(raw, k, slots = NULL)
-  ivt_memo(raw, paste0("dim_dir_", k),
-           function() ivt_f2_dim_dir_impl(raw, k, slots))
-
-ivt_f2_dim_dir_impl <- function(raw, k, slots = NULL) {
-  if (is.null(slots)) slots <- ivt_f2_dim_slots(raw)
-  if (is.null(slots) || k < 1L || k > length(slots)) return(NULL)
-  sl <- slots[[k]]
-  if (is.na(sl$ptr) || sl$ptr < 1 || is.na(sl$n_entries) ||
-      sl$n_entries < 1 || sl$n_entries > 1e6) return(NULL)
-  # Cross-check n_entries against the slot's `alloc` field (@+4): the block
-  # directory is allocated a power-of-two number of slots and `alloc ==
-  # nextpow2(n_entries)` holds on every corpus slot (243/243, all vintages). A slot
-  # whose bytes do not satisfy this is a misread (its pointer means something else
-  # on an unknown layout), so reject it rather than trust its n_entries -- the
-  # caller then falls back. Guarded on a PRESENT (non-zero) alloc so that should a
-  # future vintage leave the field zero, the check simply abstains rather than
-  # wrongly vetoing a good slot.
-  if (!is.null(sl$alloc) && !is.na(sl$alloc) && sl$alloc > 0L &&
-      sl$alloc != ivt_f2_nextpow2(sl$n_entries)) return(NULL)
-  want <- as.integer(sl$n_entries)
-  ok <- function(d) !is.null(d) && nrow(d) <= want && nrow(d) >= max(1L, want - 4L)
-  # A directory can be COMPLETE yet shorter than the 4-null tolerance: the earlier
-  # `02 00 20 00` survey generation (PRSIC1dec1999's "Employment size ranges") lays
-  # out its `want` slots with several INTERIOR null holes (14 real entries across 19
-  # slots -> 5 holes). Accept such a read when EVERY one of the `want` declared slots
-  # is either a well-formed entry we captured or an explicit `(0,0)` null -- the
-  # directory is then fully accounted for (a wrong pointer would show garbage slots,
-  # so this cannot admit a misread). `n` bounds the scan.
-  n <- length(raw)
-  complete_with_holes <- function(d, p) {
-    if (is.null(d) || nrow(d) > want) return(FALSE)
-    holes <- 0L
-    for (i in seq_len(want)) {
-      base <- as.integer(p) + (i - 1L) * 8L
-      if (base + 8L > n) return(FALSE)
-      off <- rd_u32(raw, base); a <- rd_u16(raw, base + 4L)
-      if (is.na(off) || is.na(a)) return(FALSE)
-      if (off == 0L && a == 0L) holes <- holes + 1L
-    }
-    nrow(d) + holes == want
-  }
-  # The two indirection depths: DIRECT (slot -> directory) and INDIRECT (slot ->
-  # one-u32 struct -> directory). The slot's `flag` (@+12) is METADATA that says
-  # which layout this is: flag != 0 is the double-indirection chunked-geography
-  # directory (98-10-0023/-0129/-0174), flag 0 the direct one. Use it to try the
-  # declared depth FIRST -- so the big chunked geography's directory is located by
-  # the file's own flag rather than by a direct read that must first fail the
-  # n_entries check. The other depth stays as a fallback (the flag's precise
-  # semantic is inferred, not proven, so a mis-flag still cannot mis-read: `ok()`
-  # gates every candidate), and a NA/absent flag keeps the historical direct-first
-  # order. `alloc` above already vetoed a misread slot before we get here.
-  direct_ptr   <- sl$ptr
-  indirect_ptr <- rd_u32(raw, sl$ptr)               # the indirection struct's first u32
-  indirect_first <- !is.null(sl$flag) && !is.na(sl$flag) && sl$flag != 0L
-  ptrs <- if (indirect_first) c(indirect_ptr, direct_ptr) else c(direct_ptr, indirect_ptr)
-  # strict read first (max_entries = want + 4, honouring the end-of-table sentinel),
-  # then the relaxed read (bounded to `want`) for exports whose blocks store an
-  # ALLOCATED len2 > len the strict sentinel would stop on (cro0172986_ct.7/8).
-  # A read that reaches the DECLARED n_entries wins outright at its precedence
-  # rank; a SHORT read (n_entries allows up to 4 skipped null slots) is kept only
-  # as the best-so-far and returned after every candidate has been tried -- the
-  # `02 00 20 00` survey directories mix `used < allocated` entries mid-table
-  # (00060117's reference dimension: strict stops at entry 2 of 4, hiding the
-  # member code array that sizes the dimension), so an early truncated read must
-  # not shadow a later complete one.
-  best <- NULL
-  for (relaxed in c(FALSE, TRUE)) {
-    cap <- if (relaxed) want else want + 4L
-    for (p in ptrs) {
-      if (is.na(p) || p < 1L) next
-      d <- ivt_f2_read_dir_at(raw, p, max_entries = cap, relaxed = relaxed)
-      if (is.null(d) || nrow(d) > want) next
-      if (nrow(d) >= want || complete_with_holes(d, p)) return(d)
-      if (!ok(d)) next
-      if (is.null(best) || nrow(d) > nrow(best)) best <- d
-    }
-  }
-  best
+# Dimension k's block directory (see the header of this file), or NULL.
+ivt_f2_dim_dir <- function(raw, k) {
+  if (is.na(k) || k < 1L) return(NULL)
+  ivt_slot_blocks(raw, IVT_SLOT_DIM0 + as.integer(k) - 1L)
 }
 
 # Which of a dimension's two member-label blocks is English, decided by a
@@ -501,10 +341,10 @@ ivt_f2_dir_marker_entry <- function(raw, nm, dir) {
 
 # The display name from dimension k's slot-directory name marker (standard
 # `81 02 02 00`, else the `81 02 01 00` variant), read positionally -- no
-# descriptor required, so it is safe to call from within the descriptor parse
-# (pass `slots`). Returns the name or NA.
-ivt_f2_dim_marker_name <- function(raw, k, slots) {
-  dir <- ivt_f2_dim_dir(raw, k, slots)
+# descriptor required, so it is safe to call from within the descriptor parse.
+# Returns the name or NA.
+ivt_f2_dim_marker_name <- function(raw, k) {
+  dir <- ivt_f2_dim_dir(raw, k)
   if (is.null(dir)) return(NA_character_)
   mk <- ivt_f2_dir_marker_entry(raw, NA_character_, dir)
   if (mk <= 0L || mk > nrow(dir)) return(NA_character_)
@@ -530,10 +370,8 @@ ivt_f2_dim_marker_name <- function(raw, k, slots) {
 # records.R), read from the marker entry of its own slot directory -- the name
 # as the writer stored it, CUT where the writer cuts. NA when the block does not
 # resolve. Used to tie the "Liste de variables" entries to their dimensions.
-ivt_f2_dim_namerec_fr <- function(raw, k, nm = NA_character_, slots = NULL) {
-  if (is.null(slots)) slots <- ivt_f2_dim_slots(raw)
-  if (is.null(slots)) return(NA_character_)
-  dir <- ivt_f2_dim_dir(raw, k, slots)
+ivt_f2_dim_namerec_fr <- function(raw, k, nm = NA_character_) {
+  dir <- ivt_f2_dim_dir(raw, k)
   if (is.null(dir)) return(NA_character_)
   mk <- ivt_f2_dir_marker_entry(raw, nm, dir)
   if (is.na(mk) || mk < 1L || mk > nrow(dir)) return(NA_character_)
@@ -542,240 +380,24 @@ ivt_f2_dim_namerec_fr <- function(raw, k, nm = NA_character_, slots = NULL) {
   nr$name[2L]
 }
 
-# The stored member-slot count and real (non-empty) member count of one
-# dimension, read from its slot directory: the first member-array entry
-# (`[01 01][u16 payload][u16 n_slots]`) after the dimension's doubled-name
-# marker, strict-parsed (`ivt_f2_dir_entry_members()`). `slots` is the block's
-# slot count (power-of-two padded at the tail, padding slots are explicit empty
-# records -> NA), `count` the last non-empty slot. Used by the descriptor's
-# count reconciliation: a descriptor count can never exceed `slots`, so a
-# larger one was misread from framing bytes. list(slots, count), NA when the
-# directory stores no such block.
-ivt_f2_dir_member_count <- function(raw, nm, dir) {
-  none <- list(slots = NA_integer_, count = NA_integer_)
-  if (is.null(nm) || is.na(nm) || !nzchar(nm)) return(none)
-  mk <- ivt_f2_dir_marker_entry(raw, nm, dir)
-  if (mk == 0L || mk >= nrow(dir)) return(none)
-  for (r in (mk + 1L):nrow(dir)) {
-    off <- dir[r, "off"]; len <- dir[r, "len"]
-    if (len < 8L || off + len > length(raw)) next
-    if (as.integer(raw[off + 1L]) != 0x01L || as.integer(raw[off + 2L]) != 0x01L)
-      next
-    mem <- tryCatch(ivt_f2_dir_entry_members(raw, off, len),
-                    error = function(e) NULL)
-    v <- mem$values
-    if (is.null(v) || !length(v)) next
-    real <- if (all(is.na(v))) 0L else max(which(!is.na(v)))
-    return(list(slots = length(v), count = real))
-  }
-  none
-}
-
-# Reconcile descriptor dimension counts against the codebook (called from
-# `ivt_f2_descriptor()`). Two shapes are reconciled:
+# Settle each dimension's member count and slot positions (called from every
+# descriptor path). The descriptor record states a count; the dimension's own
+# `Code` column -- or its time table -- DECLARES the members and the slots they
+# sit at (`ivt_f2_dim_slot_declared()`), and that declaration is adopted,
+# quietly: it is a read, not a recovery.
 #
-# (1) DOUBLE-01-framed records: their byte shape is shared between the
-# reference-period record [type][count][01][01] ("Year (2)": 0e 02 01 01) and
-# the profile lineage's 1-member "Values" placeholder (00 20 01 01), whose count
-# is NOT stored at that position -- reading 32 there made 97-570-X1981004's
-# layout mis-nest.
-#
-# (2) COUNT == 0 records: a real dimension always has >= 1 member, so a zero
-# descriptor count is always a framing misread. The older `04 00 20 00` survey
-# tables (UCR / justice / LFHR lineage, single-area single-year cuts) frame a
-# trivial reference dimension's count where the previous block's tail bytes sit,
-# yielding 0 -- e.g. ucr2.2_3-2006's "Year" (member "2006") reads `00 20 01`,
-# count byte 0.
-#
-# The dimension's own slot-directory member block decides: when the descriptor
-# count exceeds the block's stored slot count (impossible -- slots only pad
-# upward) OR is zero, the real member count replaces it. A count-0 dimension
-# whose codebook stores no member array at all (the trivial single-member
-# reference dimension: no `[01 01]` array, no ordinal block) defaults to 1,
-# LOUDLY. Dimensions whose directory does not resolve, and positive counts the
-# codebook cannot contradict, are left untouched, so every validated table is
-# byte-identical through this.
+# That is all. The count witnesses that used to follow -- the deleted-slot
+# margin, the chunk-run arithmetic and its container veto, the under-declared
+# allocation, the double-01 / zero-count rule and the page directory's own
+# count -- were removed 2026-12-04: with the `Code` column read, none of them
+# supplied a value on any of the 193 corpus files (833 of 834 dimensions are
+# declared; the one that is not keeps its record's count). A dimension with no
+# parsable declaration is reported with the count its record states; if that
+# count cannot read the pages the detection gate refuses the file. Do not
+# re-grow a recovery here -- find the declaration.
 ivt_f2_dim_count_reconcile <- function(raw, dims) {
-  slots <- ivt_f2_dim_slots(raw, m = length(dims))
-  if (is.null(slots)) return(dims)
-  dims <- ivt_f2_dim_slot_declared(raw, dims, slots)
-  dims <- ivt_f2_dim_slot_expand(raw, dims, slots)
-  # A CHUNKED dimension (a >256-member geography / profile / classification) reads
-  # WRONG on the generic descriptor path -- the codebook stores it as 256-member
-  # chunks and the descriptor either caps at the first block (count == 256: the 2001
-  # F-series 95F03xx/95f04xx, the 2006 97-554 crosstabs) OR reports the CHUNK COUNT
-  # in place of the member count (the 1991 enumeration-area census tables, byte-0
-  # == 0x04: N9101/PID=128 geography descriptor count 52 == its 52 full 256-member
-  # chunks, true member count 13372). Recover the true count from the chunk-run
-  # geometry (`ivt_f2_slot_chunked_count()`), which is AUTHORITATIVE and SELF-GATING:
-  # it returns NA unless the codebook physically stores >= 2 full 256-member arrays
-  # plus a consistent trailing partial, so a single-chunk (<= 256-member) dimension
-  # is never touched and no count is fabricated -- the members it counts are all
-  # present in the file. Trust it over the descriptor whenever the two DISAGREE.
-  #
-  # It contradicts the descriptor in both directions. Under-count: the descriptor
-  # caps at the first block or reports the chunk count (above). OVER-count: the
-  # descriptor's count field was read at the wrong WIDTH -- the Business-Register
-  # NAICS lineage frames its classification dimension `09 68 0b 01 <name>`, and
-  # type 0x0b is a u16-count tag (the 2016 commuting-flow geography needs it), so
-  # the count reads 0x6809 = 26633 against a codebook holding 1366 members
-  # (`PRVNAIC3_LOC-1`; `CDCSDNAIC3dec2006` reads 26628 the same way). A dimension
-  # cannot have more members than its codebook stores, and a chunk run that ENDS
-  # IN A PARTIAL chunk is complete -- that trailing partial is what
-  # `ivt_f2_slot_chunked_count()` requires before it returns anything, so it is a
-  # count, not a floor. This is the generic-path analogue of the recovery already
-  # wired into `ivt_f2_descriptor_02()` for the byte-0 == 0x02 generation; without
-  # it the layout mis-spans the page directory and the file preflight-rejects.
-  # LOUD (canivt_chunked_count).
-  # The adoption is PROVISIONAL until the container has been heard
-  # (`ivt_f2_dim_count_chunk_veto()`, at the end): the run arithmetic cannot tell
-  # a partial chunk it failed to count from a longer run, so the descriptor's
-  # own count is kept in `chunked` to be restored if the page directory sides
-  # with it.
-  chunked <- list()
-  for (k in seq_along(dims)) {
-    c0 <- as.integer(dims[[k]]$count)
-    if (is.na(c0) || isTRUE(dims[[k]]$double01)) next
-    # A dimension whose `Code` field declared its members needs no chunk-run
-    # arithmetic -- including one that keeps RETAINED entries (used but not
-    # live): the Business-Register industry axis has 104 members and keeps the
-    # codes and labels of 1,262 more that no cell addresses. Its 11-bit
-    # coordinate comes from the record's `bits`, not from a count.
-    if (isTRUE(dims[[k]]$declared)) next
-    dir <- ivt_f2_dim_dir(raw, k, slots)
-    cc <- tryCatch(ivt_f2_slot_chunked_count(raw, dir), error = function(e) NA_integer_)
-    if (!is.na(cc) && cc != c0) {
-      chunked[[length(chunked) + 1L]] <- list(k = k, was = dims[[k]], cc = as.integer(cc))
-      dims[[k]]$count <- as.integer(cc)
-      # a chunk run that reaches PAST the declared slot table means that table was
-      # block-local after all -- drop the slot positions it supplied (no corpus
-      # table takes this branch; it keeps the two witnesses from disagreeing silently)
-      dims[[k]]$slots <- NULL; dims[[k]]$slot_used <- NULL; dims[[k]]$declared <- NULL
-    }
-  }
-  # UNDER-DECLARED counts, caught by the dimension's own DECLARED SLOT ALLOCATION.
-  # The `81 02 <alloc> 16 00` member-code block states how many slots the container
-  # allocated for the dimension, and the whole page geometry is padded to it: the
-  # allocation is `nextpow2(members)` on every validated table, never wildly larger
-  # (measured across the corpus: `alloc <= 2 * nextpow2(count)` everywhere). So an
-  # allocation FOUR times the power-of-two capacity the descriptor count needs is
-  # not slack -- it is the file declaring more members than the descriptor record
-  # was read to hold (the SP3/RHUXA9 profile lineage: Geography read as 5 members,
-  # allocated 32, with 30 labels in its codebook). The replacement count is the
-  # codebook member array's own length (`ivt_f2_dir_member_count()`), not the
-  # allocation: the array is the members themselves. Gated hard -- the allocation
-  # must be 4x over, the codebook must hold MORE members than declared, and they
-  # must fit the allocation -- so a merely generous allocation, a deleted slot
-  # (handled above by `ivt_f2_dim_slot_expand()`) or an over-long label array (the
-  # accs "Offences" block, 64 label records for 40 members, allocated 64) never
-  # fires. This runs BEFORE the double-01 reconcile below and covers those records
-  # too: the SP3/RHUXA9 geography record is itself double-01 framed (`1e 05 01 01`),
-  # and its "5" is not a member count at all -- the allocation is what exposes it,
-  # where the double-01 rule alone keeps any positive count the slot table can hold.
-  # LOUD (canivt_underdeclared_count).
-  for (k in seq_along(dims)) {
-    c0 <- as.integer(dims[[k]]$count)
-    if (is.na(c0) || c0 < 1L || isTRUE(dims[[k]]$declared)) next
-    dir <- ivt_f2_dim_dir(raw, k, slots)
-    if (is.null(dir)) next
-    alloc <- ivt_f2_dim_slot_alloc(raw, k, c0, slots)
-    if (is.na(alloc) || alloc < 4L * ivt_f2_nextpow2(c0)) next
-    mc <- ivt_f2_dir_member_count(raw, dims[[k]]$name, dir)
-    if (is.na(mc$count) || mc$count <= c0 || mc$count > alloc) next
-    nm <- dims[[k]]$name; if (is.null(nm) || is.na(nm)) nm <- "?"
-    ivt_fallback(sprintf(paste(
-      "Dimension %d (\"%s\") declares %d members but allocates %d slots; its",
-      "codebook member array holds %d members -- using that count."),
-      k, nm, c0, alloc, mc$count), class = "canivt_underdeclared_count")
-    dims[[k]]$count <- as.integer(mc$count)
-  }
-  amb <- which(vapply(dims, function(d)
-    !isTRUE(d$declared) &&
-      (isTRUE(d$double01) || identical(as.integer(d$count), 0L)), logical(1)))
-  if (!length(amb))
-    return(ivt_f2_dim_count_container(raw, ivt_f2_dim_count_chunk_veto(raw, dims, chunked)))
-  for (k in amb) {
-    zero <- identical(as.integer(dims[[k]]$count), 0L)
-    fix_zero <- function() {                          # count-0 last resort: 1, loud
-      nm <- dims[[k]]$name; if (is.null(nm) || is.na(nm)) nm <- "?"
-      ivt_fallback(sprintf(paste0(
-        "Dimension %d (\"%s\") has a zero descriptor count and no codebook ",
-        "member array; defaulting to a single member."),
-        k, nm), class = "canivt_zero_count")
-      dims[[k]]$count <<- 1L
-    }
-    dir <- ivt_f2_dim_dir(raw, k, slots)
-    if (is.null(dir)) { if (zero) fix_zero(); next }
-    mc <- ivt_f2_dir_member_count(raw, dims[[k]]$name, dir)
-    if (is.na(mc$slots) || mc$slots < 1L) { if (zero) fix_zero(); next }
-    # keep a positive descriptor count the codebook cannot contradict (<= slots);
-    # replace it when it OVER-counts (the profile "Values" placeholder read
-    # 0x20 = 32 vs 1 real slot) OR is ZERO (the geography placeholder
-    # `00 00 01 01` of the 2016 custom-extract lineage, whose real count -- 1 for
-    # a single-geography crosstab like CRO0166131_CT.1.1, 16 for CT.7's provinces
-    # -- lives only in its codebook attribute arrays).
-    if (dims[[k]]$count >= 1L && dims[[k]]$count <= mc$slots) next
-    if (!is.na(mc$count) && mc$count >= 1L) dims[[k]]$count <- mc$count
-    else if (zero) fix_zero()
-  }
-  ivt_f2_dim_count_container(raw, ivt_f2_dim_count_chunk_veto(raw, dims, chunked))
-}
-
-# The container's VETO over a chunk-run count. The chunk-run recovery above
-# replaces a descriptor count on arithmetic alone, and that arithmetic has a
-# blind spot: it takes the number of runs from how many trailing partial chunks
-# it can see, so a copy whose partial is not counted makes the remaining runs
-# look longer. The 1981 CT profiles (97-570-X1981006 / -007) do exactly that --
-# their geography is laid down as FOUR copies of `13 x [256] + [10]` = 3,338
-# (the count the descriptor states), but two of the four 10-member partials
-# read as ordinal runs and are skipped, leaving `52 x [256]` against two
-# partials: two runs of 6,666.
-#
-# The page directory decides (`ivt_count_contradicted()`): the chunk-run count
-# is withdrawn only when the container CONTRADICTS it and does NOT contradict
-# the descriptor's -- so every table where the descriptor really was short (its
-# own count cannot read the pages either) keeps the recovery, loud as before
-# (`canivt_chunked_count`). A withdrawn candidate supplies no value: the
-# descriptor's count stands, which is the primary path, so it is quiet. Runs
-# after every other codebook reconcile, because the layout it probes needs the
-# other dimensions' final counts (the profile "Values" placeholder reads 32
-# until the double-01 rule has settled it).
-ivt_f2_dim_count_chunk_veto <- function(raw, dims, chunked) {
-  for (ch in chunked) {
-    k <- ch$k; c0 <- as.integer(ch$was$count)
-    alt <- dims; alt[[k]] <- ch$was
-    if (c0 >= 1L && ivt_count_contradicted(raw, dims) &&
-        !ivt_count_contradicted(raw, alt)) {
-      dims <- alt
-      next
-    }
-    nm <- dims[[k]]$name; if (is.null(nm) || is.na(nm)) nm <- "?"
-    ivt_fallback(sprintf(paste(
-      "Dimension %d (\"%s\") descriptor count %d is contradicted by a chunked",
-      "codebook; its true member count (%d) was recovered from the chunk-run",
-      "geometry."), k, nm, c0, ch$cc), class = "canivt_chunked_count")
-  }
-  dims
-}
-
-# The LAST count witness, and the one the codebook cannot outvote: the page
-# directory itself (`ivt_dir_outer_count()`, decode.R). Runs after every codebook
-# reconcile above, so it probes the geometry those counts imply and can only
-# extend the outermost paged dimension into pages that decode with cells. LOUD
-# (`canivt_container_count`) -- the count is read from the container, not from
-# the dimension's own declaration.
-ivt_f2_dim_count_container <- function(raw, dims) {
-  ext <- tryCatch(ivt_dir_outer_count(raw, dims), error = function(e) NULL)
-  if (is.null(ext)) return(dims)
-  k <- ext$dim; c0 <- as.integer(dims[[k]]$count)
-  nm <- dims[[k]]$name; if (is.null(nm) || is.na(nm)) nm <- "?"
-  ivt_fallback(sprintf(paste(
-    "Dimension %d (\"%s\") declares %d members but the page directory carries",
-    "decodable data pages through member %d -- using the container's count."),
-    k, nm, c0, ext$count), class = "canivt_container_count")
-  dims[[k]]$count <- ext$count
-  dims[[k]]$slots <- NULL; dims[[k]]$slot_used <- NULL; dims[[k]]$declared <- NULL
-  dims
+  if (!length(dims) || length(dims) > 32L) return(dims)
+  ivt_f2_dim_slot_declared(raw, dims)
 }
 
 # DECLARED slot positions, from the dimension's own member-code block
@@ -786,11 +408,8 @@ ivt_f2_dim_count_container <- function(raw, dims) {
 #
 #  - a USED-but-not-LIVE slot is a DELETED member. It keeps its codebook entry
 #    (label + code) but addresses no cells, so the member count is the LIVE count
-#    while the codebook arrays still store one record per USED slot. This is what
-#    the `ivt_f2_dim_slot_expand()` margin heuristic below could only approximate:
-#    it widened the count to the physical extent, which kept the page geometry
-#    right but emitted the deleted slot as a phantom member (the accs lineage's
-#    second "Company"). The declared table names the deleted slot exactly
+#    while the codebook arrays still store one record per USED slot (the accs
+#    lineage's second "Company"). The declared table names the deleted slot exactly
 #    (accs "Sex": slot 4 of 6 -- confirmed empty in the decode), so the geometry
 #    stays extent-6 via `$slots` while the dimension reports its true 5 members.
 #  - USED slots need not start at 1 or be contiguous: LFHR `Table-210`'s
@@ -806,14 +425,13 @@ ivt_f2_dim_count_container <- function(raw, dims) {
 # fallback and therefore NOT loud: nothing is inferred, the values are read from a
 # declaration in the file. `$slot_used` travels with them so the codebook readers
 # can subset their per-USED-slot arrays back to the live members.
-ivt_f2_dim_slot_declared <- function(raw, dims, slots) {
+ivt_f2_dim_slot_declared <- function(raw, dims) {
   for (k in seq_along(dims)) {
     st <- ivt_f2_dim_code_slots(raw, k)
     if (is.null(st)) next
     live <- st$live; used <- st$used
     if (!length(live)) next
     dims[[k]]$count <- length(live)
-    dims[[k]]$double01 <- FALSE
     dims[[k]]$declared <- TRUE
     dims[[k]]$slots <- dims[[k]]$slot_used <- NULL
     if (!identical(live, seq_along(live)) || length(used) > length(live))
@@ -849,49 +467,6 @@ ivt_f2_dim_time_declared <- function(raw, dir) {
   if (is.null(tm) || is.null(tm$labels) || anyNA(tm$labels)) return(NULL)
   if (length(tm$slots) != tm$count) return(NULL)
   list(used = tm$slots, live = tm$slots, deleted = integer(0))
-}
-
-# DELETED-SLOT expansion: a dimension's physical slot EXTENT can exceed the
-# descriptor's logical member count when a member slot was DELETED but retained
-# its label in the codebook. The adult-criminal-court survey lineage's
-# `accs-...-decision` table declares "Sex (5)" -- Total/Males/Females/Company/
-# Unknown -- but its member-label array carries SIX records (a second, deleted
-# "Company"/"Sociétés" slot). The page directory addresses members BY SLOT and
-# pads to `nextpow2(extent)`, so the whole page geometry needs the larger
-# extent-6 nesting; laid out on the descriptor's 5 it loses the last real member
-# (its window sits past the count) and mis-nests every stride above it -- which is
-# what made this lineage LOOK like the LFHR "doubled-window" survey directory
-# (the phantom x2 stride is really this un-modelled deleted slot). The deleted
-# slot decodes EMPTY (no page addresses it), so expanding to the physical extent
-# is loss-free. Read the extent from the codebook member-label array
-# (`ivt_f2_slot_member_count()`, which counts the dense/plain label records), and
-# expand only by a SMALL margin (a footnote-text block would over-count by far
-# more than a deleted slot or two, so `<= 2` rejects it) on a genuine multi-member
-# dimension. LOUD (`canivt_deleted_slot`): a count beyond the descriptor's stated
-# one is supplied from the codebook, so strict mode surfaces it.
-#
-# This is now the FALLBACK for dimensions whose declared slot table
-# (`ivt_f2_dim_slot_declared()`, which runs first and states the deleted slots
-# exactly) cannot be read -- a chunked codebook, or a code array that does not
-# parse byte-exactly. Dimensions the declaration already resolved are skipped.
-ivt_f2_dim_slot_expand <- function(raw, dims, slots) {
-  for (k in seq_along(dims)) {
-    c0 <- as.integer(dims[[k]]$count)
-    if (is.na(c0) || c0 < 3L || isTRUE(dims[[k]]$double01) ||
-        isTRUE(dims[[k]]$declared)) next
-    dir <- ivt_f2_dim_dir(raw, k, slots)
-    if (is.null(dir)) next
-    ext <- ivt_f2_slot_member_count(raw, dir)
-    if (is.na(ext) || ext <= c0 || ext - c0 > 2L) next
-    nm <- dims[[k]]$name; if (is.null(nm) || is.na(nm)) nm <- "?"
-    ivt_fallback(sprintf(paste0(
-      "Dimension %d (\"%s\") declares %d members but its codebook holds %d member ",
-      "slots (a deleted member retains its label); using the physical extent %d ",
-      "for the page geometry (the deleted slot decodes empty)."),
-      k, nm, c0, ext, ext), class = "canivt_deleted_slot")
-    dims[[k]]$count <- ext
-  }
-  dims
 }
 
 # Which descriptor dimension is the GEOGRAPHY dimension, or 0 when the file
@@ -932,11 +507,10 @@ ivt_f2_geo_dim_index <- function(raw, d = NULL)
 ivt_f2_geo_dim_index_impl <- function(raw, d = NULL) {
   if (is.null(d)) d <- ivt_f2_descriptor(raw)
   if (is.null(d) || !length(d$dims)) return(1L)
-  slots <- ivt_f2_dim_slots(raw, m = length(d$dims))
   is_geo_dim <- function(k) {
     if (ivt_f2_dim_geo_declared(raw, k)) return(TRUE)
-    if (is.null(slots)) return(FALSE)
-    dir <- ivt_f2_dim_dir(raw, k, slots)
+    if (length(d$dims) > 32L) return(FALSE)
+    dir <- ivt_f2_dim_dir(raw, k)
     !is.null(dir) && (ivt_f2_dir_is_geo(raw, dir) ||
                         ivt_f2_dir_has_bare_codes(raw, dir))
   }
@@ -1148,13 +722,11 @@ ivt_f2_dim_dir_ordinal1 <- function(raw, dim, dir) {
 # defaults to `seq_along(members)`.
 ivt_f2_dim_dir_ordinals <- function(raw) {
   d <- ivt_f2_descriptor(raw)
-  if (is.null(d) || length(d$dims) < 2L) return(NULL)
-  slots <- ivt_f2_dim_slots(raw)
-  if (is.null(slots)) return(NULL)
+  if (is.null(d) || length(d$dims) < 2L || length(d$dims) > 32L) return(NULL)
   gd <- ivt_f2_geo_dim_index(raw, d)
   out <- vector("list", length(d$dims))
   for (k in setdiff(seq_along(d$dims), gd)) {
-    dir <- ivt_f2_dim_dir(raw, k, slots)
+    dir <- ivt_f2_dim_dir(raw, k)
     if (is.null(dir)) next
     out[[k]] <- ivt_f2_dim_dir_ordinal1(raw, d$dims[[k]], dir)
   }
@@ -1168,13 +740,11 @@ ivt_f2_dim_dir_ordinals <- function(raw) {
 # back to the marker/count scans in `ivt_f2_dimensions()` (English only).
 ivt_f2_dim_dir_labels <- function(raw) {
   d <- ivt_f2_descriptor(raw)
-  if (is.null(d) || length(d$dims) < 2L) return(NULL)
-  slots <- ivt_f2_dim_slots(raw)
-  if (is.null(slots)) return(NULL)
+  if (is.null(d) || length(d$dims) < 2L || length(d$dims) > 32L) return(NULL)
   gd <- ivt_f2_geo_dim_index(raw, d)
   out <- vector("list", length(d$dims))
   for (k in setdiff(seq_along(d$dims), gd)) {
-    dir <- ivt_f2_dim_dir(raw, k, slots)
+    dir <- ivt_f2_dim_dir(raw, k)
     if (is.null(dir)) next
     # the dimension's own field dictionary names its label columns (`fields.R`);
     # the positional member-array read below is for a dimension without one
@@ -1196,10 +766,9 @@ ivt_f2_dim_dir_labels <- function(raw) {
 
 # --- Master directory + DQF legend --------------------------------------------
 #
-# Two more header slots point at block directories of the same 8-byte entry shape:
+# Two more slots of the header slot table (`slots.R`) are read here:
 #
-# `@544` -> the MASTER directory (at offset 992 on every known layout, also
-# reachable via `@992`/`@1000` and `@12` with one indirection). Its ~10 entries
+# slot 0 -> the MASTER directory. Its ~10 entries
 # cover whole-file sections in a stable order: [1] the EN title block, [2] the
 # descriptor's dimension RECORDS block (`81 02 <ndim> 52 00`, 82-byte records),
 # [3] the 32-byte TABLE record (`81 01 20 00`, one zero-suppressed record --
@@ -1211,7 +780,7 @@ ivt_f2_dim_dir_labels <- function(raw) {
 # `81 01` / `81 02` block among them is a zero-suppressed fixed-width record
 # (records.R).
 #
-# `@712` -> the DATA-QUALITY-FLAG LEGEND directory (2021 tables: 15 entries; the
+# slot 12 -> the DATA-QUALITY-FLAG LEGEND directory (2021 tables: 15 entries; the
 # pre-DGUID tables carry a 1-entry 6-byte stub). Entry 1 is a u32 index list; each
 # following entry is one legend record framed
 #
@@ -1222,27 +791,10 @@ ivt_f2_dim_dir_labels <- function(raw) {
 # quality classes, R revised, P preliminary, ...), language per pair by
 # `ivt_f2_frscore()`.
 
-IVT_HDR_MASTER_SLOT <- 544L   # u32 -> the master (whole-file section) directory
-IVT_HDR_DQF_SLOT    <- 712L   # u32 -> the data-quality-flag legend directory
-
-# The master directory is a FIXED table of 16 slots (128 bytes), each
-# `[u32 off][u16 used][u16 allocated]`, null slots `(0, 0)`. Its size is the
-# bound, so the allocation field is read as what it is -- any `allocated >= used`
-# -- instead of doubling as the end-of-table sentinel: the strict `len2 == len`
-# rule stopped at the first `[used][allocated]` entry (the 1986 EA profiles'
-# descriptor head is 14 of 120) and lost every slot after it, on 77 of the 192
-# corpus tables. Measured over the corpus: no listed block starts within 128
-# bytes of the pointer (174 tables exactly at 128), every non-null entry of the
-# 16 is well-formed, and past slot 16 the bytes are whatever follows (1003011's
-# "slot 17" is `off 721153, len 1`) -- which is why a relaxed read needs a bound.
-IVT_MASTER_SLOTS <- 16L
-
-# The master directory's (off, len) entries, or NULL.
+# The master directory's (off, len) entries -- slot 0 of the header slot table --
+# or NULL.
 ivt_f2_master_dir <- function(raw) {
-  ptr <- rd_u32(raw, IVT_HDR_MASTER_SLOT)
-  if (is.na(ptr) || ptr < 1L) return(NULL)
-  d <- ivt_f2_read_dir_at(raw, ptr, max_entries = IVT_MASTER_SLOTS,
-                          relaxed = TRUE)
+  d <- ivt_slot_blocks(raw, IVT_SLOT_MASTER)
   if (is.null(d) || nrow(d) < 3L) return(NULL)
   d
 }
@@ -1250,9 +802,7 @@ ivt_f2_master_dir <- function(raw) {
 # The data-quality-flag legend: tibble(code, text_en, text_fr), or NULL when the
 # table carries none (the pre-DGUID stub) or the slot does not decode.
 ivt_f2_dqf_legend <- function(raw) {
-  ptr <- rd_u32(raw, IVT_HDR_DQF_SLOT)
-  if (is.na(ptr) || ptr < 1L) return(NULL)
-  d <- ivt_f2_read_dir_at(raw, ptr, max_entries = 64L)
+  d <- ivt_slot_blocks(raw, IVT_SLOT_DQF)
   if (is.null(d) || nrow(d) < 3L) return(NULL)         # the 1-entry stub
   parse1 <- function(off, len) {
     if (off + len > length(raw) || as.integer(raw[off + 1L]) != 0x82L) return(NULL)
@@ -1330,17 +880,15 @@ ivt_f2_footnote_bitmap <- function(win) {
 # when the slot table is absent (caller falls back to the tail scan); an empty list
 # when the directories resolve but carry no footnotes.
 ivt_f2_dir_footnotes <- function(raw, dim_names = NULL) {
-  slots <- ivt_f2_dim_slots(raw)
-  if (is.null(slots)) return(NULL)
-  if (is.null(dim_names)) {
-    d <- ivt_f2_descriptor(raw)
-    dim_names <- vapply(d$dims, function(x) x$name, "")
-  }
+  d <- ivt_f2_descriptor(raw)
+  m <- if (is.null(d)) 0L else length(d$dims)
+  if (m < 1L || m > 32L) return(NULL)
+  if (is.null(dim_names)) dim_names <- vapply(d$dims, function(x) x$name, "")
   counts <- c(en = 0L, fr = 0L)
   out <- list()
   resolved <- FALSE
-  for (k in seq_along(slots)) {
-    dir <- ivt_f2_dim_dir(raw, k, slots)
+  for (k in seq_len(m)) {
+    dir <- ivt_f2_dim_dir(raw, k)
     if (is.null(dir)) next
     resolved <- TRUE
     members <- integer(0); seen_bitmap <- FALSE

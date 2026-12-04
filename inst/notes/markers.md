@@ -42,12 +42,12 @@ signatures — the decoder reads a structure at each rather than scanning for it
 | `@12`  | u32 + 2×u16 | header table 2: offset 544, 32 records, 14 bytes each — the **slot table** (§B.0) | `IVT_HDR_SLOT_TABLE` |
 | `@20`  | u32 | directory chunk size, 4096 entries | `IVT_HDR_DIR_CHUNK` |
 | `@32`, `@40`, `@48` | — | entries 0–2 of the free list. **Not pointers to live blocks** (once read as descriptor / FR title / EN title) | — (constants removed 2026-12-03) |
-| `@544` | u32 | **master directory** (whole-file sections) | `IVT_HDR_MASTER_SLOT` |
+| `@544` | u32 | **master directory** (whole-file sections) — slot 0 of the slot table | `IVT_SLOT_MASTER` |
 | `@552` | u32 | geography field/attribute count (11 / 12) | — (constant removed; the dictionary declares the fields) |
 | `@558` | u16 | **page directory** start — **LOW 16 BITS only** (`ivt_idx0()` unwraps `+ k·65536`) | — (constant removed; low half of slot 1's pointer, §B.0) |
 | `@572` | u32 | codebook region start | — (constant removed; slot 2 of the slot table, §B.0) |
 | `@698` | u32 | **cell-status legend** entry array (the `0xa` reason codes; 0 where the vintage declares none) | `IVT_HDR_STATUS_LEGEND` |
-| `@712` | u32 | **DQF legend** directory | `IVT_HDR_DQF_SLOT` |
+| `@712` | u32 | **DQF legend** directory — slot 12 of the slot table | `IVT_SLOT_DQF` |
 | `@824 + 14·(k−1)` | 14 B | per-dimension **block-directory slot** record `[u32 dir_ptr][u32 alloc][u32 n_entries][u16 flag]`, dimension `k` (1 = geography). `alloc` = `nextpow2(n_entries)` (allocated capacity, 243/243). `n_entries` = number of codebook **BLOCKS**, NOT members (members are packed inside the label-array blocks); a dimension's blocks are individually addressed and may interleave across dimensions. `flag` = 1 only on the 3 double-indirection chunked-DGUID geo dirs (else 0); `ivt_f2_dim_dir()` uses it to direct the indirection-depth order (metadata-driven, other depth kept as fallback); semantic inferred/unproven — see ivt-format.md "The 14-byte slot record, field by field" | `IVT_HDR_DIM_SLOT0` / `IVT_HDR_DIM_STRIDE` |
 
 Nothing is read through `@32`..`@543`. The descriptor, the table record, the
@@ -438,8 +438,8 @@ What this DECLARES, consumed by `ivt_f2_dim_slot_declared()`:
   witness — it exposes SP3_RHUXA9_801's garbage descriptor counts 3338/3386/
   3378/3338 as 1/5/2/7; that file's fifth dimension declares its 23 members in the
   `08 00` time table instead, §E.1);
-- the **deleted slots** exactly, replacing the `ivt_f2_dim_slot_expand()` margin
-  heuristic: accs "Sex" is 5 members over 6 slots with slot **4** deleted
+- the **deleted slots** exactly, replacing the old margin heuristic
+  (`ivt_f2_dim_slot_expand()`, deleted 2026-12-04): accs "Sex" is 5 members over 6 slots with slot **4** deleted
   (confirmed empty in the decode), so the geometry keeps extent 6 via `$slots`
   while the dimension no longer emits a phantom second "Company". CBP's
   "NAT. INDUSTRIES" is 929 members over 949 used slots, 20 deleted — the old
@@ -453,15 +453,16 @@ What this DECLARES, consumed by `ivt_f2_dim_slot_declared()`:
 Not a fallback and therefore **not loud** — nothing is inferred; the values are
 read from a declaration in the file.
 
-`ivt_f2_dim_slot_expand()` (`canivt_deleted_slot`) survives as the fallback for
-dimensions with no readable declared table (chunked codebooks, code arrays that
-do not parse byte-exactly).
+There is no fallback behind it. `ivt_f2_dim_slot_expand()`
+(`canivt_deleted_slot`) was deleted 2026-12-04, having supplied nothing on 193
+corpus files: a dimension with no readable declared table keeps its record's
+count at slots `1..n` (one corpus dimension, 1 member).
 
 The whole descriptor for this generation is rebuilt from the slot table
 (`ivt_f2_descriptor_02()`) — the designed, quiet read for `byte 0 == 0x02`
-(the descriptor BLOCK is framed irregularly and is not consulted); a lone
-unsized reference dimension is recovered from the value-page layout (LOUD
-`canivt_descriptor_02_probe`). 31 of the 34 tables have **no geography
+(the descriptor BLOCK is framed irregularly and is not consulted); a
+dimension it cannot size is a refusal (the value-layout count probe,
+`canivt_descriptor_02_probe`, was deleted 2026-12-04, unreached). 31 of the 34 tables have **no geography
 dimension**: their regional dimensions (REGION/GEOGRAPHY/Provinces) carry no
 geographic identifiers and stay ordinary data dimensions
 (`ivt_f2_geo_dim_index()` returns 0); three declare a geocode / level column
@@ -646,13 +647,15 @@ rather than filling it. Recognizer `ivt_f2_status_legend()`.
 `[u32 off][u16 size][u16 size]` — the shared entry of the **page directory**, the
 per-dimension **block directories** and the **master directory**; the two u16 size
 fields agree (equality is the end-of-table sentinel), the offset is in range.
-Recognizer `ivt_dir_entry()` (page dir) / `ivt_f2_read_dir_at()` (block dirs).
+Recognizer `ivt_dir_entry()` (page dir) / `ivt_slot_dir()` (block dirs: the
+slot record declares the entry count, so no sentinel is consulted).
 
 The **master directory** (`@544`) is the exception to the sentinel: it is a fixed
 table of **16 slots**, null slots `(0, 0)`, and its two u16s are `[used]
 [allocated]`, which differ on a block written short of its allocation. It is read
-as exactly 16 entries, relaxed (`ivt_f2_master_dir()`, `IVT_MASTER_SLOTS`); the
-strict read stopped early on 77 of 192 tables (#9).
+through its slot record like every other block directory (`ivt_f2_master_dir()`
+= `ivt_slot_blocks(raw, IVT_SLOT_MASTER)`, the record's `n` being 16); a
+sentinel read stopped early on 77 of 192 tables (#9).
 
 ## J. In-page presence bitmap (structural, not a fixed byte)
 
@@ -666,6 +669,15 @@ layout.
 
 ## Change log
 
+- **2026-12-04** — **No recognizer change; the recoveries behind the
+  declarations are deleted.** Measured over 193 files, the chunk-run counts
+  (`ivt_f2_slot_chunked_count()`, `ivt_f2_slot_chunk_multiset()`), the
+  page-directory count witness and veto, `ivt_f2_dim_slot_expand()`, and the
+  label scans keyed on the ordinal delimiter and the doubled-name marker
+  (`ivt_f2_is_ordinal()`, `ivt_f2_marker_labels()`) supplied no value on any
+  file. Entries below that name them are history. The header slot constants
+  are `IVT_SLOT_MASTER` / `IVT_SLOT_DQF` / `IVT_SLOT_DIM0`, read by
+  `ivt_slot_dir()` alone.
 - **2026-12-03** — **`@32` is the free list** (§B, §B.1), not a block
   directory and not three pointers; the "descriptor signature" (§D) is the
   table record's mask and is retired as a locator; the table record's fields

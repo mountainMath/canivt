@@ -145,98 +145,22 @@ ivt_f2_vl_names <- function(raw, d, gd, rec_fr = NULL) {
   out
 }
 
-# The plaintext "Variables:" enumeration block that the custom-order exports
-# (ord-08035) carry INSTEAD of a binary `81 02 02 00` member codebook. Member
-# labels are a numbered text list per dimension:
-#
-#   Variables:
-#
-#   Tenure (4)
-#   1. Total - Tenure
-#   2. Owner
-#   ...
-#   Note: 1) Tenure refers to ...       <- interspersed footnote paragraphs
-#
-#   Selected characteristics (76)
-#   1. Total - Gender of the population
-#   ...
-#
-# Returns a list of list(name, count, labels) -- one per dimension whose member
-# numbers run 1..k contiguously (spurious "(N)"-ending prose lines are rejected
-# by that gate) -- or NULL when there is no such block. This is a text heuristic
-# and only ever consulted as the last member-label fallback (a dimension whose
-# binary codebook resolves never reaches it), so it does not touch the standard
-# tables (which carry a "Variable List:" name line, not a "Variables:" list).
-ivt_f2_varlist_members <- function(raw) {
-  n <- length(raw)
-  txt <- raw_to_latin1(raw[seq_len(min(n, 65536L))])
-  m <- regexpr("\r\nVariables:\r\n", txt, fixed = TRUE)
-  if (m < 0L) return(NULL)
-  lines <- strsplit(substring(txt, m + attr(m, "match.length")), "\r\n", fixed = TRUE)[[1]]
-  hdr_re <- "^(.+) \\(([0-9]+)[A-Za-z]?\\)$"
-  mem_re <- "^([0-9]+)\\.[ \t]+(.*)$"
-  out <- list(); cur <- NULL
-  flush <- function() {
-    if (!is.null(cur) && length(cur$labels) &&
-        identical(cur$ids, seq_along(cur$ids)))            # members run 1..k
-      out[[length(out) + 1L]] <<- cur[c("name", "count", "labels")]
-  }
-  for (ln in lines) {
-    mm <- regmatches(ln, regexec(mem_re, ln))[[1]]
-    if (length(mm) == 3L && !is.null(cur)) {               # "N. label"
-      cur$ids <- c(cur$ids, as.integer(mm[2]))
-      cur$labels <- c(cur$labels, trimws(mm[3]))
-      next
-    }
-    hm <- regmatches(ln, regexec(hdr_re, ln))[[1]]
-    if (length(hm) == 3L) {                                # "<Name> (<count>)"
-      flush()
-      cur <- list(name = trimws(hm[2]), count = as.integer(hm[3]),
-                  labels = character(0), ids = integer(0))
-    }
-  }
-  flush()
-  if (length(out)) out else NULL
-}
-
-# Best VL member-label match for a descriptor dimension: an entry with the same
-# member count, else the one sharing the most significant (>3-char) name tokens
-# (display names differ from the descriptor's -- "Selected characteristics" vs
-# "Characteristics"). Labels are padded/truncated to the descriptor count (the VL
-# can under-list, e.g. ord-08035 enumerates 76 of 79 characteristics). NULL when
-# nothing matches.
-ivt_f2_varlist_match <- function(vlm, dim) {
-  if (is.null(vlm)) return(NULL)
-  norm_tok <- function(s) {
-    t <- strsplit(tolower(gsub("[^A-Za-z ]", " ", s)), " +")[[1]]
-    t[nchar(t) > 3L]
-  }
-  dtok <- norm_tok(dim$name)
-  score <- vapply(vlm, function(e)
-    2L * length(intersect(dtok, norm_tok(e$name))) + (e$count == dim$count),
-    integer(1))
-  if (max(score) <= 0L) return(NULL)
-  labs <- vlm[[which.max(score)]]$labels
-  length(labs) <- dim$count
-  labs
-}
-
 # Uniform dimension model, driven by the header descriptor (present in BOTH
 # formats). Every dimension is described the same way: `name`, `count`, `type`
 # (0x07 age-type, 0x02 gender/sex-type; geography is the first dimension,
 # identified positionally rather than by type byte), `is_geography`, and, for
 # the non-geography data dimensions, the decoded member `members` (labels). The
-# member labels are attached by matching the descriptor's member count to the
-# label blocks (`ivt_f2_dim_member_labels()`), so 98-10-0241's six data dimensions,
-# Age/Gender (2021) and Age/Sex (1991) are handled identically. Full dimension
+# member labels are read by slot from each dimension's own directory
+# (`ivt_f2_dim_dir_labels()`); a dimension whose directory yields none is
+# reported without labels. Full dimension
 # names come from the Variable List (ivt_f2_vl_names) when present, otherwise the
 # descriptor's (truncated) display name. Data dimensions additionally carry
 # `ordinal` (the codebook member-ordinal block, when the slot directory stores
 # one) so member order is available for factor levels (`ivt_members()`), and the
 # FRENCH copies `members_fr` (the Desc Francais label block) + `name_fr` (the
 # French dimension name, from the French "Total - ..." member) -- both read
-# through the slot directory's dictionary-schema order, NULL/NA when only the
-# English-only scan fallbacks resolve.
+# through the slot directory's dictionary-schema order, NULL/NA where the
+# directory holds none.
 ivt_f2_dimensions <- function(raw) {
   d <- ivt_f2_descriptor(raw)
   if (is.null(d) || !length(d$dims)) return(list())
@@ -249,39 +173,29 @@ ivt_f2_dimensions <- function(raw) {
   # kept on each dimension so factor levels can honour it (collect_ivt()). A
   # dimension without an ordinal block (NULL) is ordered by member id.
   dirord <- ivt_f2_dim_dir_ordinals(raw)
-  # scan fallbacks, computed only for dimensions the slot directories miss: the
-  # name-anchored marker labels (so two dimensions of the same member count --
-  # e.g. 98-10-0662's 6-member "French used at work" / "English used at work" --
-  # get their own labels rather than collapsing onto one count key), then the
-  # count-keyed block heuristics.
+  # A dimension whose labels its own directory does not yield has none. The
+  # whole-file scans that used to stand in (name-anchored marker blocks,
+  # count-keyed blocks, the plaintext "Variables:" list) were removed
+  # 2026-12-04: one 1-member dimension in the corpus reached them, and what
+  # they returned was a guess. Reported, loudly; member ids stay valid.
   data_idx <- setdiff(seq_along(d$dims), gd)
   miss <- data_idx[vapply(data_idx, function(i)
     is.null(dirlab) || length(dirlab) < i || is.null(dirlab[[i]]) ||
       is.null(dirlab[[i]]$en),
     logical(1))]
-  labels <- list(); name_lut <- list()
   if (length(miss)) {
     miss_names <- vapply(d$dims[miss], `[[`, "", "name")
     ivt_fallback(paste(
       "Member labels for {length(miss_names)} dimension{?s} ({.val {miss_names}})",
-      "did not resolve from the header slot directories; falling back to the",
-      "codebook marker / count-keyed label scans."))
-    want <- vapply(d$dims[data_idx], `[[`, 1L, "count")
-    labels <- ivt_f2_dim_member_labels(raw, want = want)      # count-keyed fallback
-    by_name <- ivt_f2_marker_labels(raw)
-    name_lut <- stats::setNames(lapply(by_name, `[[`, "labels"),
-                                vapply(by_name, `[[`, "", "name"))
+      "are not declared in {?its/their} own director{?y/ies}; {?it is/they are}",
+      "reported without labels."), class = "canivt_labels_undeclared")
   }
-  # last resort: the plaintext "Variables:" enumeration (custom-order exports have
-  # no binary member codebook). Computed only when the binary paths missed a dim.
-  vlm <- if (length(miss)) ivt_f2_varlist_members(raw) else NULL
   # the French doubled-name record of each dimension (dim-members.R / records.R)
   # (only read when the table carries a Variable List at all)
   vl <- if (!is.null(ivt_f2_vl_lines(raw)$en)) {
-    slots <- ivt_f2_dim_slots(raw)
     rec_fr <- vapply(seq_along(d$dims), function(i)
       if (i == gd) NA_character_
-      else ivt_f2_dim_namerec_fr(raw, i, d$dims[[i]]$name, slots), "")
+      else ivt_f2_dim_namerec_fr(raw, i, d$dims[[i]]$name), "")
     ivt_f2_vl_names(raw, d, gd, rec_fr)
   } else NULL
   lapply(seq_along(d$dims), function(i) {
@@ -289,11 +203,7 @@ ivt_f2_dimensions <- function(raw) {
     is_geo <- i == gd                       # the geography dimension (dimdir.R)
     dl <- if (!is.null(dirlab) && length(dirlab) >= i) dirlab[[i]] else NULL
     members <- if (is_geo) NULL else {
-      m <- dl$en                            # slot-directory English labels (primary)
-      if (is.null(m)) m <- name_lut[[dim$name]]
-      if (is.null(m)) m <- labels[[as.character(dim$count)]]
-      if (is.null(m)) m <- ivt_f2_varlist_match(vlm, dim)  # plaintext Variables:
-      m
+      dl$en                                 # the dimension's own directory
     }
     # French member labels + the French dimension name come from the slot
     # directory's second (Desc Francais) block; the scan fallbacks are English
@@ -648,10 +558,7 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
     dimension_counts  = vapply(dims, `[[`, NA_integer_, "count"),
     geographies       = geographies,
     decimals          = geo_decimals,
-    n_geographies     = if (!is.na(n_geo)) n_geo else {
-                          if (is.null(dir)) dir <- ivt_f2_find_directory(raw)
-                          ivt_f2_geography_count(raw, dir)
-                        },
+    n_geographies     = if (!is.na(n_geo)) n_geo else 0L,
     # the pre-DGUID exports keep their notes as "(N) <text>" lines in a
     # master-directory text blob; every other table as framed records in the
     # dimension directories. Which one a file has is read off the file: the

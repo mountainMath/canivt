@@ -102,8 +102,8 @@ Key semantics:
 | `fallback.R` | `ivt_fallback()` — every heuristic raises a classed `canivt_fallback`; `canivt.strict` upgrades to error; `ivt_quietly()` for probes |
 | `slots.R` | **the header slot table** (`@544`, 32 × 14 B): every block directory the file declares — `ivt_slot_dir()`, and `ivt_page_dir()` (slot 1, base + entry count); `ivt_free_blocks()` — the header's other table (`@32`), the writer's free list |
 | `container.R` | `ivt_idx0()` / `ivt_dir_n()` — the declared page directory's base and length |
-| `decode.R` | **the unified cell decoder**: `ivt_layout()` + `ivt_decode()`, plus `ivt_dir_outer_count()` (the container count witness) |
-| `container-f2.R` | the declared page directory's valid entries + the page-marker byte model |
+| `decode.R` | **the unified cell decoder**: `ivt_layout()` + `ivt_decode()` |
+| `container-f2.R` | the page-marker byte model + `ivt_dir_entry()` (one 8-byte directory entry) |
 | `decode-f2.R` | presence-bitmap primitives; the grid carries its bit addressing precomputed |
 | `status.R` | the page cell-status tail + the `@698` reason-code legend |
 | `complete.R` | the published table: grid fold, code → `symbol`/`status` factors |
@@ -199,8 +199,9 @@ and [`coverage.md`](../inst/notes/coverage.md).
   dimension by another witness (`slot_used` only tells the codebook readers
   which records to drop);
   `ivt_f2_dim_time_declared()` supplies the same from the time table, gated on
-  every populated slot resolving to a plausible date. `ivt_f2_dim_slot_expand()`
-  is only the fallback where no table parses. Extents drive the geometry,
+  every populated slot resolving to a plausible date. **There is no fallback
+  where neither parses**: the dimension keeps its record's count at slots
+  `1..n` (one corpus dimension, 1 member). Extents drive the geometry,
   `ivt_f2_cell_grid(pos=)` maps bits to slots, and a value at a deleted slot
   warns `canivt_slot_hole`.
 - **Member labels are read BY SLOT from the dictionary's text columns**
@@ -227,29 +228,15 @@ and [`coverage.md`](../inst/notes/coverage.md).
 - **Every descriptor path reconciles** (`ivt_f2_dim_count_reconcile()`) —
   skipping it drops `$slots` for any dimension whose `Code` column declares
   live slots above 1.
-- **Four count witnesses, in order.** (1) the descriptor record's count field
-  (a count of exactly **256 read from a codebook member array is a chunk cap**,
-  never a count — the record is the oracle). (2) the **declared allocation**: `alloc >
-  4·nextpow2(count)` means the descriptor was under-read, and the codebook member
-  array's own LENGTH is adopted when it lies between the two
-  (`canivt_underdeclared_count`). (3) a **chunk run**, including a LEADING
-  partial (`ivt_f2_slot_chunk_multiset()`: the member-array lengths must
-  partition into `R ≥ 2` identical runs; `canivt_chunked_count`). (4) the **page
-  directory, and it is the last word** (`ivt_dir_outer_count()` /
-  `ivt_f2_dim_count_container()`) — extends the outermost paged dimension to the
-  last entry that decodes AND carries cells; needs ≥ 2 paged levels, declines on
-  slot holes, never stops at the first gap, only ever raises
-  (`canivt_container_count`).
-- **The page directory also VETOES a chunk-run count**
-  (`ivt_f2_dim_count_chunk_veto()` / `ivt_count_contradicted()`): witness (3) is
-  provisional until the container has been heard, and is withdrawn — quietly,
-  the descriptor's count being the primary path — when the pages contradict it
-  and do **not** contradict the descriptor. The test is the straddle's **last
-  window**: positions past `count − (windows − 1)·ipc` are padding, so a value
-  stored there means the count is wrong (97-570-X1981006/007: 3,338 declared,
-  6,666 from the run arithmetic, two windows per member in the directory). Runs
-  after every other codebook reconcile — it needs the other dimensions' final
-  counts.
+- **The count is the declaration, and nothing second-guesses it.** A
+  dimension's members are the live slots of its `Code` column (or time table);
+  where neither parses, the count is the 82-byte record's. The four fallback
+  "count witnesses" (declared allocation, chunk run, page-directory extension,
+  chunk veto) and the deleted-slot margin (`ivt_f2_dim_slot_expand()`) were
+  deleted 2026-12-04: measured over 193 files, none supplied a value. Do not
+  re-grow a count recovery — a count that disagrees with the pages means the
+  declaration was misread; find it. (On the `02` generation the first read is the codebook member array's
+  length; the `Code` column overrides it where it parses.)
 - **A "sparse" directory is a correct directory read against a wrong count.**
   Outer levels pad to `nextpow2()` and an unwritten window is a zero entry — the
   same absence as a suppressed geography. **The stride witnesses the count**
@@ -258,9 +245,11 @@ and [`coverage.md`](../inst/notes/coverage.md).
 - **A written page whose presence record is all zero is an ABSENCE, not a
   witness** — the same absence as an unwritten entry
   slot, one level down, and it must be counted out of any stride measurement.
-- **An ordinal run indexes members, so it cannot exceed the member count**
-  (`ivt_f2_is_ordinal(t, n)`) — without that bound a chunk of consecutive numeric
-  *codes* reads as an ordinal delimiter.
+- **Member labels have no content scan behind them.** Where the dictionary
+  read and the positional member-array read both decline, the dimension is
+  reported without labels, loudly (`canivt_labels_undeclared`; one corpus
+  dimension). The doubled-name marker scan, the ordinal-delimited scan and the
+  "Variable List" text match were deleted 2026-12-04.
 
 ### Descriptor and dimension identity
 
@@ -396,6 +385,9 @@ chain and the descriptor byte walk are gone.
   correction. **Accepted by design (2026-12-03):** a dimension or geography
   without a parsable `Code` column is reported as the file gives it (loudly);
   do not build a recovery that guesses the codes — the user extracts them.
+  Its labels are not declared either: it is reported with its record's count
+  and no labels (`canivt_labels_undeclared`), where a whole-file scan used to
+  supply "P".
 - **Group `kind` is observed, not declared.** Over all 99 group dimensions
   (markers.md §E.1b): `kind` 1 = the group cell is the exact sum of its
   members' cells (33 dimensions, 8.2 M cells, none failing); `kind` 9 = the

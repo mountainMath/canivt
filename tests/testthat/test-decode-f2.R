@@ -69,14 +69,22 @@ test_that("family-2 files are detected as family 2", {
                     "DGUID_EN") %in% f$name))
 })
 
+# the pages the declared page directory holds (blank entry slots are not pages)
+dir_pages <- function(raw) {
+  pd <- ivt_page_dir(raw)
+  e <- lapply(pd$base + 8L * (seq_len(pd$n) - 1L), function(o) ivt_dir_entry(raw, o))
+  e <- e[!vapply(e, is.null, NA)]
+  vapply(e[vapply(e, `[[`, NA, "marker")], `[[`, 0, "off")
+}
+
 test_that("family-2 directory enumerates the expected geographies", {
   p <- sample_ivt_f2()
   skip_if(p == "", "no family-2 sample (set CANIVT_SAMPLE_IVT_F2)")
   raw <- readBin(p, "raw", n = file.info(p)$size)
-  dir <- ivt_f2_find_directory(raw)
-  expect_equal(dir$n_pages, 15851L)
-  expect_equal(dir$n_pages * 4L, 63404L)
-  expect_equal(dir$offsets[1], 554596)  # first directory entry = Canada's page
+  pg <- dir_pages(raw)
+  expect_equal(length(pg), 15851L)
+  expect_equal(length(pg) * 4L, 63404L)
+  expect_equal(pg[1], 554596)           # first directory entry = Canada's page
 })
 
 test_that("header dimension descriptor decodes dimension counts and types", {
@@ -153,9 +161,8 @@ test_that("the header dimension slot table resolves every dimension's directory"
   # one 14-byte slot per descriptor dimension at @824 + 14*(k-1), each holding a
   # pointer to that dimension's block directory plus the directory's entry count
   # (the geography slot routes through the extra struct indirection on this file).
-  slots <- ivt_f2_dim_slots(raw)
-  expect_equal(length(slots), 3L)
-  d_geo <- ivt_f2_dim_dir(raw, 1L, slots)
+  expect_equal(ivt_f2_slot_ndim(raw), 3L)
+  d_geo <- ivt_f2_dim_dir(raw, 1L)
   expect_equal(nrow(d_geo), 6244L)                  # the chunked geography codebook
   # the data-dimension directories carry the label pairs positionally: reading
   # them needs no tail-window scan and reproduces the marker-anchored labels.
@@ -378,7 +385,6 @@ test_that("family-2 decodes a 4-dimension table (98-10-0129) cell-exact", {
 
   # descriptor-driven layout: 4 dims, 63404 geographies, 2 geos per page
   expect_equal(ivt_f2_geo_count(raw), 63404L)
-  expect_equal(ivt_f2_geos_per_page(raw), 2L)
   dd <- ivt_f2_data_dims(raw)
   expect_equal(dd$counts, c(3L, 13L, 16L))      # Gender x Marital x Age
   expect_equal(dd$slugs, c("gender", "marital", "age"))
@@ -527,8 +533,9 @@ test_that("1991 inline geography codebook decodes GEOUIDs and bilingual names", 
   expect_equal(gg$geo_uid[1:2], c("00", "10"))
 
   # Age(110)/Sex(3) labels carry over unchanged from the 2021 reader
-  labs <- ivt_f2_dim_member_labels(raw)
-  age <- trimws(labs[["110"]]); sex <- trimws(labs[["3"]])
+  dl <- ivt_f2_dimensions(raw)
+  cnt <- vapply(dl, `[[`, 1L, "count")
+  age <- trimws(dl[[which(cnt == 110L)]]$members); sex <- trimws(dl[[which(cnt == 3L)]]$members)
   expect_equal(length(age), 110L)
   expect_equal(age[c(1, 2, 110)], c("Total - Age Groups", "0-4 years", "90 and over"))
   expect_equal(sex, c("Total - Sex", "Male", "Female"))
@@ -734,10 +741,9 @@ test_that("the 1991 legacy file carries the same dimension slot table", {
   p <- sample_ivt_1991()
   skip_if(p == "", "no 1991 sample (set CANIVT_SAMPLE_IVT_1991)")
   raw <- readBin(p, "raw", n = file.info(p)$size)
-  slots <- ivt_f2_dim_slots(raw)
-  expect_equal(length(slots), 3L)
+  expect_equal(ivt_f2_slot_ndim(raw), 3L)
   # geography's slot directory lists the inline pre-DGUID codebook blocks
-  expect_equal(nrow(ivt_f2_dim_dir(raw, 1L, slots)), 1097L)
+  expect_equal(nrow(ivt_f2_dim_dir(raw, 1L)), 1097L)
   # the master directory resolves too; the pre-DGUID @712 slot is a stub (no legend)
   expect_gte(nrow(ivt_f2_master_dir(raw)), 9L)
   expect_null(ivt_f2_dqf_legend(raw))
@@ -758,9 +764,8 @@ test_that("the page directory is the one the header slot table declares", {
     raw <- readBin(p, "raw", n = file.info(p)$size)
     pd <- ivt_page_dir(raw)
     expect_false(is.null(pd))
-    d <- ivt_f2_find_directory(raw)
-    expect_equal(d$lo, pd$base)
-    expect_lte(d$n_pages, pd$n)             # declared entries, blank ones included
+    expect_equal(pd$base, ivt_idx0(raw))
+    expect_lte(length(dir_pages(raw)), pd$n)   # declared entries, blank ones included
   }
 })
 
@@ -772,9 +777,7 @@ test_that("small files' page directories are not truncated by an offset floor", 
   skip_if(p == "", "no 98-400-X2016387 sample in the ivt cache")
   raw <- readBin(p, "raw", n = file.info(p)$size)
   expect_false(is.null(ivt_page_dir(raw)))               # the declared directory
-  d <- ivt_f2_find_directory(raw)
-  expect_equal(d$n_pages, 22L)                           # ceiling(174 geos / 8 per page)
-  expect_equal(d$lo, ivt_idx0(raw))
+  expect_equal(length(dir_pages(raw)), 22L)              # ceiling(174 geos / 8 per page)
 })
 
 test_that("directory entries with unrecognised page markers are skipped LOUDLY", {

@@ -20,15 +20,6 @@ NULL
 # block detector to keep them in lock-step.
 IVT_F2_DGUID_RE <- "^[0-9]{4}[A-Z][0-9A-Z.]+$"
 
-# A codebook block is one DGUID array chunk when every entry has the DGUID shape
-# `<YYYY><level letter><code>`. Vintage-agnostic (no "2021" literal): the numeric
-# attribute codes (ALT_GEO_CODE, PR_CODE) carry no letter in position 5 and the
-# name/description/note blocks carry spaces, so the DGUID chunks are the only
-# all-`<4 digits + level letter>` blocks -- the structural anchor used to segment
-# the codebook into attribute groups.
-ivt_f2_is_dguid_block <- function(t)
-  length(t) >= 2L && all(grepl(IVT_F2_DGUID_RE, t))
-
 # Each dimension's member labels are anchored in the codebook by a doubled-name
 # header marker -- the same `81 02 02 00` framing for every table -- that carries
 # the dimension's display name (exactly as the header descriptor stores it) and
@@ -119,147 +110,6 @@ ivt_f2_dim_name_fr_marker <- function(raw, en_name) {
     }
   }
   NA_character_
-}
-
-# Match a codebook marker name to one of `dims` (descriptor records). The marker
-# and the descriptor draw the name from the same doubled-name field, but one may be
-# truncated harder than the other, so match when the shorter is a prefix of the
-# longer (>= 4 shared characters). Returns the matched descriptor dimension or NULL.
-ivt_f2_match_dim <- function(name, dims) {
-  for (d in dims) if (ivt_f2_name_match(d$name, name)) return(d)
-  NULL
-}
-
-# Member labels per data dimension, located by the codebook doubled-name markers
-# (`ivt_f2_codebook_dim_markers()`). For each marker matched to a data dimension we
-# take that dimension's English block -- the Pascal member block ending immediately
-# before the marker -- and keep its trailing `count` records (the block can carry a
-# few leading framing bytes the Pascal scan misreads as records, e.g. 98-10-0077's
-# Ages). This is robust where the old ordinal/adjacency heuristics broke: it labels
-# the 18-member Ages dimension whose English block has 2 leading garbage records,
-# the 2-member reference-period "Year" dimension that has no trailing ordinal block,
-# and -- because it keys on NAME -- two distinct same-count dimensions (98-10-0662's
-# "French used at work" and "English used at work", both 6 members). Returns a list
-# of list(name, count, labels), one per matched dimension, in codebook order.
-ivt_f2_marker_labels <- function(raw, tail_bytes = 600000L) {
-  d <- ivt_f2_descriptor(raw)
-  data_dims <- if (!is.null(d) && length(d$dims) > 1L) {
-    gi <- ivt_f2_geo_dim_index(raw, d)
-    if (gi >= 1L) d$dims[-gi] else d$dims        # gi == 0: no geography dimension
-  } else list()
-  if (!length(data_dims)) return(list())
-  start <- max(0L, length(raw) - tail_bytes)
-  markers <- ivt_f2_codebook_dim_markers(raw, start)
-  if (!nrow(markers)) return(list())
-  # min_records = 2 so a 2-member reference period (e.g. "Year": 2020 / 2015) is
-  # captured; we only ever read the block immediately before a matched marker.
-  blocks <- ivt_find_member_blocks(raw, start, min_records = 2L)
-  if (!length(blocks)) return(list())
-  blocks <- blocks[order(vapply(blocks, function(b) b$start, 1))]
-  bstart <- vapply(blocks, function(b) b$start, 1)
-  out <- list()
-  for (mi in seq_len(nrow(markers))) {
-    dd <- ivt_f2_match_dim(markers$name[mi], data_dims)
-    if (is.null(dd)) next
-    cnt <- as.integer(dd$count)
-    bi <- which(bstart < markers$offset[mi])
-    if (!length(bi)) next
-    t <- blocks[[bi[length(bi)]]]$texts
-    if (length(t) < cnt) next
-    cand <- t[(length(t) - cnt + 1L):length(t)]
-    if (identical(cand, as.character(seq_len(cnt)))) next   # an ordinal block
-    if (ivt_f2_is_dguid_block(cand)) next                   # a DGUID block
-    out[[length(out) + 1L]] <- list(name = dd$name, count = cnt, labels = cand)
-  }
-  out
-}
-
-# Member labels for the (non-geography) data dimensions, keyed by member count.
-# The codebook lays down, per dimension, a French label block, its English twin, a
-# doubled-name header marker, and the member "1..n" ordinal block (plus a
-# "Code"/"English Desc" sub-header). We recover the ENGLISH label block three ways,
-# in order of robustness:
-#   - primary: the doubled-name header marker names its dimension, so the English
-#     block is the one ending right before it (`ivt_f2_marker_labels()`). This is
-#     name-anchored and count-exact, so it handles leading-garbage English blocks
-#     and ordinal-less short dimensions the heuristics below miss.
-#   - fallback 1: the block immediately preceding a "1..n" ordinal block of the same
-#     length is that dimension's English member list.
-#   - fallback 2: the LAST dimension is truncated at EOF and so has no trailing
-#     ordinal block (e.g. 98-10-0241's Age); recover it as the English (second) half
-#     of an adjacent same-length pair of clean, whitespace-bearing label blocks.
-# We only look for the member counts the descriptor declares (`want`), so unrelated
-# blocks of other lengths -- geography names/types, data-quality note text -- are
-# never considered. (Counts can collide; the count-keyed result keeps the first
-# match. `ivt_f2_dimensions()` resolves collisions per dimension by NAME via
-# `ivt_f2_marker_labels()`.) Validated exact for Age/Gender (98-10-0023), Age/Sex
-# (1991), the six 98-10-0241 data dimensions and all six 98-10-0077 dimensions
-# (incl. the formerly-empty Ages-18 and Year-2).
-ivt_f2_dim_member_labels <- function(raw, want = NULL, tail_bytes = 600000L) {
-  if (is.null(want)) want <- ivt_f2_data_dims(raw)$counts
-  want <- unique(as.integer(want[!is.na(want)]))
-  if (!length(want)) return(list())
-  out <- list()
-  put <- function(L, t) {
-    k <- as.character(L)
-    if (L %in% want && is.null(out[[k]])) out[[k]] <<- t  # keep first (member order)
-  }
-  for (ml in ivt_f2_marker_labels(raw, tail_bytes)) put(ml$count, ml$labels)  # primary
-  if (all(as.character(want) %in% names(out))) return(out)
-  # heuristic fallbacks for any count the markers did not resolve (and for tables
-  # without the doubled-name markers).
-  start <- max(0L, length(raw) - tail_bytes)
-  blocks <- ivt_find_member_blocks(raw, start, min_records = 3L)
-  if (!length(blocks)) return(out)
-  B <- blocks[order(vapply(blocks, function(b) b$start, 1))]
-  texts <- lapply(B, `[[`, "texts")
-  len <- lengths(texts)
-  ords <- vapply(texts, function(t) identical(t, as.character(seq_len(length(t)))),
-                 logical(1))
-  # a "clean label" block: real member labels are indented single-line strings, so
-  # they carry whitespace and never embed control characters or repeat a single byte
-  # (the latter two are how value-page noise shows up in the Pascal block scan).
-  spaced <- vapply(texts, function(t)
-    !any(grepl("[\r\n\t]", t)) && !any(grepl("^(.)\\1*$", t)) &&
-      mean(grepl("[[:space:]]", t)) > 0.5, logical(1))
-  for (i in seq_along(B))                       # fallback 1: precedes its 1..n block
-    if (i > 1L && ords[i] && len[i - 1L] == len[i]) put(len[i], texts[[i - 1L]])
-  for (i in seq_along(B))                       # fallback 2: English half of a pair
-    if (i > 1L && spaced[i] && spaced[i - 1L] && len[i] == len[i - 1L])
-      put(len[i], texts[[i]])
-  out
-}
-
-# Decode a metadata block directory that STARTS at absolute offset `ptr`: a run of
-# 8-byte entries `[u32 off][u16 len][u16 len]` (null `(0,0)` slots tolerated). The
-# second length is normally a copy of the first; the 1991 profile exports (98F0172X
-# / 95F0170X) store the 4-byte-ALIGNED allocation there (205 -> 208). That
-# `len2 == len || len2 == 4*ceiling(len/4)` rule is the default: it doubles as the
-# end-of-table sentinel (random trailing bytes rarely satisfy it), so relaxing it
-# globally over-reads garbage on some tables. `relaxed = TRUE` accepts any `len2 >=
-# len` (the block's true ALLOCATED size, which the 2006 custom-order crosstabs
-# cro0172986_ct.7/8 store larger than the content: 3024 -> 3078, 367 -> 903) --
-# used only by `ivt_f2_dim_dir()` as a bounded fallback (capped to the slot's
-# declared entry count) when the strict read comes up short. The content length is
-# always the first field. Returns a two-column matrix (off, len), or NULL when
-# `ptr` is not a well-formed table.
-ivt_f2_read_dir_at <- function(raw, ptr, max_entries = 100000L, relaxed = FALSE) {
-  n <- length(raw)
-  if (is.na(ptr) || ptr < 1L || ptr + 8L > n) return(NULL)
-  offs <- integer(0); lens <- integer(0)
-  for (i in seq_len(max_entries)) {
-    base <- as.integer(ptr) + (i - 1L) * 8L
-    if (base + 8L > n) break
-    off <- rd_u32(raw, base); a <- rd_u16(raw, base + 4L); b <- rd_u16(raw, base + 6L)
-    if (is.na(off) || is.na(a) || is.na(b)) break
-    if (off == 0 && a == 0) next                       # null slot
-    len2_ok <- if (relaxed) b >= a
-               else b == a || b == (a + 3L) %/% 4L * 4L
-    if (!len2_ok || a <= 0L || off < 1 || off > n) break   # end of table
-    offs <- c(offs, off); lens <- c(lens, a)
-  }
-  if (!length(offs)) return(NULL)
-  cbind(off = offs, len = lens)
 }
 
 # Strict positional parse of one directory VALUE entry, driven by the entry's own
@@ -620,25 +470,6 @@ ivt_f2_chunk_layout <- function(n, chunk = 256L) {
          chunk = pmin(chunk, M - chunk * (seq_len(G) - 1L)))
   })
   list(sizes = sizes, n_chunks = sum(sizes), groups = groups)
-}
-
-# Is a member-array block a consecutive-integer ordinal delimiter (1,2,3,... or
-# 2049,2050,...)?  These sit between groups and must be skipped so they don't shift
-# positional block indexing.
-#
-# `n` bounds it by what an ordinal MEANS: a position in the member list, so it
-# cannot exceed the member count. Without that bound a chunk of consecutive
-# numeric CODES reads as an ordinal delimiter and is dropped from the positional
-# walk -- the 2001 census DA codebook (95f0437xcb01001) stores runs of
-# geographically consecutive dissemination areas, and two of its 256-member code
-# chunks are perfectly consecutive (`35210433, 35210434, ...`). Dropping them
-# left the chunk walk two blocks short of the group geometry, so the whole
-# geography fell to the dedup/regex scan and came back misordered. Pass it
-# wherever the member count is known; unbounded callers keep the old behaviour.
-ivt_f2_is_ordinal <- function(t, n = NULL) {
-  iv <- suppressWarnings(as.integer(t))
-  if (anyNA(iv) || length(iv) < 3L || !all(diff(iv) == 1L)) return(FALSE)
-  is.null(n) || is.na(n) || max(iv) <= n
 }
 
 # Is a directory entry a single free-text blob (a footnote/note record) rather than
@@ -1207,8 +1038,8 @@ ivt_f2_slot_block <- function(raw, off, len) {
 # nextpow2(extent), which is exact for the chunked layouts. Non-power-of-two
 # values are likewise rejected (the nesting is power-of-two by construction;
 # no corpus block carries one).
-ivt_f2_dim_slot_alloc <- function(raw, k, ext, slots = NULL) {
-  dir <- tryCatch(ivt_f2_dim_dir(raw, k, slots), error = function(e) NULL)
+ivt_f2_dim_slot_alloc <- function(raw, k, ext) {
+  dir <- tryCatch(ivt_f2_dim_dir(raw, k), error = function(e) NULL)
   if (is.null(dir)) return(NA_integer_)
   n <- length(raw)
   for (r in seq_len(nrow(dir))) {
@@ -1294,83 +1125,6 @@ ivt_f2_slot_member_count <- function(raw, dir) {
   NA_integer_
 }
 
-# Recover the TRUE member count of a CHUNKED dimension whose codebook splits its
-# members into 256-member chunks stored across many directory blocks -- the older
-# `02 00 20 00` survey generation's large geography (the 1996 census / Census of
-# Agriculture: b34csd_1, EDDTAB16). `ivt_f2_slot_member_count()` returns only the
-# LARGEST single block (256), the first chunk, so a >256-member chunked dimension
-# reads capped at 256 and the layout under-spans the page directory. This is the
-# inverse of `ivt_f2_chunk_layout()`: the codebook lays each chunk down once per
-# attribute*language RUN, so with `R` runs the directory holds `R` copies of every
-# chunk -- `R` copies of the trailing PARTIAL chunk (< 256) and `R` copies of each
-# full 256 chunk. Hence `R` = how many times the (single) partial size occurs, the
-# chunk count = total member arrays / R, and the true member count is
-# `(n_chunks-1)*256 + partial`. The arithmetic is over-determined (three
-# consistency checks below), so a stray array or a non-chunked dimension yields NA
-# rather than a wrong count. Returns the recovered count (> 256) or NA. LOUD at the
-# call site (`canivt_chunked_count`) -- the count is INFERRED from the chunk-run
-# geometry, not read from a declared field.
-ivt_f2_slot_chunked_count <- function(raw, dir) {
-  if (is.null(dir)) return(NA_integer_)
-  sizes <- integer(0)
-  for (r in seq_len(nrow(dir))) {
-    e <- tryCatch(ivt_f2_dir_entry_members(raw, dir[r, "off"], dir[r, "len"]),
-                  error = function(e) NULL)
-    if (is.null(e)) next
-    v <- e$values[!is.na(e$values)]
-    if (length(v) >= 3L && !ivt_f2_is_ordinal(v)) sizes <- c(sizes, length(v))
-  }
-  full <- sum(sizes == 256L)
-  if (full < 2L) return(NA_integer_)            # 0 or 1 chunk: not a chunked dim
-  part <- sizes[sizes < 256L]
-  # exactly one trailing partial chunk (all its copies the same size); an exact
-  # multiple of 256 leaves no partial and cannot pin the tail -> decline
-  if (!length(part) || length(unique(part)) != 1L)
-    return(ivt_f2_slot_chunk_multiset(sizes))
-  psz <- part[1L]; R <- length(part)
-  if (R < 1L || length(sizes) %% R != 0L) return(NA_integer_)
-  n_chunks <- length(sizes) %/% R
-  if (full %% R != 0L || full %/% R != n_chunks - 1L) return(NA_integer_)
-  (n_chunks - 1L) * 256L + psz
-}
-
-# The same chunk-run arithmetic where the run carries MORE THAN ONE partial
-# chunk, so the "one trailing partial pins the tail" shortcut above cannot fire.
-# `SP_VB0LLW_PROVSIC4dec1997`'s SIC-4 industry dimension writes its 1,255 members
-# as `[94][256][256][256][256][137]` -- a LEADING partial (the "Total" + first
-# division) as well as a trailing one. The run is still laid down once per
-# attribute*language copy, so the multiset of array lengths must partition into
-# `R` IDENTICAL runs: every distinct size occurs a multiple of `R` times, and the
-# per-copy count is the size-weighted sum of those quotients. `R` is taken as the
-# gcd of the multiplicities and required to be >= 2 (a bilingual codebook), which
-# is what makes the partition an over-determined measurement rather than a guess:
-# a dimension with a lone odd array, or a monolingual run, declines here and stays
-# with the shortcut's verdict. Returns the recovered count (> 256) or NA. LOUD at
-# the call site (`canivt_chunked_count`).
-ivt_f2_slot_chunk_multiset <- function(sizes) {
-  if (!length(sizes)) return(NA_integer_)
-  tab <- table(sizes)
-  mult <- as.integer(tab)
-  szv <- as.integer(names(tab))
-  R <- ivt_gcd(mult)
-  if (is.na(R) || R < 2L) return(NA_integer_)
-  per <- mult %/% R
-  if (sum(per[szv == 256L]) < 2L) return(NA_integer_)  # < 2 full chunks: not chunked
-  if (!any(per[szv < 256L] > 0L)) return(NA_integer_)  # no partial: tail unpinned
-  cnt <- sum(szv * per)
-  if (cnt <= 256L) return(NA_integer_)
-  as.integer(cnt)
-}
-
-# gcd over a vector of positive integers.
-ivt_gcd <- function(x) {
-  x <- as.integer(x[!is.na(x) & x > 0L])
-  if (!length(x)) return(NA_integer_)
-  g <- x[1L]
-  for (v in x[-1L]) { while (v) { r <- v; v <- g %% v; g <- r } }
-  as.integer(g)
-}
-
 # The member CODES of a survey-generation code-array block (`81 02 <alloc> 00
 # <b5> 00`, b5 not one of the schema/name/time sub-markers): the trailing Pascal
 # run whose end is closest to the block end (a stray run inside the binary
@@ -1412,17 +1166,20 @@ ivt_f2_code_array_members <- function(raw, dir) {
   NULL
 }
 
-# The number of populated header slot-directory entries (dimension 1 .. n): a
-# leading run of slots with a plausible pointer and entry count, stopping at the
-# first null / garbage slot (dims past the real dimensions carry random data).
-# Shared by the slot-table descriptor builders.
-ivt_f2_slot_ndim <- function(slots) {
-  if (is.null(slots)) return(0L)
-  ok <- vapply(slots, function(s) !is.na(s$ptr) && s$ptr > 0L &&
-                 !is.na(s$n_entries) && s$n_entries > 0L && s$n_entries < 1e6L,
-               logical(1))
-  if (!length(ok) || !ok[1L]) return(0L)
-  z <- which(!ok); if (length(z)) z[1L] - 1L else length(ok)
+# The number of populated dimension slots (dimension 1 .. n): the leading run
+# of slot records with a pointer and an entry count, stopping at the first empty
+# one. Deliberately looser than `ivt_slot()`'s gate: a populated slot that does
+# not resolve must make the descriptor build DECLINE, not shorten it.
+ivt_f2_slot_ndim <- function(raw) {
+  n <- 0L
+  for (k in seq_len(32L)) {
+    o <- ivt_slot_offset(raw, IVT_SLOT_DIM0 + k - 1L)
+    if (is.na(o)) break
+    ptr <- rd_u32(raw, o); ne <- rd_u32(raw, o + 8L)
+    if (is.na(ptr) || ptr < 1 || is.na(ne) || ne < 1 || ne >= 1e6) break
+    n <- k
+  }
+  n
 }
 
 # The bilingual dimension NAME from a `02 00 20 00` survey dimension's codebook
@@ -1512,34 +1269,17 @@ ivt_f2_02_schema_name <- function(raw, dir) {
 # caller falls back to the generic descriptor walk). LOUD: a metadata-rebuilt
 # descriptor is not the file's own descriptor block.
 ivt_f2_descriptor_02 <- function(raw) {
-  slots <- ivt_f2_dim_slots(raw, m = 32L)
-  ndim <- ivt_f2_slot_ndim(slots)
+  ndim <- ivt_f2_slot_ndim(raw)
   if (ndim < 1L) return(NULL)
-  dims <- vector("list", ndim); unsized <- integer(0)
+  dims <- vector("list", ndim)
   for (k in seq_len(ndim)) {
-    dir <- ivt_f2_dim_dir(raw, k, slots)
+    dir <- ivt_f2_dim_dir(raw, k)
     if (is.null(dir)) return(NULL)
     cnt <- ivt_f2_slot_member_count(raw, dir)
-    # A CHUNKED dimension (large geography) reads capped at one 256-member chunk;
-    # recover the true count from the chunk-run geometry (inverse of the codebook
-    # chunk layout). Fires only when capped exactly at 256 and a >256 count is
-    # recoverable, so it never touches a single-chunk dimension.
-    # A dimension whose `Code` field declares its members (adopted below) has
-    # no use for that arithmetic.
-    if (!is.na(cnt) && cnt == 256L && is.null(ivt_f2_dim_code_slots(raw, k))) {
-      cc <- ivt_f2_slot_chunked_count(raw, dir)
-      if (!is.na(cc) && cc > 256L) {
-        ivt_fallback(sprintf(paste(
-          "Dimension %d has a chunked codebook capped at one 256-member block; its",
-          "true member count (%d) was recovered from the chunk-run geometry."), k, cc),
-          class = "canivt_chunked_count")
-        cnt <- cc
-      }
-    }
     nm <- ivt_f2_02_name_marker(raw, dir)
     if (is.na(nm)) nm <- ivt_f2_02_schema_name(raw, dir)
-    if (is.na(cnt) || cnt < 1L) { cnt <- NA_integer_; unsized <- c(unsized, k) }
-    dims[[k]] <- list(name = nm, count = as.integer(cnt), type = 0L, double01 = FALSE)
+    if (is.na(cnt) || cnt < 1L) cnt <- NA_integer_
+    dims[[k]] <- list(name = nm, count = as.integer(cnt), type = 0L)
     # a time-series member table can place its members at non-contiguous SLOTS
     # (deleted holes); carry the slot positions so the layout addresses the
     # bitmap by slot while member ids stay compact
@@ -1551,46 +1291,16 @@ ivt_f2_descriptor_02 <- function(raw) {
   # The dimension's own `Code` field is the declaration (`fields.R`): where it
   # parses, its live slots ARE the members, whatever the member-array lengths
   # above suggested.
-  dims <- ivt_f2_dim_slot_declared(raw, dims, slots)
-  unsized <- which(vapply(dims, function(d) is.na(d$count), logical(1)))
-  # A reference-period / time dimension sometimes carries NO member array in its
-  # codebook (no code list, no labels -- just a field-schema block), so its count
-  # is absent from the metadata. It is recoverable from the VALUE DATA: the count
-  # that makes the stored value pages self-consistent (extent- and capacity-exact
-  # against the page directory, `ivt_page_preflight()`). Probe the plausible small
-  # counts and adopt the one that uniquely validates; decline (return NULL, fall
-  # back to the generic walk) when none or several do, or when more than one
-  # dimension is unsized (two unknowns cannot be separated). LOUD -- the count
-  # came from the value layout, not the codebook.
-  if (length(unsized) == 1L) {
-    k <- unsized; ok <- integer(0)
-    for (c in 1:48L) {
-      cand <- dims; cand[[k]]$count <- c
-      # speculative: most candidate counts are wrong, so muffle any fallback the
-      # trial layout fires (e.g. geo-by-name) -- the adopted count re-reads loud.
-      lay <- ivt_quietly(tryCatch(ivt_layout_impl(raw, list(n_dim = ndim, dims = cand)),
-                                  error = function(e) NULL))
-      if (is.null(lay)) next
-      if (isTRUE(tryCatch(ivt_page_preflight(raw, lay), error = function(e) FALSE)))
-        ok <- c(ok, c)
-    }
-    if (length(ok) != 1L) return(NULL)
-    dims[[k]]$count <- ok
-    ivt_fallback(sprintf(paste(
-      "Dimension %d (\"%s\") carries no member array in its codebook; its member",
-      "count (%d) was recovered from the value-page layout (the unique count that",
-      "the stored pages validate against)."), k,
-      if (is.na(dims[[k]]$name)) "?" else dims[[k]]$name, ok),
-      class = "canivt_descriptor_02_probe")
-  } else if (length(unsized) > 1L) {
-    return(NULL)
-  }
+  dims <- ivt_f2_dim_slot_declared(raw, dims)
+  # A dimension with no member array and no declaration has no count, and the
+  # file is refused. (A probe that sized one such dimension from the value-page
+  # layout was removed 2026-12-04: no corpus file reached it.)
+  if (any(vapply(dims, function(d) is.na(d$count), logical(1)))) return(NULL)
   # This is the DESIGNED read for the generation, not a fallback: the container
   # byte gates it up front, and every count and name above came from the file's
-  # own slot table and codebook blocks -- so it is quiet. Only the value-layout
-  # count probe (above) is a heuristic and warns. `gen02` tags the descriptor so
-  # downstream metadata reads know they are on the survey generation's designed
-  # path too.
+  # own slot table and codebook blocks -- so it is quiet. `gen02` tags the
+  # descriptor so downstream metadata reads know they are on the survey
+  # generation's designed path too.
   list(n_dim = ndim, dims = dims, title = NA_character_, gen02 = TRUE)
 }
 

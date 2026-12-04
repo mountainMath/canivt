@@ -120,9 +120,8 @@ test_that("the header dimension slot table drives labels and footnotes", {
   # one 14-byte slot per descriptor dimension at @824 + 14*(k-1); each resolves
   # to that dimension's block directory (dictionary, ordinals, doubled-name
   # marker, EN/FR member blocks, footnotes), validated by the slot's entry count.
-  slots <- ivt_f2_dim_slots(raw)
-  expect_equal(length(slots), 7L)
-  expect_equal(nrow(ivt_f2_dim_dir(raw, 1L, slots)), 58L)   # geography codebook
+  expect_equal(ivt_f2_slot_ndim(raw), 7L)
+  expect_equal(nrow(ivt_f2_dim_dir(raw, 1L)), 58L)   # geography codebook
   lab <- ivt_f2_dim_dir_labels(raw)
   expect_null(lab[[1L]])
   expect_equal(vapply(lab[-1L], function(x) length(x$en), 1L),

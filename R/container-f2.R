@@ -1,31 +1,10 @@
-#' IVT container family 2: single contiguous page directory
-#'
-#' The second Beyond 20/20 container family (e.g. the 2021 table 98-10-0023,
-#' Age x Gender) shares the `04 00 20 00` signature but, unlike family 1
-#' (per-geography page directories at a fixed stride), stores **one contiguous
-#' page directory** of 8-byte records `[u32 page_offset][u16 size][u16 size]`.
-#' The directory is in **geography member-id order** and each page holds a fixed
-#' block of `IVT_F2_GEOS_PER_PAGE` geographies. A page is
-#' `[4-byte marker][presence section][trailer][dense value run]`:
-#'
-#' - marker `88 01 20 08` (plain) or `a8 01 41 08` (the `0xa8` variant);
-#' - presence section = `IVT_F2_GEOS_PER_PAGE` x 64-byte records, one per geo,
-#'   in value-run order (see `decode-f2.R` for the byte-pair-swap decode);
-#' - trailer: a short `0xFF` run whose length depends on the marker, so the dense
-#'   value run starts at `page_offset + 264` (`88`) or `+ 270` (`a8`);
-#' - value run: dense little-endian float64, one per present cell, in the same
-#'   order as the presence records.
-#'
-#' @keywords internal
-#' @noRd
-NULL
-
-# Default geos-per-page for the original 3-dimension reference tables
-# (98-10-0023, 1003011: 4 geos/page). It is *computed* per file from the header
-# descriptor (`ivt_f2_geos_per_page()`; the presence-record size comes from
-# `ivt_f2_bit_layout()`) so arbitrary-dimension tables decode; this remains only
-# as the fallback when the descriptor is unavailable.
-IVT_F2_GEOS_PER_PAGE <- 4L
+# The page directory's entries and the page-marker byte model.
+#
+# The page directory (`ivt_page_dir()`, slots.R) is one table of 8-byte records
+# `[u32 page_offset][u16 size][u16 size]`; a page is
+# `[4-byte marker][presence record][index][value run][cell-status tail]`
+# (decode.R, status.R). Which entry holds which coordinates is the layout's
+# business (`ivt_layout()`), never a fixed geographies-per-page.
 
 # A family-2 page marker is `[b0] 01 [b2] [b3]` where b0's high nibble is 0x8 or
 # 0xa (the plain vs 0xFF-run variants, as in family 1) and its low nibble is the
@@ -96,63 +75,4 @@ ivt_dir_entry <- function(raw, o, n = length(raw)) {
   is02 <- as.integer(raw[1L]) == 0x02L
   if (s1 != s2 && !is02 && abs(s1 - s2) > 256L) return(NULL)
   list(off = off, size = min(s1, s2), marker = ivt_f2_is_marker(raw, off))
-}
-
-# A directory record is valid when both size fields agree, the size is positive,
-# and the offset points at a page marker past the fixed header region. (The
-# floor used to be a hard-coded 1e5, a content guess from the big census files;
-# it silently truncated the directory of small files -- 98-400-X2016387's pages
-# start at ~7 KB, so the perfectly valid header pointer was rejected and the
-# marker-scan fallback found only the 6 of 22 pages above 100 KB.)
-ivt_f2_entry_valid <- function(raw, o, n) {
-  e <- ivt_dir_entry(raw, o, n)
-  !is.null(e) && e$marker && e$off >= 1024L
-}
-
-# The page directory as the file declares it (slot 1 of the header slot table,
-# `ivt_page_dir()`): every one of its `n` entry slots that holds a page. Returns
-# list(lo, hi, offsets, n_pages, n) -- `lo`/`hi` the byte offsets of the first
-# and last populated entry, `n` the declared slot count -- or NULL when the file
-# declares no page directory or it holds no page.
-#
-# Nothing is searched for and nothing is grown: unwritten slots (a suppressed
-# geography, a dimension whose live slots start above 0) are simply not pages,
-# wherever in the directory they fall.
-ivt_f2_find_directory <- function(raw)
-  ivt_memo(raw, "find_directory", function() ivt_f2_find_directory_impl(raw))
-
-ivt_f2_find_directory_impl <- function(raw) {
-  pd <- ivt_page_dir(raw)
-  if (is.null(pd)) return(NULL)
-  n <- length(raw)
-  o <- pd$base + 8L * (seq_len(pd$n) - 1L)
-  ok <- vapply(o, function(x) ivt_f2_entry_valid(raw, x, n), logical(1))
-  if (!any(ok)) return(NULL)
-  o <- o[ok]
-  offsets <- vapply(o, function(x) rd_u32(raw, x), numeric(1))
-  list(lo = o[1L], hi = o[length(o)], offsets = offsets,
-       n_pages = length(offsets), n = pd$n)
-}
-
-# Geographies per page = geography member count / page count. Each contiguous
-# page holds a fixed block of geographies; the block size is 4 for the 3-dimension
-# reference tables and 2 for the 4-dimension 98-10-0129, so it must be computed,
-# not assumed. Falls back to the historical default if the descriptor is absent.
-ivt_f2_geos_per_page <- function(raw, dir = NULL) {
-  if (is.null(dir)) dir <- ivt_f2_find_directory(raw)
-  if (is.null(dir) || dir$n_pages == 0L) return(IVT_F2_GEOS_PER_PAGE)
-  gc <- ivt_f2_geo_count(raw)
-  if (is.na(gc)) return(IVT_F2_GEOS_PER_PAGE)
-  as.integer(round(gc / dir$n_pages))
-}
-
-# Number of geographies in a family-2 file. Prefer the header descriptor's
-# geography member count (reliable for any dimensionality); fall back to
-# page count * geos-per-page.
-ivt_f2_geography_count <- function(raw, dir = NULL) {
-  gc <- ivt_f2_geo_count(raw)
-  if (!is.na(gc)) return(gc)
-  if (is.null(dir)) dir <- ivt_f2_find_directory(raw)
-  if (is.null(dir)) return(0L)
-  dir$n_pages * ivt_f2_geos_per_page(raw, dir)
 }

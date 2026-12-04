@@ -197,7 +197,7 @@ exhaustive: a dimension's codebook *is* exactly this enumerated set of blocks, a
   **12 entries / 1 member**, Year = **4 entries / 1 member**. The member count comes
   from the **descriptor** (correct for ordinary dimensions), reconciled against the
   actual member *array* when the descriptor framing is ambiguous
-  (`ivt_f2_dir_member_count()` counts the records inside the `01 01`/`81 01` block) —
+  (historically; since 2026-12-03 the `Code` column declares the members) —
   **never** from `n_entries`. Feeding `n_entries` in as the count mis-nests the
   layout (the first UCR attempt decoded 24 garbage cells against a 30-bit presence
   record).
@@ -232,11 +232,10 @@ fully decoded):
   but some exports store it **larger**: the 1991 profiles round it up to a 4-byte
   boundary (`len2 = 4·ceil(len/4)`), and the 2006 custom-order crosstabs
   (`cro0172986_ct.7/8`) store an outright larger capacity (content 3024 →
-  allocation 3078, 367 → 903). `ivt_f2_read_dir_at()` uses `len2 == len ||
-  len2 == 4·ceil(len/4)` as its default end-of-table sentinel (a stricter rule
-  that random trailing bytes rarely satisfy) and only admits any `len2 >= len` in
-  its bounded `relaxed` mode (`ivt_f2_dim_dir()`, capped to the slot's declared
-  entry count). The content length is always the first field.
+  allocation 3078, 367 → 903). No sentinel is needed to end such a directory: its slot record
+  declares the entry count (`ivt_slot_dir()`), and `ivt_f2_dim_dir()` reads
+  exactly that many entries, admitting any `len2 >= len`. The content length
+  is always the first field.
 - **Per-page header bytes.** The page marker is `[b0] 01 [b2] [b3]` with the value-
   width in `b0`'s low nibble and `b3 ∈ {08..0e}` (a ZERO high nibble in `b0`
   is the dense variant — bytes 3–4 are then a u16 value count, see "Dense pages"
@@ -975,9 +974,9 @@ the corpus (#9): no block starts within 128 bytes of the pointer (174 tables put
 the first block exactly at +128), every non-null entry among the 16 is
 well-formed, and what follows the 16th is not an entry (on 1003011 a "17th"
 would point at offset 721153, length 1). `ivt_f2_master_dir()` therefore reads
-exactly `IVT_MASTER_SLOTS = 16` entries, relaxed: a null slot is skipped and a
-`used < allocated` entry is kept like any other, where the page directory's
-sentinel rule would stop at it.
+exactly the 16 entries its slot record (slot 0) declares: a null slot is
+skipped and a `used < allocated` entry is kept like any other, where the page
+directory's sentinel rule would stop at it.
 
 The older reader stopped at the first entry whose two u16s differed, the page
 directory's end-of-table sentinel. In the master directory that is an ordinary
@@ -1377,10 +1376,10 @@ things differ, all confined to how the **descriptor** and **codebook** are read:
    from the `81 02 02 00 56 00` bilingual name marker, falling back to a named
    schema field (`81 02 <n> 00 22 00`) then the descriptor's doubled reference
    name. A reference/time dimension with **no member array at all** (see below)
-   is sized by probing which small candidate count makes the value-page layout
-   validate (`ivt_page_preflight()`); this probe is the one part of the
-   generation's read that still warns loudly (`canivt_descriptor_02_probe`) if
-   it cannot disambiguate.
+   was once sized by probing which small candidate count makes the value-page
+   layout validate; with the declared reads in place no corpus file reaches
+   that probe (`canivt_descriptor_02_probe`), and it was deleted 2026-12-04 —
+   an unsizable dimension is a refusal.
 2. **Usually no geography dimension.** On 31 of the 34 files this generation's
    `REGION`/`GEOGRAPHY` dimension carries no geographic identifiers (no
    identifier, level or geocode column, no `"name (code)"` label) — it is
@@ -1616,14 +1615,14 @@ chunk is caught against the file's own declared count rather than trusted blindl
 
 | component | carries over? |
 |---|---|
-| `ivt_family()` / `ivt_f2_find_directory()` (container detection) | **yes** — 1991 is detected as family 2, directory found (10,465 pages, marker `82 01 80 08`) |
+| `ivt_family()` / `ivt_f2_find_directory()` (container detection; the latter removed 2026-12-04 — the directory is declared, `ivt_page_dir()`) | **yes** — 1991 is detected as family 2, directory found (10,465 pages, marker `82 01 80 08`) |
 | `ivt_find_member_blocks()` (Pascal block scanner) | **yes** — reused unchanged |
 | first-appearance de-dup → member order | **yes** — concept reused (GEOUID instead of DGUID) |
 | the DGUID pattern scan (removed 2026-12-03) | **no** — pre-DGUID, returns empty |
 | the slotted DGUID-anchored group parser (removed 2026-12-03) | **no** — 1991 packs name+code+flag into one block, so a much simpler inline parser is used |
 | bilingual handling | **new** — 1991 names are one `"EN | FR"` string; 2021 stores EN and FR as separate blocks |
 | `ivt_f2_descriptor()` (header dimension metadata) | **yes** — same descriptor in both; gives 1991 its dimension counts/names/title without a Variable List |
-| `ivt_f2_dim_member_labels()` (Age/Sex labels) | **yes, unchanged** — 1991 Age(110)/Sex(3) labels decode exact (EN block precedes the `1..n` ordinal, same as 2021) |
+| `ivt_f2_dim_member_labels()` (Age/Sex labels; removed 2026-12-04 — labels are read by slot from the field dictionary) | **yes, unchanged** — 1991 Age(110)/Sex(3) labels decode exact (EN block precedes the `1..n` ordinal, same as 2021) |
 - **Value codec — same as 2021, PORTED to canivt and validated.** Dense little-
   endian integers, age-major / sex-inner (`[Total, Male, Female]` per age). Cell
   width is per-page via the marker low nibble: `0x84` → int32 (vstart 268), `0x82`
@@ -1771,7 +1770,8 @@ every value, float64 and int16). The complete spec:
   directory is in **geography member-id order**, and each entry is a page holding a
   fixed **4 geographies** → 15,851 × 4 = 63,404 geos. Locate the directory by
   finding any page marker and the record that points at it, then growing the
-  maximal contiguous run of valid records (`ivt_f2_find_directory`).
+  maximal contiguous run of valid records (how it was first located; the
+  directory is a declared header slot — `ivt_page_dir()`, see "The header slot table").
 - **Page markers and the value-type code.** Markers are `[b0] 01 [b2] [b3]` with
   `b0` ∈ `{0x82,0x84,0x88,0xa2,0xa4,0xa8}` and `b3` ∈ `{0x08,0x09,0x0a,0x0c}`. The
   marker's **low nibble is the value-width code** (exactly the per-table type marker

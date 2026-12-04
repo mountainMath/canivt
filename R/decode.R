@@ -105,132 +105,6 @@ ivt_value_trailer <- function(b0, b2, b3 = 0x08L) {
   2L * (b2 %/% 16L) + 2L * as.integer(bitwAnd(b2, 0x0FL) > 0L) + head
 }
 
-# THE CONTAINER IS THE THIRD COUNT WITNESS. The descriptor states each dimension's
-# member count and the codebook states it again (`ivt_f2_dim_count_reconcile()`);
-# the PAGE DIRECTORY states it a third time, and it is the only witness that
-# cannot be short: a member with data has a page, and that page has a directory
-# entry at the index the nesting puts it. So when the entry ONE PAST the
-# outermost dimension's declared extent still resolves to a page that decodes
-# with data, the declared count is short -- those cells exist in the file and
-# would otherwise be silently dropped.
-#
-# The Business-Register `CDCSDNAIC3dec2006` is the case in point: its CD/CSD
-# record declares 5,914 members, its codebook holds 5,927 label records, and the
-# directory carries decodable pages through geography 5,927 and exactly one
-# entry of zeroes after -- the 13 missing members are BC's last census divisions
-# and the three territories'. (Validated: with the container's count every
-# census division equals the sum of its census subdivisions, 142,948 rows exact.)
-#
-# Gated hard, because a directory legitimately holds EMPTY pages in the slots
-# past the real counts (the padding to the declared slot allocation):
-#   * only the OUTERMOST paged dimension -- the one whose entries are strided
-#     furthest apart -- is probed, where an extension cannot be confused with an
-#     inner dimension's padding;
-#   * each probed entry must be a real page that DECODES AND CARRIES CELLS under
-#     the same layout, so allocation slack (empty pages) stops the walk at once;
-#   * the walk is contiguous from the declared extent and capped at the level's
-#     power-of-two allocation -- it can only RAISE a count, never lower one.
-# LOUD (`canivt_container_count`).
-ivt_dir_outer_count <- function(raw, dims) {
-  lay <- tryCatch(ivt_layout_impl(raw, d = list(dims = dims)), error = function(e) NULL)
-  if (is.null(lay)) return(NULL)
-  t <- length(lay$ent_counts)
-  # t == 1 means the only paged level is the straddle dimension's WINDOW level,
-  # whose entries count windows, not members -- not a member-count witness.
-  if (t < 2L) return(NULL)
-  jo <- lay$ent_idx[t]                       # the outermost paged dimension
-  n0 <- as.integer(lay$ent_counts[t]); stride <- as.numeric(lay$estride[t])
-  if (is.na(n0) || n0 < 1L || !is.finite(stride) || stride < 1) return(NULL)
-  if (!identical(as.integer(lay$counts[jo]), n0)) return(NULL)   # slot holes: leave alone
-  cap <- ivt_f2_nextpow2(n0)                 # the level's own allocated capacity
-  if (cap <= n0) return(NULL)
-  idx0 <- tryCatch(ivt_idx0(raw), error = function(e) NA_integer_)
-  if (is.na(idx0)) return(NULL)
-  n <- length(raw); got <- n0
-  # Scan the whole allocated capacity and take the LAST member with data. The walk
-  # cannot stop at the first gap: a geography with no stored cells (wholly
-  # suppressed, or simply empty) is a real member whose entry is zero or a minimal
-  # empty page, and `CDCSDNAIC3dec2006` has two of those inside its 13 undeclared
-  # members. Only entries that DECODE AND CARRY CELLS extend the count; everything
-  # between is skipped, and a garbage entry (an offset that cannot be a page) ends
-  # the scan.
-  dn <- ivt_dir_n(raw)
-  for (i in n0:(cap - 1L)) {
-    k <- i * stride
-    if (!ivt_entry_addressable(k, idx0) || k >= dn) break
-    o <- idx0 + 8L * as.integer(k)
-    if (o + 8L > n) break
-    off <- rd_u32(raw, o); size <- rd_u16(raw, o + 4L)
-    if (is.na(off) || is.na(size)) break
-    if (off == 0L || size == 0L) next                      # unallocated slot
-    if (off < 1L || size < 4L || off + size > n) break     # not a page: stop
-    pg <- tryCatch(ivt_quietly(ivt_decode_page(raw, off, lay, size)),
-                   error = function(e) NULL)
-    if (!is.null(pg) && nrow(pg$tuples)) got <- i + 1L
-  }
-  if (got > n0) list(dim = jo, count = as.integer(got)) else NULL
-}
-
-# DOES THE CONTAINER CONTRADICT THESE COUNTS? The veto half of the container
-# witness. `ivt_dir_outer_count()` above can only RAISE a count; this asks the
-# opposite question of a count some heuristic proposes (the chunk-run recovery in
-# `ivt_f2_dim_count_reconcile()`): can the pages the file actually wrote be read
-# under it at all? Two statements, both the file's own:
-#
-#   * the detection gate (`ivt_page_preflight()`) -- page extents, capacity and
-#     the directory spanning the entry cartesian;
-#   * the straddle dimension's LAST WINDOW. A window holds `ipc` positions and
-#     the last one only `count - (windows - 1) * ipc` real members; the positions
-#     after that are padding, where nothing can be stored. A value there has no
-#     member to belong to, so the count -- and with it the window count the
-#     whole directory nesting hangs off -- is wrong.
-#
-# The 1981 CT profiles are the case in point: 97-570-X1981006 / -007 declare
-# 3,338 geographies, i.e. two 2048-position windows per characteristic, and
-# their directories hold exactly `2 * members` contiguous entries. Read as
-# 6,666 geographies (four windows) every second entry lands in window 3, whose
-# pages then carry ~1,275 values against 522 real positions.
-#
-# Returns TRUE on a contradiction, FALSE when the sampled pages are consistent
-# (up to `max_pages` non-empty last-window pages). A straddle addressed through
-# a declared slot map is not judged by its tail (holes are tallied by the
-# decode, `canivt_slot_hole`).
-ivt_count_contradicted <- function(raw, dims, max_pages = 64L) {
-  # a probe: the fallbacks the layout raises are re-raised by the real read
-  lay <- tryCatch(ivt_quietly(ivt_layout_impl(raw, d = list(dims = dims))),
-                  error = function(e) NULL)
-  if (is.null(lay)) return(TRUE)
-  ok <-tryCatch(ivt_quietly(ivt_page_preflight(raw, lay)), error = function(e) FALSE)
-  if (!isTRUE(ok)) return(TRUE)
-  js <- lay$straddle
-  if (!is.null(lay$slot_pos[[js]])) return(FALSE)
-  win <- as.integer(lay$ent_counts[1L]); ipc1 <- as.integer(lay$ipc[1L])
-  last <- as.integer(lay$counts[js]) - (win - 1L) * ipc1   # real positions, last window
-  if (last >= ipc1) return(FALSE)                            # no padding tail to test
-  idx0 <- tryCatch(ivt_idx0(raw), error = function(e) NA_integer_)
-  if (is.na(idx0)) return(TRUE)
-  n <- length(raw); ne <- length(lay$ent_counts)
-  outer_n <- if (ne > 1L) prod(as.numeric(lay$ent_counts[-1L])) else 1
-  seen <- 0L
-  for (i in seq_len(min(outer_n, 4096)) - 1L) {
-    k <- (win - 1) * as.numeric(lay$estride[1L]); r <- i
-    if (ne > 1L) for (t in 2:ne) {                 # mixed-radix outer coordinate
-      k <- k + (r %% lay$ent_counts[t]) * as.numeric(lay$estride[t])
-      r <- r %/% lay$ent_counts[t]
-    }
-    if (!ivt_entry_addressable(k, idx0)) break
-    en <- ivt_dir_entry(raw, idx0 + 8L * as.integer(k), n)
-    if (is.null(en) || !en$marker) next
-    pg <- tryCatch(ivt_quietly(ivt_decode_page(raw, en$off, lay, en$size)),
-                   error = function(e) NULL)
-    if (is.null(pg) || !nrow(pg$tuples)) next
-    if (any(pg$tuples[, 1L] > last)) return(TRUE)
-    seen <- seen + 1L
-    if (seen >= max_pages) break
-  }
-  FALSE
-}
-
 # Derive the full layout from the header descriptor: how the dimensions split into
 # in-page / straddle / paged roles, the in-page presence bit grid, the directory
 # entry strides, and the per-page presence record size. Geography is dimension 1
@@ -282,16 +156,12 @@ ivt_layout_impl <- function(raw, d = NULL) {
   # member-code / time-table block (`ivt_f2_dim_slot_alloc()`), which states
   # the same thing but is capped at one 1024-slot chunk; and a declaration that
   # cannot hold the members is not believed -- `pad` then falls back to the
-  # extent (nextpow2-padded by the nesting below). `slots_tbl` is passed down
-  # so the read never re-enters the descriptor parse.
+  # extent (nextpow2-padded by the nesting below).
   bits <- ivt_f2_dim_bits(raw, m)
   alloc <- if (is.null(bits)) rep(NA_integer_, m) else as.integer(2^bits)
   alloc[!is.na(alloc) & alloc < ext] <- NA_integer_
-  if (anyNA(alloc)) {
-    slots_tbl <- ivt_f2_dim_slots(raw, m = m)
-    for (j in which(is.na(alloc)))
-      alloc[j] <- ivt_f2_dim_slot_alloc(raw, j, ext[j], slots_tbl)
-  }
+  for (j in which(is.na(alloc)))
+    alloc[j] <- ivt_f2_dim_slot_alloc(raw, j, ext[j])
   pad <- ifelse(is.na(alloc), ext, alloc)
 
   # Nest innermost (dim m) outward; find the dimension that overflows the record.

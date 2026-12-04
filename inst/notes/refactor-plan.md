@@ -11,7 +11,7 @@ Every step was gated on the same net: the corpus ledger
 (`CANIVT_CORPUS_TESTS=1`, exact cell counts *and* that known fallbacks still
 warn) FAIL 0, plus the geography snapshot (§7.1) `identical()`.
 
-## 0. The declared container — DONE (2026-12-03), four items OPEN
+## 0. The declared container — DONE (2026-12-03 / 12-04)
 
 Done: header slot table (`slots.R`), record `bits` geometry, `Code`-column
 member declaration and slot-addressed data-dimension labels (`fields.R`);
@@ -24,18 +24,31 @@ functions they name are mostly gone.
 
 Open:
 
-1. **The eight undeclared dimensions** (six are geographies, read loud at
-   slots `1..n` — `canivt_geo_undeclared`) and the three hidden-member NAICS
-   axes (`coverage.md`, "The declared container") — once settled,
-   `ivt_f2_slot_chunked_count()`, `ivt_f2_slot_chunk_multiset()`, the chunk
-   veto and the container count witness lose their last callers.
-2. **Still reached, so kept** (corpus files reaching each, measured):
-   `ivt_f2_dim_slot_expand()` 158, `ivt_f2_dim_dir_label1()` 33 (dimensions
-   whose label read declines — time dimensions, EDDTAB16's attribute table),
-   `ivt_f2_dir_entry_members()` 192 (the count reconcile's member-array
-   witness), `ivt_f2_dim_slot_alloc()` 8. Each goes when item 1 removes its
-   caller.
-3. `ivt_f2_dim_dir()` → `ivt_slot_dir()` (same matrix, one implementation).
+1. **Undeclared dimensions and the fallback count witnesses — DONE
+   (2026-12-04).** Re-measured over 193 files: 833 of 834 dimensions declare
+   their members (the one left is 00040231's 1-member `Date`), and none of
+   `canivt_chunked_count`, `canivt_underdeclared_count`, `canivt_zero_count`,
+   `canivt_container_count`, `canivt_deleted_slot` fired. Deleted:
+   `ivt_f2_slot_chunked_count()`, `ivt_f2_slot_chunk_multiset()`,
+   `ivt_f2_dim_count_chunk_veto()`, `ivt_count_contradicted()`,
+   `ivt_f2_dim_count_container()`, `ivt_dir_outer_count()`,
+   `ivt_f2_dim_slot_expand()`, `ivt_f2_dir_member_count()`, the `02`
+   generation's 256-chunk recovery, and the label scans
+   (`ivt_f2_dim_member_labels()`, `ivt_f2_marker_labels()`,
+   `ivt_f2_varlist_members()`, `ivt_f2_is_ordinal()`); with them
+   `ivt_f2_find_directory()` and its per-page geography helpers, which only
+   tests still called. `ivt_f2_dim_count_reconcile()` is now
+   `ivt_f2_dim_slot_declared()` alone. Also the `02` generation's value-layout count probe
+   (`canivt_descriptor_02_probe`). `R/` went from 12,098 to 11,050 lines.
+2. **Still reached, so kept**: `ivt_f2_dim_dir_label1()` (dimensions whose
+   dictionary label read declines — time dimensions, EDDTAB16's attribute
+   table), `ivt_f2_dim_slot_alloc()` (padding where a record's `bits` cannot
+   hold the members). Unreached by the corpus but kept, each a small guard on
+   a reached path: `ivt_f2_dim_dict_en_first()`,
+   `ivt_f2_label_lang_fallback()`, `ivt_f2_02_schema_name()`,
+   `ivt_skip_is_lost_page()` (a data-loss report, not a recovery).
+3. `ivt_f2_dim_dir()` → `ivt_slot_dir()` — **DONE (2026-12-04)**: one slot
+   reader (`slots.R`), `ivt_slot_blocks()` for a slot's block list.
    - **`ivt_f2_geographies()` is test-only since 2026-12-04**
      (`read_ivt(geo_attributes = )` removed; no caller in `R/`). Kept because
      the geography snapshot's `full_hash` and `test-decode-f2.R` read it.
@@ -82,15 +95,16 @@ Landed as `R/memo.R` — `ivt_memo(raw, key, compute)`, a single slot keyed by
 original's parse) — rather than a `ctx` argument threaded through ~40 signatures:
 same wins, no signature churn, internals stay directly callable with a plain raw
 vector. Memoized: `ivt_f2_descriptor`, `ivt_layout`, `ivt_f2_dim_dir` (per k),
-`ivt_f2_geo_dim_index`, `ivt_f2_geo_count`, `ivt_f2_geo_schema`,
-`ivt_f2_find_directory`.
+`ivt_f2_geo_dim_index`, `ivt_f2_geo_count`, `ivt_f2_geo_schema`
+(and `ivt_f2_find_directory`, deleted 2026-12-04).
 
 - **Warnings raised inside a memoized compute are recorded and REPLAYED on every
   hit**, so a warm cache is exactly as loud as a cold one; errors are never
   cached (strict stays strict). `read_ivt()`/`ivt_metadata()` clear the slot on
   exit.
-- `ivt_f2_dim_slots(raw, m =)` STAYS: it is what breaks the descriptor →
-  reconcile → slots cycle *while the descriptor compute is in flight*.
+- `ivt_f2_dim_slots()` is gone (2026-12-04): a dimension's directory is read
+  from the header slot table (`ivt_slot_dir()`), which needs no descriptor, so
+  there is no descriptor → reconcile → slots cycle left to break.
 - The memo made the gates free to consult, which exposed the real hot spot:
   `ivt_f2_geo_inline()`'s marker-region fallback scan had no schema gate, so
   every large schema'd table walked its multi-MB geography codebook through the

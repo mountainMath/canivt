@@ -141,21 +141,6 @@ test_that("a signature-only file with no decodable descriptor is rejected cleanl
   expect_true(is.na(ivt_family(raw)))
 })
 
-# ---- ordinal runs are bounded by the member count ---------------------------
-test_that("consecutive member CODES are not mistaken for an ordinal delimiter", {
-  # a genuine ordinal delimiter: positions within the member list
-  expect_true(ivt_f2_is_ordinal(c(1, 2, 3, 4), n = 100L))
-  expect_true(ivt_f2_is_ordinal(c(2049, 2050, 2051), n = 4096L))
-  # 2001 census DA codes: consecutive, but far beyond the member count
-  expect_false(ivt_f2_is_ordinal(c(35210433, 35210434, 35210435), n = 53488L))
-  # unbounded callers keep the old behaviour
-  expect_true(ivt_f2_is_ordinal(c(35210433, 35210434, 35210435)))
-  expect_true(ivt_f2_is_ordinal(c(35210433, 35210434, 35210435), n = NA_integer_))
-  # non-consecutive is never ordinal, bound or no bound
-  expect_false(ivt_f2_is_ordinal(c(1, 2, 4), n = 100L))
-  expect_false(ivt_f2_is_ordinal(c(1, 2), n = 100L))
-})
-
 # Issue #5: a data-style geography whose field dictionary declares a description
 # and a CODE ("Geography desc." | "Geography code" | "_Sort") is not an English /
 # French pair. The 1986 EA profiles used to surface the 8-digit EA identifier as

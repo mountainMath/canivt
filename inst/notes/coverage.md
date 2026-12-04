@@ -529,7 +529,7 @@ empty/tiny rather than quality-suppressed; 1991 has no 9-convention.
 
 The "variable section-pointer table" (~header bytes 690–1080) is the **primary
 anchor** for member labels, footnotes and the geography block directory
-(`ivt_f2_dim_slots()` / `ivt_f2_dim_dir()` / `ivt_f2_dim_dir_labels()` /
+(`ivt_slot_dir()` / `ivt_f2_dim_dir()` / `ivt_f2_dim_dir_labels()` /
 `ivt_f2_dir_footnotes()`; marker / tail-scan paths survive as fallbacks). Wiring
 validated byte-identical on all five reference tables, with footnotes now
 dimension-attributed and small family-1 metadata ~5× faster.
@@ -713,6 +713,9 @@ tables now resolve on the records block.
 Every `.ivt` in the corpus decodes — the refusal ledger is empty. What unlocked
 each lineage (narrative + validation records in
 [`decode-history.md`](decode-history.md)):
+
+*The count-witness and label-scan functions named in this table were deleted
+2026-12-04 — every one of these tables now reads from its declarations.*
 
 | lineage / example tables | what unlocked it |
 |---|---|
@@ -1289,11 +1292,46 @@ Still on the old paths, and why:
 - **Dimensions without a parsable `Code` column** — closed 2026-12-03 for seven
   of eight: the slot record was misread (code length capped at 12, the group
   pointer read as one byte), not the files undeclared. The one left is
-  00040231 dim 3 `Date`, a 1-member time table that declines.
+  00040231 dim 3 `Date`, a 1-member time table that declines. Since 2026-12-04
+  it is also reported without labels (`canivt_labels_undeclared`) — see "The
+  fallback count witnesses and label scans, removed" below.
 - **Geography** moved to the dictionary the same day — see "Geography read"
   above.
 - **Time dimensions** have no label column; their labels are generated from the
   time table's dates, as before.
+
+## [x] The fallback count witnesses and label scans, removed (2026-12-04)
+
+With member counts, slots and labels read from declarations, the recoveries
+behind them were re-measured over the 193-file corpus (function reach and the
+class of every warning raised, `read_ivt(missing = TRUE)` on each file):
+
+- **833 of 834 dimensions declare their members** (`Code` column or time
+  table). The one that does not is 00040231 dim 3 `Date`, 1 member.
+- **No count recovery supplied a value on any file**: `canivt_chunked_count`,
+  `canivt_underdeclared_count`, `canivt_zero_count`, `canivt_container_count`
+  and `canivt_deleted_slot` fired 0 times. Deleted: the declared-allocation
+  witness, the chunk run (`ivt_f2_slot_chunked_count()` /
+  `ivt_f2_slot_chunk_multiset()`), the chunk veto
+  (`ivt_f2_dim_count_chunk_veto()` / `ivt_count_contradicted()`), the
+  page-directory extension (`ivt_dir_outer_count()` /
+  `ivt_f2_dim_count_container()`), the deleted-slot margin
+  (`ivt_f2_dim_slot_expand()`), and the `02` generation's 256-chunk recovery.
+  `ivt_f2_dim_count_reconcile()` is `ivt_f2_dim_slot_declared()` alone.
+- **The whole-file label scans reached one dimension** — that same `Date` —
+  and returned `"P"`, a scan hit no declaration backs. Deleted
+  (`ivt_f2_dim_member_labels()`, `ivt_f2_marker_labels()`,
+  `ivt_f2_varlist_members()`, `ivt_f2_is_ordinal()`); a dimension whose own
+  directory yields no labels is reported without them, loudly
+  (`canivt_labels_undeclared`). Its member ids and cells are unchanged.
+- `ivt_f2_find_directory()` and its geographies-per-page helpers had no caller
+  left in `R/`; the tests that used them read `ivt_page_dir()` directly.
+
+Checked: every file's metadata is identical before and after except
+00040231's (the dropped `"P"`); the three corpus ledgers pass unchanged. The
+sections above that credit a lineage to one of these mechanisms record how the
+table was first cracked — the mechanism is gone, the declaration it was
+standing in for is what reads the table now.
 
 ## [x] The sub-A outer stride is a directory TILING (2026-07-26)
 

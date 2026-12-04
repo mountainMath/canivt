@@ -1,5 +1,17 @@
 # canivt (development version)
 
+* **The fallback count recoveries and label scans are removed.** Member
+  counts, slot positions and labels are read from each dimension's own
+  declaration; the recoveries that used to stand behind that read (the
+  chunk-run and allocation counts, the page-directory count extension and
+  veto, the deleted-slot margin, the whole-file label scans) supplied nothing
+  on any of the 193 corpus tables and are gone (about 1,000 lines). One
+  visible change: a data dimension whose directory declares no labels is now
+  reported without them, with a `canivt_labels_undeclared` warning, instead of
+  a scanned guess (one 1-member dimension in the corpus, `00040231`'s `Date`).
+  The classes `canivt_chunked_count`, `canivt_underdeclared_count`,
+  `canivt_zero_count`, `canivt_container_count` and `canivt_deleted_slot` no
+  longer exist.
 * **`geo_attributes` is removed** from `read_ivt()` and `get_statcan_ivt()`
   (breaking). Every table has carried its full geography attribute set on the
   default path since geography moved to the field dictionary; the argument

@@ -70,9 +70,9 @@ Check these first — most rejections in the last four sweeps were one of them:
 
 | symptom | usual cause | fix that landed |
 |---|---|---|
-| a dimension read as exactly **256** | count taken from a slot-directory member block, which caps at one 256-member chunk | `ivt_f2_slot_chunked_count()` via `ivt_f2_dim_count_reconcile()` (`canivt_chunked_count`) — recovers the true chunked count on both the generic and `02`-gen paths |
+| a dimension read as exactly **256** | count taken from a slot-directory member block, which caps at one 256-member chunk | historical — the chunk-run count was deleted 2026-12-04; the dimension's `Code` column declares its members (`ivt_f2_dim_slot_declared()`), so a 256 today means the declaration was not read |
 | descriptor short by one dimension | an unadmitted record framing (`01 02` reference-period facet; bare-`02` name separator; INVERTED records before the signature; prose bleeding into names) | historical — the byte walk and `ivt_f2_descriptor_from_slots()` were deleted 2026-12-03; the 82-byte records block (`records.R`) declares every dimension |
 | preflight rejects a plausible descriptor | exact-fit demanded on a page with a head block / allocation tail | exact fit only for `b2 == 0 && b3 == 08`; `≤` otherwise |
-| directory looks "doubled" | the dimension's **declared slot allocation** exceeds `nextpow2(count)`, or an interior **deleted member slot** leaves gaps | `ivt_f2_dim_slot_alloc()` pads to the declaration; `ivt_f2_dim_slot_expand()` for deleted slots (`canivt_deleted_slot`) |
+| directory looks "doubled" | the dimension's **declared slot allocation** exceeds `nextpow2(count)`, or an interior **deleted member slot** leaves gaps | the record's `bits` (else `ivt_f2_dim_slot_alloc()`) pads to the declaration; deleted slots come from the `Code` column's live bits (`ivt_f2_dim_slot_expand()` was deleted 2026-12-04) |
 | large `canivt_skipped_pages` count | sparse directory over-walked by the cartesian, resolving onto codebook bytes | `ivt_skip_is_lost_page()` — an entry counts only if its target validates as a page by geometry |
 | geography has no DGUID | uid-less custom field dictionary — there is nothing to resolve | route to the data-style reader (`canivt_geo_datadim`) |

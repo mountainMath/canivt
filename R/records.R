@@ -286,7 +286,7 @@ ivt_f2_namerec <- function(raw, off, end = NULL) {
 }
 
 # The dimensions as the records block declares them: a list of
-# list(name, count, type, double01 = FALSE, short_name, description), or NULL
+# list(name, count, type, short_name, description), or NULL
 # when a record carries no usable name or count.
 #
 # `name` is chosen from the record's own two text fields, by their relation and
@@ -302,7 +302,6 @@ ivt_f2_namerec <- function(raw, off, end = NULL) {
 #     completes it when it begins with the same 15 characters.
 ivt_f2_dimrec_dims <- function(raw, b) {
   if (is.null(b) || b$recbytes != IVT_DIMREC_BYTES) return(NULL)
-  slots <- NULL
   dims <- vector("list", b$nrec)
   for (k in seq_len(b$nrec)) {
     r <- b$m[, k]
@@ -315,15 +314,13 @@ ivt_f2_dimrec_dims <- function(raw, b) {
     if (!nzchar(short) && !nzchar(desc)) return(NULL)
     name <- ivt_zs_name_pick(short, desc)
     if (identical(name, short) && sum(r[13:28] != 0L) >= 15L) {
-      if (is.null(slots)) slots <- ivt_f2_dim_slots(raw, m = 32L)
-      mk <- tryCatch(ivt_f2_dim_marker_name(raw, k, slots),
+      mk <- tryCatch(ivt_f2_dim_marker_name(raw, k),
                      error = function(e) NA_character_)
       if (!is.null(mk) && !is.na(mk) && nchar(mk) > nchar(short) &&
           startsWith(mk, short)) name <- trimws(mk)
     }
     dims[[k]] <- list(name = name, count = as.integer(count),
                       type = as.integer(type), class = as.integer(class),
-                      double01 = FALSE,
                       short_name = if (nzchar(short)) short else NA_character_,
                       description = if (nzchar(desc)) desc else NA_character_)
   }
