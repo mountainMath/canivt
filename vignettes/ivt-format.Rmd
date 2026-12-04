@@ -581,9 +581,9 @@ for Geography, the level, abbreviations, classification code, and full **DGUID**
 it — otherwise such a label aborts a record and splits the array mid-stream.
 
 ```{r}
-# labelled long table; read_ivt(geo_attributes = TRUE) attaches the full
-# geography attribute table so tidy can label by name + level.
-tab <- read_ivt(ivt_download("98100023"), geo_attributes = TRUE)
+# labelled long table; the geography attributes are read by default, so tidy
+# labels by name + level.
+tab <- read_ivt(ivt_download("98100023"))
 ivt_tidy(tab)
 ```
 

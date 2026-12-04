@@ -41,7 +41,7 @@ isn't decoded: `coverage.md`.
 The historical "family 1 / family 2" split is **not two formats** — it is one
 power-of-two-nested positional layout differing only in *which* dimension
 straddles the 2048-bit page boundary. `read_ivt()` auto-detects via
-`ivt_family()`; `family` only tags provenance and gates `geo_attributes`.
+`ivt_family()`; `family` only tags provenance.
 
 Key semantics:
 
@@ -86,8 +86,7 @@ Key semantics:
   measure, CANSIM ids) are passed through the same way, as
   `metadata$dimensions[[k]]$attributes` and `attr_<name>` in `ivt_members()`
   (`ivt_f2_dim_field_attrs()`). Neither
-  ever rounds or reorders a value. `geo_attributes = TRUE` adds nothing now (same reader; it only
-  keeps the tibble shape with all-NA columns).
+  ever rounds or reorders a value.
   **A declared column always wins over a token parsed from a label**; the
   split of a combined display label (`"name (code) type flag"`) is checked
   against the member's declared identifier (identifier column, else `Code`),

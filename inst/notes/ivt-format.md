@@ -1878,7 +1878,7 @@ consecutive-integer member-ordinal delimiter blocks).
 `ALT_GEO_CODE`, `PR_CODE`, `DQF_CODE` and `TNR_SHORT_FORM` all 100 % (after the
 Windows-1252 `is_label_byte()` fix above). `DQF_NOTE` is also 100 %, recovered via
 its 1:1 relationship with `DQF_CODE` (its long concatenated text spans multiple
-blocks). `read_ivt(geo_attributes = TRUE)` returns the table and `ivt_tidy()` then
+blocks). `read_ivt()` returns the table and `ivt_tidy()` then
 labels by `geo_name` + `geo_level`; the default keeps the DGUID key.
 
 **1991 `1003011`** is the same family-2 container with int16/int32 values and an

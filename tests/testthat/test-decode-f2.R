@@ -333,7 +333,7 @@ test_that("a trailing partial chunk is not dropped (98-10-0013 ADA)", {
 test_that("family-2 ivt_tidy labels geography by name when requested", {
   p <- sample_ivt_f2()
   skip_if(p == "", "no family-2 sample (set CANIVT_SAMPLE_IVT_F2)")
-  x <- read_ivt(p, geo_attributes = TRUE, complete = FALSE)
+  x <- read_ivt(p, complete = FALSE)
   expect_false(is.null(x$metadata$geographies$geo_name))
   td <- ivt_tidy(x)                                # slug data columns by default
   expect_equal(names(td),
@@ -422,7 +422,7 @@ test_that("98-10-0129 flags DQF_NOTE truncated at the container ceiling (loud)",
   m0 <- suppressWarnings(ivt_f2_metadata(raw))
   expect_equal(sum(m0$geographies$dqf_note_truncated, na.rm = TRUE), 2448L)
 
-  # The full geography table (the geo_attributes = TRUE path) carries the companion
+  # The full geography table (internal `ivt_f2_geographies()`) carries the companion
   # flag: it marks exactly the 2,448 notes at the ceiling and a classed notice fires
   # (accepted by design: a byte-faithful read of a container limit).
   ws <- testthat::capture_warnings(g <- ivt_f2_geographies(raw))
@@ -611,8 +611,8 @@ test_that("read_ivt() handles the legacy 1991 table end-to-end", {
   expect_equal(ca$value[ca$single == "Total - Age Groups" & ca$sex == "Male"], 13454580)
   expect_equal(unique(ca$geo_uid), "00")
 
-  # geo_attributes = TRUE labels geography by name + GEOUID
-  x2 <- read_ivt(p, geo_attributes = TRUE, complete = FALSE)
+  # the default read labels geography by name + GEOUID
+  x2 <- read_ivt(p, complete = FALSE)
   td2 <- ivt_tidy(x2)
   expect_true(all(c("geo_name", "geo_uid") %in% names(td2)))
   expect_equal(unique(td2$geo_name[x2$cells$geo == 1L]), "Canada")

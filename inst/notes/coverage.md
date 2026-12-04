@@ -130,8 +130,8 @@ decoded (see below).
   stay combined). Pre-DGUID vintages additionally yield `geo_type_abbr` (the
   CSD-status token `T` / `MÉ` / `IRI`, the 1981/1996 `SUN`/`COM` styles, the
   cro/ord `", CSD"` suffix) and `tnr_short_form` (the 2016+ trailing `( 4.0%)`,
-  normalised). Large chunked tables stay uid-only by default; the full table via
-  `read_ivt(geo_attributes = TRUE)`.
+  normalised). (The `geo_attributes` argument that once fetched the
+  full table is gone, 2026-12-04: the default path carries all of it.)
 - [x] **Dimension member labels, counts, ordinals, hierarchy** — bilingual
   (see below), with `ordinal`, `depth` and `parent_id` per member.
 - [x] **Footnotes with scope** (table / dimension / member) — modern framed
@@ -677,8 +677,8 @@ What changed in output against the chain (diffed member-for-member on all 192
 tables, light and full; every other table is identical):
 
 - **The default path carries the full attribute set** on the large DGUID
-  tables — light and full now come from the same read (`geo_attributes = TRUE`
-  only keeps the tibble shape with its all-`NA` columns), and `dqf_note_truncated` appears on the default path.
+  tables — light and full now come from the same read (the `geo_attributes`
+  argument, which only kept the tibble shape, was removed 2026-12-04), and `dqf_note_truncated` appears on the default path.
 - **95F0200XDB96003**: five members had name and identifier swapped.
 - **98100006** member 1 was all-`NA`; it is Canada.
 - **CMHC2016_movers_T1/T2/T3, CRO0163850_CT6, CRO0166131_CT1_1**: `geo_uid`

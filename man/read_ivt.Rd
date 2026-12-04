@@ -4,24 +4,10 @@
 \alias{read_ivt}
 \title{Read a Beyond 20/20 IVT file}
 \usage{
-read_ivt(
-  path,
-  geo_attributes = FALSE,
-  missing = FALSE,
-  complete = TRUE,
-  options = ivt_options()
-)
+read_ivt(path, missing = FALSE, complete = TRUE, options = ivt_options())
 }
 \arguments{
 \item{path}{Path to an \code{.ivt} file.}
-
-\item{geo_attributes}{Retained for compatibility. Every table now carries
-its full geography attribute set (names, level/type, geocodes,
-data-quality flag, non-response rate) on the default path, read from the
-geography dimension's field dictionary. \code{TRUE} only changes the shape of
-\code{metadata$geographies} for the tables whose geography straddles a page: a
-tibble that keeps its all-\code{NA} columns, instead of a list with them
-dropped.}
 
 \item{missing}{If \code{TRUE} (default \code{FALSE}) also return the flagged cells on
 their own, as a \code{missing} tibble: the same member-id columns as \code{cells}, no

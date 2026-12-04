@@ -46,8 +46,6 @@
 #'   catalogue lookup. A **named** length-one vector/list (`c(key = "url-or-path")`)
 #'   is a manual import: its name is the cache key and its value a URL or local
 #'   file path to a zipped or raw `.ivt`.
-#' @param geo_attributes Passed to [read_ivt()]; retained for compatibility
-#'   (the full geography attribute set is on the default path).
 #' @param labels Passed to [ivt_write_parquet()]: write labelled columns
 #'   (`TRUE`, default) or the compact integer-id table.
 #' @param missing Passed to [read_ivt()]: additionally cache the flagged cells
@@ -94,7 +92,7 @@
 #' }
 #' }
 #' @export
-get_statcan_ivt <- function(catalogue, geo_attributes = FALSE, labels = TRUE,
+get_statcan_ivt <- function(catalogue, labels = TRUE,
                             missing = FALSE, dim_names = c("slug", "label"),
                             language = "en",
                             keep_ivt = FALSE, refresh = FALSE, quiet = FALSE,
@@ -157,15 +155,13 @@ get_statcan_ivt <- function(catalogue, geo_attributes = FALSE, labels = TRUE,
   # store it folds out of, and this function's whole output is a file -- so hand
   # the PATH to the writer and let it decode, write and drop a chunk at a time
   # (`stream.R`). The result is the same file; only the peak memory differs.
-  # `geo_attributes = TRUE` still materialises (it asks for the tibble shape).
-  # So does the store (`complete = FALSE`), which is small by construction.
-  if (isTRUE(complete) && !isTRUE(geo_attributes)) {
+  # The store (`complete = FALSE`), which is small by construction.
+  if (isTRUE(complete)) {
     ivt_write_parquet(ivt_path, path = parquet, labels = labels,
                       missing = missing, dim_names = dim_names,
                       language = language, options = options)
   } else {
-    tab <- read_ivt(ivt_path, geo_attributes = geo_attributes,
-                    missing = missing, complete = complete, options = options)
+    tab <- read_ivt(ivt_path, missing = missing, complete = complete, options = options)
     ivt_write_parquet(tab, path = parquet, labels = labels,
                       dim_names = dim_names, language = language)
   }

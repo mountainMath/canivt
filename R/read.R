@@ -53,13 +53,6 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #' most likely to misread silently.
 #'
 #' @param path Path to an `.ivt` file.
-#' @param geo_attributes Retained for compatibility. Every table now carries
-#'   its full geography attribute set (names, level/type, geocodes,
-#'   data-quality flag, non-response rate) on the default path, read from the
-#'   geography dimension's field dictionary. `TRUE` only changes the shape of
-#'   `metadata$geographies` for the tables whose geography straddles a page: a
-#'   tibble that keeps its all-`NA` columns, instead of a list with them
-#'   dropped.
 #' @param missing If `TRUE` (default `FALSE`) also return the flagged cells on
 #'   their own, as a `missing` tibble: the same member-id columns as `cells`, no
 #'   `value`, plus `symbol` and `status`. On the completed table (the default)
@@ -249,8 +242,8 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #' ivt
 #' head(ivt$cells)
 #' @export
-read_ivt <- function(path, geo_attributes = FALSE, missing = FALSE,
-                     complete = TRUE, options = ivt_options()) {
+read_ivt <- function(path, missing = FALSE, complete = TRUE,
+                     options = ivt_options()) {
   ivt_local_options(options)
   raw <- readBin(path, "raw", n = file.info(path)$size)
   # the per-file parse memo (memo.R) is warm for the duration of this read and
@@ -264,16 +257,12 @@ read_ivt <- function(path, geo_attributes = FALSE, missing = FALSE,
     ))
   }
   # One decode path and one metadata path for every family (the "family" now only
-  # tags provenance / the geography attribute option). The full geography attribute
-  # table is only available for the large family-2 tables whose names are not in the
-  # cheap single-block codebook; the family-1 tables already carry names by default.
+  # tags provenance).
   cells <- ivt_decode(raw, missing = missing || complete, complete = complete)
   miss <- if (isTRUE(complete)) ivt_flagged_cells(cells)
           else attr(cells, "missing", exact = TRUE)
   attr(cells, "missing") <- NULL
   meta <- ivt_f2_metadata(raw)
-  if (isTRUE(geo_attributes) && family == 2L)
-    meta$geographies <- ivt_f2_geographies(raw)
   # Per-geography PRESENCE summary: the value store keeps only non-zero cells,
   # so within a geography that carries any data an absent cell is a true zero
   # -- but a geography with NO stored cells at all is either wholly suppressed

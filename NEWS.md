@@ -1,5 +1,9 @@
 # canivt (development version)
 
+* **`geo_attributes` is removed** from `read_ivt()` and `get_statcan_ivt()`
+  (breaking). Every table has carried its full geography attribute set on the
+  default path since geography moved to the field dictionary; the argument
+  only changed the shape of `metadata$geographies`.
 * **Reader options are an argument: `ivt_options()`** (breaking). `read_ivt()`,
   `ivt_write_parquet()` / `ivt_write_csv()` (given a file path) and
   `get_statcan_ivt()` take `options = ivt_options(...)`, one object bundling

@@ -6,7 +6,6 @@
 \usage{
 get_statcan_ivt(
   catalogue,
-  geo_attributes = FALSE,
   labels = TRUE,
   missing = FALSE,
   dim_names = c("slug", "label"),
@@ -30,9 +29,6 @@ passed instead of an id, routing straight to that row's source with no
 catalogue lookup. A \strong{named} length-one vector/list (\code{c(key = "url-or-path")})
 is a manual import: its name is the cache key and its value a URL or local
 file path to a zipped or raw \code{.ivt}.}
-
-\item{geo_attributes}{Passed to \code{\link[=read_ivt]{read_ivt()}}; retained for compatibility
-(the full geography attribute set is on the default path).}
 
 \item{labels}{Passed to \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}: write labelled columns
 (\code{TRUE}, default) or the compact integer-id table.}

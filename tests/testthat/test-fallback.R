@@ -153,7 +153,7 @@ test_that("truncation flag rides beside dqf_note and warns loudly, faithfully", 
 test_that("source truncation is a faithful read, NOT upgraded by strict mode", {
   # unlike a heuristic fallback, a container-truncated value is exactly what the
   # file holds, so strict mode leaves it a warning (it refuses risky reads, and
-  # there is nothing risky here) -- a strict pipeline reading geo_attributes on
+  # there is nothing risky here) -- a strict pipeline reading
   # 98-10-0129 must not error on its 2,448 truncated notes.
   dirty <- list(dqf_note = strrep("z", 252L))
   withr::local_options(canivt.strict = TRUE)

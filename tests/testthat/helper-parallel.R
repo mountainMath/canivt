@@ -19,7 +19,7 @@
 
 # Worker count. `CANIVT_TEST_CORES` overrides; otherwise half the physical cores
 # -- each worker holds a whole decoded table (the largest is ~8.7M cells, and
-# `geo_attributes = TRUE` reads are heavier still), so MEMORY, not CPU, is the
+# the full geography-table reads are heavier still), so MEMORY, not CPU, is the
 # binding constraint. Never more workers than jobs.
 ivt_test_cores <- function(n_jobs = Inf) {
   env <- suppressWarnings(as.integer(Sys.getenv("CANIVT_TEST_CORES", "")))

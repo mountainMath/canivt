@@ -36,6 +36,12 @@ Open:
    witness), `ivt_f2_dim_slot_alloc()` 8. Each goes when item 1 removes its
    caller.
 3. `ivt_f2_dim_dir()` → `ivt_slot_dir()` (same matrix, one implementation).
+   - **`ivt_f2_geographies()` is test-only since 2026-12-04**
+     (`read_ivt(geo_attributes = )` removed; no caller in `R/`). Kept because
+     the geography snapshot's `full_hash` and `test-decode-f2.R` read it.
+     Removal = drop `full_hash`, regenerate the snapshot, move the assertions
+     to the default path, delete `ivt_f2_geo_read(full = )` and
+     `ivt_f2_geo_list_to_tibble()` — one commit.
 4. **Combined-label grammar: settled 2026-12-03, nothing left to consolidate.**
    No declaration of the grammar was found (the viewer shows the label whole;
    the view block `@572` was still not read for one; the

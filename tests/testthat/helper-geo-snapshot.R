@@ -10,7 +10,7 @@
 #
 # The two paths:
 #   - ivt_f2_geo_light(raw, n_geo)  -- the metadata / default `metadata$geographies`
-#   - ivt_f2_geographies(raw)       -- the read_ivt(geo_attributes = TRUE) full path
+#   - ivt_f2_geographies(raw)       -- the internal full-table path
 # The corpus ledger only ever exercises the LIGHT path, so the full path is
 # otherwise UNGUARDED -- this harness is the only regression net for it. (The
 # stride-walk + reverse-root fallback is now unreached by the corpus -- 98100013

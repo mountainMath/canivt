@@ -980,22 +980,6 @@ ivt_f2_check_geo_names <- function(geo_name) {
   invisible(nmiss)
 }
 
-#' Decode the geography table, driven by the header metadata.
-#'
-#' Single metadata-driven entry point that consolidates the two codebook layouts:
-#' it prefers the marker-anchored inline parser (`ivt_f2_geo_inline()`, the pre-DGUID
-#' "name (code) flag" codebook found in 1991/2006/2011) and otherwise falls to the
-#' modern DGUID attribute parser (`ivt_f2_geo_attributes()`), validates the row count
-#' against the header, and returns a tibble whose leading columns are always
-#' `member_id`, `geo_name` and `geo_uid` (the DGUID for 2016+ tables, the bare
-#' GEOUID for older ones), followed by any layout-specific attribute columns.
-#'
-#' The FULL attribute table (the `read_ivt(geo_attributes = TRUE)` path): a tibble
-#' keeping every column, including all-NA ones (a tested contract). Intentionally
-#' distinct from the lean `ivt_f2_geo_light()` default -- see refactor-plan.md section 5.1.
-#'
-#' @keywords internal
-#' @noRd
 # Lift a light-style geography column list (what the custom / bare / uid-only
 # readers return -- the full path now reaches them via `ivt_f2_geo_read()`) to the
 # full tibble contract: a 1-based `member_id` then the columns the reader actually
@@ -1007,6 +991,19 @@ ivt_f2_geo_list_to_tibble <- function(g) {
   tibble::as_tibble(c(list(member_id = seq_len(n)), g))
 }
 
+# The geography table as a tibble that KEEPS its all-NA columns: the same read
+# as the default path (`ivt_f2_geo_read()` -> `ivt_f2_geo_dict()`), in the shape
+# `read_ivt(geo_attributes = TRUE)` used to return.
+#
+# WHY IT IS KEPT (2026-12-04): nothing in the package calls it. `read_ivt()`
+# lost its `geo_attributes` argument, and `metadata$geographies` always comes
+# from `ivt_f2_geo_light()`. It stays only because the tests still read it:
+# the geography snapshot hashes its output (`full_hash` in
+# `fixtures/geo-snapshot.csv`, `helper-geo-snapshot.R`) and `test-decode-f2.R`
+# asserts on its columns. Removing it means dropping those `full_hash` columns,
+# regenerating the snapshot and moving the assertions to the default path --
+# do that in one commit, and take `ivt_f2_geo_read(full = )` and
+# `ivt_f2_geo_list_to_tibble()` with it.
 ivt_f2_geographies <- function(raw) {
   g <- ivt_f2_geo_read(raw, full = TRUE)
   # the schema / inline / flow readers return a tibble already; the custom / bare /

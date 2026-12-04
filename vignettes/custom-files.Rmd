@@ -95,7 +95,7 @@ By default `get_statcan_ivt(keep_ivt = FALSE)` decodes from a temporary copy of
 the `.ivt` and keeps only the parsed Parquet, minimising the storage footprint.
 Pass `keep_ivt = TRUE` to persist the raw `.ivt` in the ivt cache as well (handy
 if you may want to re-decode it later with different options, e.g.
-`geo_attributes = TRUE`). Either way the Parquet is cached, so routine querying
+`options = ivt_options(quieted_bit = "missing")`). Either way the Parquet is cached, so routine querying
 never re-reads the `.ivt`.
 
 ## Recap
