@@ -244,10 +244,21 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   small tags. Observed over the corpus, named by nothing in the file;
   surfaced verbatim as `metadata$table_record` (offset / width / value), never
   interpreted.
-- [?] **A zeroed 32,768-byte region** (one directory chunk) in front of a
-  page-directory chunk on 44 files with a chunked page directory, and one
+- [?] **A zeroed 32,768-byte region** in front of a chunked directory, and one
   stray byte on one file — the only bytes neither a directory nor the free
-  list accounts for.
+  list accounts for. Measured 2026-12-03 over all 57 chunked directories
+  (54 page directories, slot 1; 3 at slot 20): every one is laid out
+  `[chunks, contiguous][chunk table]`, the page directory's followed at once
+  by the first page, and **47 of the 57 are preceded by exactly one such
+  region** (all zero, 32,768 B = 4096 entries x 8 B, the largest directory
+  that is not chunked). No pointer to it exists except in the free list: on 5
+  files entry 0 is `[region offset][length 0]`; on the others entry 0 holds a
+  later release. So the region is a **released block whose length the free
+  list could not record** — which is why it is never reused. That it is the
+  directory as it stood before it was chunked is an inference; nothing in the
+  file says so, and nothing separates the 10 chunked page directories without
+  one (six 1991/1996 census and profile files, three 2016 `98-400-X`, and one of three sibling 2016 custom extracts) from
+  the 44 with. No reader touches it.
 - [x] Descriptor sub-header bytes (`f0 20 00 80`, `8f c8 0f f8`, per-dimension
   "display masks" `f3 ff f0 ff` / `c0 ff c0 ff`) — **answered** (2026-11-10):
   they are the **zero-suppression masks** of the `81 01` / `81 02` record blocks,

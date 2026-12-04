@@ -84,9 +84,12 @@ Bytes 0–31 are identical on every corpus file but for the generation byte.
 block the writer released: no directory refers to it (0 of the 380 entries over
 192 files), and the header, the directories, the blocks they list and the free
 blocks tile each file exactly, without overlap. The one remainder is a zeroed
-32,768-byte region (one 4096-entry directory chunk) in front of a
-page-directory chunk, on 44 files with a chunked page directory, and a single
-stray byte on one file; neither is interpreted. `ivt_free_blocks()` reads the
+32,768-byte region (the size of a 4096-entry directory, the largest that is
+not chunked) immediately in front of 47 of the corpus's 57 chunked
+directories, and a single stray byte on one file. The region is a released
+block: on 5 files the free list's entry 0 is its offset with a length of 0, so
+the list could not record its size and it is never reused. Neither is
+interpreted. `ivt_free_blocks()` reads the
 list for accounting only.
 
 Entries 0, 1 and 2 were read for years as "the descriptor pointer `@32`" and

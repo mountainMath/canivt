@@ -2041,8 +2041,14 @@ measurements over the 192 corpus files say it is the writer's free list:
 - none of its 380 populated entries is referenced by any declared directory;
 - header + directories (allocation-sized) + listed blocks + these blocks tile
   each file with no overlap, exactly on 147 files; the rest leave one zeroed
-  32,768-byte region (two on 3 files) in front of a page-directory chunk, and
-  one file a single byte;
+  32,768-byte region (two on 3 files) and one file a single byte. The region
+  sits immediately in front of chunk 0 of 47 of the 57 chunked directories
+  (54 at slot 1, 3 at slot 20; each is `[chunks, contiguous][chunk table]`),
+  and it is a released block: on 5 files the list's entry 0 is its offset
+  with a length of 0, which cannot be reused. 32,768 B is a 4096-entry
+  directory, the largest that is not chunked, so it reads as the directory
+  before it was chunked — an inference; and nothing found separates the 10
+  chunked page directories without one;
 - on 144 files it holds a copy of the 32-byte table record differing from the
   live one (master-directory entry 2) in the same single byte, `@24`, 0 → 1.
 

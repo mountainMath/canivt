@@ -92,9 +92,12 @@ released. Measured over the 192 corpus files (2026-12-03):
 - **no entry is referenced by any declared directory** (0 of 380);
 - the header, the directories (at their allocation), the blocks they list and
   the free blocks **tile every file without overlap** — exactly on 147 files;
-  the remainder is one zeroed 32,768-byte region (two on 3 files) in front of
-  a page-directory chunk on files whose page directory is chunked, and one
-  stray byte on one file;
+  the remainder is one zeroed 32,768-byte region (two on 3 files) immediately
+  in front of chunk 0 of a chunked directory — 47 of the 57 chunked
+  directories (54 at slot 1, 3 at slot 20) — and one stray byte on one file.
+  The region is a released block: on 5 files entry 0 of this list is
+  `[region offset][length 0]`, a length the list could not record, so the
+  block is never reused;
 - **144 files hold a freed copy of the table record** (§D.0, `81 01 20 00`)
   that differs from the live one in the same single byte: record byte 24 is 0
   where the live record has 1.
