@@ -402,8 +402,11 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   2026-12-03): the geography is read from its field dictionary by slot like
   every other table's, quietly (3,433 members, seven columns, no NA, no
   fallback raised). The run → column heuristic went with the old readers.
-- [~] **EDDTAB16's Geography is a data dimension whose label pair is not
-  declared** (reworded 2026-12-03). It is a `02`-generation table, so it has
+- [~] **EDDTAB16's Geography label pair is not declared** (reworded
+  2026-12-03; since 2026-12-04 the dimension IS the table's geography — its
+  dictionary declares `Geocode2` and `GeoLevel` — so the text below about
+  `attributes` describes the earlier data-dimension reading; the columns are
+  now `metadata$geographies`). It is a `02`-generation table, so it has
   no geography in the package's sense, and all eight of its text columns
   (`Geocode2/ProvName/CARName/CDName/CCSName/GeoLevel/LowLvlName/
   CompleteName`) are now surfaced verbatim as the dimension's `attributes` —
@@ -412,10 +415,26 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   read declines and the fallback picks the "English" / "French" label by
   content score, loudly (`canivt_fallback`) — it yields the code column and
   `ProvName`. Use the attributes, not the labels, for this dimension.
-- [~] **Three files find their geography by the dimension's header name**
-  (`canivt_geo_by_name`, loud; recorded 2026-12-03): `ucr2.2_3-2006`, the
-  `accs` cases-and-charges table and `PRVNAIC3_LOC-1`. No dimension of theirs
-  is declared as geography, and dimension 1 is not it.
+- [x] **A dimension is geography only where the file declares it** (closed
+  2026-12-04). `ivt_f2_geo_dim_index()` had two undeclared rules: a dimension
+  whose header NAME looked geographic (`canivt_geo_by_name`, three files —
+  `ucr2.2_3-2006`, the `accs` cases-and-charges table, `PRVNAIC3_LOC-1`), and a
+  silent "dimension 1" default (28 more). Both are gone. The evidence is now,
+  per dimension: a geography-only dictionary column (identifier, level,
+  geocode, quality flag, non-response rate), or combined `"name (code) flag"`
+  labels whose code equals the member's declared `Code`, or the older content
+  probes. Measured over all 683 dimensions of the 159 non-`02` tables: the two
+  declared tests fire on no data dimension. They keep four geographies the old
+  probe missed and the default had been carrying (`ea_profile_1986_2A/2B` — a
+  declared `Geography code` column; `b34csd_1` — zero-suppressed labels;
+  `97-563-XCB2006058` — one member), and find two on the `02` generation
+  (EDDTAB16 `Geocode2`/`GeoLevel`, EMPLOY1 `Geocode`). **59 tables have no
+  geography dimension** (31 of the 34 `02`-generation tables, 28 of the `04`
+  generation): their regional dimension is an ordinary data dimension, under
+  its own name and slug, with every declared column. That includes the three
+  Census of Agriculture tables (00040200 / 00040207 / 00040231), whose
+  `"Canada [000000000]"` labels carry a code no column declares — the label is
+  reported verbatim and is no longer split.
 - [x] **Type-00 sub-A industry labels** (closed 2026-12-03) — no longer
   provisional and no longer reconciled: the industry dimension's `Code` column
   declares its members and slots, and its label columns are read at those slots
@@ -637,9 +656,10 @@ Consequences, all in `ivt_f2_geo_dict()`:
 - A code split out of a label is compared with the member's declared
   identifier (identifier column, else `Code`). Equal on all 488,696 members of
   the 63 parenthesised / code-first tables, so they stay quiet; a code no
-  column declares raises `canivt_geo_label_code` — the three Census of
-  Agriculture tables (`00040200`, `00040207`, `00040231`), whose `geo_uid` is
-  a reading of the label's punctuation and nothing else.
+  column declares raises `canivt_geo_label_code` — 0 corpus-wide since
+  2026-12-04: the three Census of Agriculture tables it fired on (`00040200`,
+  `00040207`, `00040231`) declare no geography, so their `"name [code]"`
+  labels are reported verbatim as a data dimension's and never split.
 - A custom extract's label is cut where its **declared** quality flag begins
   (`ivt_f2_label_tail_cut()`), so the name is everything before it and nothing
   is read out of the name. `canivt_geo_custom` no longer fires on a corpus
@@ -1218,7 +1238,10 @@ now that the default path reads `dqf_note`). `geo-snapshot.csv` regenerated:
 72 light hashes change (the 18 reviewed content differences, the rest the
 default path gaining the attribute columns); the `canivt_geo_datadim`,
 `_bare_codes`, `_flow` and `_unparsed` warning classes are gone, leaving
-`canivt_geo_undeclared` 6, `canivt_geo_custom` 5, `canivt_geo_by_name` 3.
+`canivt_geo_undeclared` 6, `canivt_geo_custom` 5, `canivt_geo_by_name` 3
+(the last removed 2026-12-04 with the name rule; the snapshot then moves on
+30 rows: 28 tables to `n_geo` 0, EDDTAB16 and EMPLOY1 from 0 to 2,315 and 20;
+six corpus-ledger rows become strict-clean, 187 of 193).
 
 **Ledger movement of the live-declaration / slot-record step (same day):**
 `corpus-ledger.csv` six rows `strict_clean` FALSE → TRUE (CDNAIC3_LOC-1,

@@ -1,5 +1,22 @@
 # canivt (development version)
 
+* **A dimension is geography only where the file declares it.** The geography
+  role used to fall to a dimension whose header name looked geographic
+  (`canivt_geo_by_name`, three tables) and otherwise, silently, to dimension 1
+  (28 tables with no geographic identifier of any kind). Both rules are gone.
+  A dimension is now the geography when its field dictionary names a
+  geography-only column (identifier, level, geocode, quality flag,
+  non-response rate), or its combined `"name (code) flag"` labels reproduce
+  the member's declared `Code`. **28 more tables now read as having no
+  geography dimension**, like most of the `02 00 20 00` generation: the
+  regional dimension is an ordinary data dimension — its column in `cells` is
+  its own slug (`geography`, `prov`, …) instead of `geo`, its members are in
+  `metadata$dimensions` with every declared column, and
+  `metadata$geographies` is empty. This includes the three Census of
+  Agriculture tables, whose `"Canada [000000000]"` labels are now reported
+  verbatim instead of split (the bracketed code is in no declared column).
+  Two `02`-generation tables that do declare a geocode column (EDDTAB16,
+  EMPLOY1) gain a geography. No cell value changes.
 * **The NaN-shaped mask word is now judged from the file's own values, and the
   user can choose how to read it.** Some files overwrite one cell-status bit in
   every 8-byte mask word that is NaN-shaped as a double. Whether a file does

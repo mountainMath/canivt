@@ -233,7 +233,7 @@ collect_ivt <- function(x, members = NULL,
   }
   # An older sidecar may still carry geography rows; drop them once here so the
   # factorizing, the labelling and the attached table all see the same members.
-  members <- members[members$dimension != "Geography", , drop = FALSE]
+  members <- members[!ivt_legacy_geo_rows(members), , drop = FALSE]
   df <- ivt_factorize(df, members, language = language)
   # On the ivt path the column names came from ivt_tidy(dim_names = ), which has
   # already applied this; the Arrow / Parquet forms are named by however the
@@ -445,7 +445,7 @@ label_ivt_columns <- function(x, members = NULL, language = NULL) {
            its {.file _members.parquet} sidecar (the default)."))
   }
   # slug -> full label, one row per data-dimension column
-  md <- members[members$dimension != "Geography" & !is.na(members$column), ,
+  md <- members[!ivt_legacy_geo_rows(members) & !is.na(members$column), ,
                 drop = FALSE]
   md <- md[!duplicated(md$column), , drop = FALSE]
   lab <- if (language == "fr" && "dimension_fr" %in% names(md))
@@ -498,7 +498,7 @@ ivt_member_col_map <- function(members, cols, language = "en") {
   # pass 2: the full dimension label, in the same make.unique() form
   # label_ivt_columns() writes it (uniquified over the data columns only, in
   # member-table order), then the bare EN/FR names as a last resort
-  is_geo <- dimen == "Geography"
+  is_geo <- ivt_legacy_geo_rows(data.frame(column = slugs, dimension = dimen))
   lab <- if (language == "fr")
     ifelse(!is.na(dimfr) & nzchar(dimfr), dimfr, dimen) else dimen
   uni <- rep(NA_character_, length(slugs))
@@ -511,6 +511,16 @@ ivt_member_col_map <- function(members, cols, language = "en") {
   }
   out
 }
+
+# The geography rows an older `_members.parquet` still carries: the member
+# table once levelled the geography columns too, as dimension "Geography" with
+# `column` one of the four below. Both are tested, because "Geography" alone is
+# also the name of an ordinary data dimension on a table that declares no
+# geography (its column is the dimension's slug, never a `geo_*` name).
+ivt_legacy_geo_rows <- function(members)
+  !is.na(members$dimension) & members$dimension == "Geography" &
+    !is.na(members$column) &
+    members$column %in% c("geo_label", "geo_name", "geo_uid", "geo_level")
 
 # Convert the columns listed in `members` into factors. Levels are the full
 # member list in (ordinal, member_id) order; duplicate levels (e.g. identical
@@ -525,7 +535,7 @@ ivt_factorize <- function(df, members, language = "en") {
   # Geography is never levelled (see ivt_members()). The filter stays because a
   # `_members.parquet` written by an older version still carries geography rows,
   # and an existing cache must not start factorizing `geo_uid` behind the user.
-  members <- members[members$dimension != "Geography", , drop = FALSE]
+  members <- members[!ivt_legacy_geo_rows(members), , drop = FALSE]
   has_fr <- language == "fr" && "level_fr" %in% names(members)
   colmap <- ivt_member_col_map(members, names(df), language = language)
   for (col in unique(members$column)) {

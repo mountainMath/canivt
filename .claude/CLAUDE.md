@@ -31,8 +31,9 @@ there. One descriptor-driven, name/type-agnostic decoder (`decode.R`) plus one
 shared metadata path (`ivt_f2_metadata()`) handle every vintage: 1981–2021
 census and profiles, 2001/2006 F-series, 2016 `98-400-X` crosstabs, custom
 cro/ord extracts, Canadian Business Patterns, and the `02 00 20 00` survey
-generation (byte 0 == `0x02`; **no geography dimension** —
-`ivt_f2_geo_dim_index()` returns 0, no `geo` column). Whole-file pure-R decode
+generation (byte 0 == `0x02`). **A table has a geography only where a
+dimension declares one** — 59 of 193 do not (`ivt_f2_geo_dim_index()` returns
+0, no `geo` column, the regional dimension is a data dimension). Whole-file pure-R decode
 of the 7.5 M-cell reference table: ~3 s (~6.5 s completed to its 39.2 M
 published rows). Per-table validation records: `decode-history.md`; what is and
 isn't decoded: `coverage.md`.
@@ -69,7 +70,7 @@ Key semantics:
 - **Geography is a dimension like any other, read from its field dictionary**
   (`geography.R`, `ivt_f2_geo_dict()`): the dictionary names every attribute
   column, the `Code` column says which record is which member. One reader for
-  all 159 geography-bearing tables; `metadata$geographies` packs every declared
+  all 134 geography-bearing tables; `metadata$geographies` packs every declared
   per-member column (bilingual labels, `geo_uid`, level/type, geocodes,
   `dqf_code`, `dqf_note`, `tnr_short_form`, and `geo_label_unof` — the
   "unofficial language" label, verbatim, content varies by product; all-NA
@@ -287,9 +288,16 @@ and [`coverage.md`](../inst/notes/coverage.md).
 - **The title is the title block's field, not text after a literal**: the
   signature is `FACET0<digit>` (a revision digit), and `metadata$title_en` /
   `title_fr` fall back to the block where the identity text has none.
-- **Geography is the first descriptor dimension EXCEPT the profile lineage**
-  (`ivt_f2_geo_dim_index()` — a 1-member "Values" placeholder first, geography
-  LAST). Identification is **never by type byte**: the geography type is a
+- **A dimension is geography only where its own directory declares it**
+  (`ivt_f2_geo_dim_index()`, `ivt_f2_dim_geo_declared()`): a geography-only
+  dictionary column (identifier, level, geocode, quality flag, non-response
+  rate), or combined labels whose code equals the member's declared `Code`,
+  or the older content probes (combined `01 01` records, bare GEOUIDs). No
+  evidence ⇒ **index 0, no geography** — never "dimension 1" by default and
+  never by the dimension's name (both removed 2026-12-04; 28 `04`-generation
+  and 31 of 34 `02`-generation tables). Usually it is dimension 1; the profile
+  lineage has a 1-member "Values" placeholder first and geography LAST.
+  Identification is **never by type byte**: the geography type is a
   storage-width tag for the member count (**u16** for
   `0x10`/`0x0d`/`0x0a`/`0x0c`/`0x09`/`0x0f`, u8 otherwise). Use
   `ivt_f2_geo_count()` (the geography dimension's record) for any geography
@@ -375,8 +383,9 @@ chain and the descriptor byte walk are gone.
   The code inside `"name (code) type flag"` / `"code - name"` IS the member's
   declared identifier on all 63 such tables (488,696 members, none differing),
   so the split is verified, not guessed. Three things stay content-only and
-  must not be "recovered" further: the `[code]` of the three Census of
-  Agriculture geographies (in no column — loud, `canivt_geo_label_code`), the
+  must not be "recovered" further: the `[code]` in the labels of the three
+  Census of Agriculture regional dimensions (in no column; those tables
+  declare no geography, so the label stays whole), the
   census labels' type and quality-flag tokens (no column on 57 of 61 tables),
   and whatever a custom extract writes inside its name (`"Vancouver CMA 933"`
   is kept whole: the label is cut only at its declared quality flag).
@@ -392,7 +401,7 @@ chain and the descriptor byte walk are gone.
   verbatim, never used as arithmetic. **Groups and label indentation are complementary; keep both**: 71 of
   99 group dimensions have no indentation at all; where both exist 1,095
   groups equal the indentation children, 235 (the three Census of Agriculture
-  geographies) list only the leading consecutive run of them — the writer's
+  regional dimensions) list only the leading consecutive run of them — the writer's
   list is INCOMPLETE there and the cells side with indentation — and 28 name
   members indentation cannot nest (a total at its components' level). Never
   derive one from the other. A retained slot is ranked 0 on 3,833 of 3,834;

@@ -461,10 +461,11 @@ The whole descriptor for this generation is rebuilt from the slot table
 (`ivt_f2_descriptor_02()`) — the designed, quiet read for `byte 0 == 0x02`
 (the descriptor BLOCK is framed irregularly and is not consulted); a lone
 unsized reference dimension is recovered from the value-page layout (LOUD
-`canivt_descriptor_02_probe`). These tables have **no geography dimension**:
-their regional dimensions (REGION/GEOGRAPHY/Provinces) carry no geographic
-identifiers and stay ordinary data dimensions (`ivt_f2_geo_dim_index()`
-returns 0). See decode-history.md.
+`canivt_descriptor_02_probe`). 31 of the 34 tables have **no geography
+dimension**: their regional dimensions (REGION/GEOGRAPHY/Provinces) carry no
+geographic identifiers and stay ordinary data dimensions
+(`ivt_f2_geo_dim_index()` returns 0); three declare a geocode / level column
+and have one. See decode-history.md.
 
 ### E.1b. Group blocks — the declared member hierarchy
 

@@ -1509,8 +1509,8 @@ ivt_f2_02_schema_name <- function(raw, dir) {
 # name marker. Build the descriptor straight from that metadata: count from the
 # codebook member array (`ivt_f2_slot_member_count()`), name from the name marker
 # (falling back to a named schema field, then the descriptor's doubled reference
-# name). Geography stays structural (`ivt_f2_geo_dim_index()`, whose header-name
-# rule matches "REGION"/"GEOGRAPHY"). Returns the usual list(n_dim, dims, title),
+# name). Geography stays structural (`ivt_f2_geo_dim_index()`: a dimension is
+# geography only where its own dictionary declares it). Returns the usual list(n_dim, dims, title),
 # or NULL when the slot table does not resolve a usable dimension set (then the
 # caller falls back to the generic descriptor walk). LOUD: a metadata-rebuilt
 # descriptor is not the file's own descriptor block.
@@ -1592,8 +1592,8 @@ ivt_f2_descriptor_02 <- function(raw) {
   # byte gates it up front, and every count and name above came from the file's
   # own slot table and codebook blocks -- so it is quiet. Only the value-layout
   # count probe (above) is a heuristic and warns. `gen02` tags the descriptor so
-  # downstream metadata reads (the header-name geography identification) know
-  # they are on the survey generation's designed path too.
+  # downstream metadata reads know they are on the survey generation's designed
+  # path too.
   list(n_dim = ndim, dims = dims, title = NA_character_, gen02 = TRUE)
 }
 
@@ -1669,8 +1669,8 @@ ivt_f2_descriptor_impl <- function(raw) {
 }
 
 # The geography descriptor dimension record. Identified positionally as
-# dimension `gd` (`ivt_f2_geo_dim_index()`, dimdir.R: dimension 1 in every
-# layout except the profile-table lineage, which stores a 1-member "Values"
+# dimension `gd` (`ivt_f2_geo_dim_index()`, dimdir.R: usually dimension 1; the
+# profile-table lineage stores a 1-member "Values"
 # placeholder first and geography LAST), NOT by a magic type byte: the
 # geography descriptor *type* varies by format -- 0x10 in the modern 2021 family-2
 # files (count stored as u16) but 0x08 in the family-1 reference table (count u8) --
@@ -1698,7 +1698,7 @@ ivt_f2_geo_count_impl <- function(raw) {
 # The non-geography data dimensions, in descriptor (outer -> inner) order: their
 # member `counts` (which drive the presence-bitmap nesting and the dense value
 # order) and a short column `slug` for each. Geography is dimension
-# `ivt_f2_geo_dim_index()` (dimension 1 outside the profile lineage), so the data
+# `ivt_f2_geo_dim_index()` (0 when the file declares none), so the data
 # dimensions are simply the rest. Slugs are a purely structural convenience: each
 # is the lower-cased leading word of the dimension's metadata name (e.g.
 # "Marital status" -> "marital"), falling back to "dim<i>", made unique. No code

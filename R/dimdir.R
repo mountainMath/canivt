@@ -894,82 +894,85 @@ ivt_f2_dim_slot_expand <- function(raw, dims, slots) {
   dims
 }
 
-# Which descriptor dimension is geography? Dimension 1 on almost every layout,
-# but NOT the profile-table lineage (97-570-X1981004 / 98F0172X / 95F0170X: a
-# 1-member "Values" placeholder first, geography LAST) nor the Business Patterns
-# geography-last vintages (Dec08+: a data dimension first, geography LAST). The
-# identification stays metadata-driven, never positional: dimension 1 is accepted
-# outright only when its slot directory carries a geography codebook signature
-# (`ivt_f2_dir_is_geo()`: a GEO_NAME attribute schema, or inline "<name> (<code>)
-# <flag>" member blocks -- or, for the Business Patterns lineage, a codebook of
-# bare numeric GEOUIDs, `ivt_f2_dir_has_bare_codes()`). Otherwise every dimension
-# is probed for that signature, falling back to dimension 1. No decoder logic
-# branches on this beyond which dimension gets the geography role (slug / labels
-# / codebook); the cell decode itself is dimension-agnostic.
+# Which descriptor dimension is the GEOGRAPHY dimension, or 0 when the file
+# declares none.
+#
+# A dimension is geography because its own directory says so, never because of
+# where it sits or what it is called. In order, per dimension:
+#   * its field dictionary names a geography-only column -- an identifier, a
+#     level, a geocode, a quality flag or a non-response rate
+#     (`ivt_f2_dim_geo_declared()`);
+#   * its labels are the combined "<name> (<code>) <flag>" records AND the code
+#     in each is the member's own declared `Code` (same function): the label
+#     grammar is not declared, the code it must reproduce is;
+#   * the older content probes: the same combined records read from a directory
+#     whose dictionary is not reachable (`ivt_f2_dir_is_geo()`), or a codebook
+#     of bare numeric GEOUIDs (the Business Patterns lineage,
+#     `ivt_f2_dir_has_bare_codes()`).
+# Dimension 1 is tried first, then the rest in order (the profile lineage's
+# geography-last layout, a Business Patterns data-dimension-first order).
+#
+# A table where no dimension carries that evidence has NO geography dimension:
+# 0. Its regional dimension -- "Geography", "PROV/CAN", "REGION" -- has an
+# ordinary data dictionary (`Code`, labels, `_Sort`), no identifier of any kind,
+# and is reported as the data dimension it is, under its own name, with every
+# declared column. That is 31 of the 34 `02 00 20 00` survey tables and 28
+# tables of the `04` generation (survey, justice, Business-Register and Census
+# of Agriculture extracts). There is no fallback: neither "dimension 1" nor a
+# dimension whose header name looks geographic is promoted to geography (both
+# were, until 2026-12-04; the name rule was the last branch on a dimension
+# name).
+#
+# No decoder logic depends on the answer beyond which dimension gets the
+# geography role (slug / labels / codebook); the cell decode is
+# dimension-agnostic.
 ivt_f2_geo_dim_index <- function(raw, d = NULL)
   ivt_memo(raw, "geo_dim_index", function() ivt_f2_geo_dim_index_impl(raw, d))
 
 ivt_f2_geo_dim_index_impl <- function(raw, d = NULL) {
   if (is.null(d)) d <- ivt_f2_descriptor(raw)
   if (is.null(d) || !length(d$dims)) return(1L)
-  if (length(d$dims) == 1L) return(1L)
   slots <- ivt_f2_dim_slots(raw, m = length(d$dims))
-  if (is.null(slots)) return(1L)
   is_geo_dim <- function(k) {
+    if (ivt_f2_dim_geo_declared(raw, k)) return(TRUE)
+    if (is.null(slots)) return(FALSE)
     dir <- ivt_f2_dim_dir(raw, k, slots)
     !is.null(dir) && (ivt_f2_dir_is_geo(raw, dir) ||
                         ivt_f2_dir_has_bare_codes(raw, dir))
   }
-  # fast path: a >1-member dimension 1 that looks like geography (every ordinary
-  # table). Only when dimension 1 is NOT geographic -- the profile "Values"
-  # placeholder or a Business Patterns data-dim-first order -- do we probe.
-  cnt1 <- suppressWarnings(as.integer(d$dims[[1L]]$count))
-  if (!is.na(cnt1) && cnt1 > 1L && is_geo_dim(1L)) return(1L)
   for (k in seq_along(d$dims)) if (is_geo_dim(k)) return(k)
-  # header-name fallback: no dimension carries a decodable geography SIGNATURE
-  # (a schema-less chunked geography codebook -- e.g. EO3278/EO2654, whose members
-  # are attribute-major name/code runs with no GEO_NAME schema and no inline
-  # pattern). The descriptor still NAMES the dimension, so when exactly one is
-  # called "Geography" / "Geographie" / "G\u00e9ographie" (the header's own label, like
-  # any other dimension name), trust it. Gated to exactly one match so an ordinary
-  # table -- where this never fires, dimension 1 having matched above -- is
-  # untouched.
-  dim_name <- function(x) { nm <- x$name; if (is.null(nm) || is.na(nm)) "" else nm }
-  # The pre-DGUID `02 00 20 00` survey products (Health Statistics 1999,
-  # Census of Agriculture 1996, Small Area Business 1996) name their geographic
-  # dimension explicitly ("REGION", "Provinces", "Geography") but carry no UID /
-  # GEO_NAME schema and no inline pattern, so no dimension matches a geography
-  # SIGNATURE -- the header name is the only geography evidence the file gives.
-  # `prov` (not just "province") covers the Business-Register lineage's own
-  # abbreviation: `PRVNAIC3_LOC-1` orders its dimensions EMP. SIZE RANGE /
-  # PROV/CAN / SUB-SECTORS, so the dimension-1 default names the employment-size
-  # dimension "geo" while the file's provinces sit at dimension 2. Its sibling
-  # `PRSIC2june2001` puts PROV/CAN first and is untouched (dimension 1 already
-  # wins above), which is exactly the point: the two files then agree on which
-  # dimension is geography.
-  geo_named <- which(vapply(d$dims, function(x)
-    grepl("^\\s*(geograph|g\u00e9ograph|region|r\u00e9gion|prov)",
-          dim_name(x), ignore.case = TRUE), logical(1)))
-  # The `02 00 20 00` survey generation has NO geography dimension in the
-  # package's sense: its regional dimensions ("REGION", "GEOGRAPHY", "Provinces")
-  # carry no standard geographic identifiers (no UID/DGUID, no GEO_NAME schema,
-  # no inline "<name> (<code>)" members), so they are ordinary data dimensions
-  # -- labelled by their own member arrays like any other -- and the table has
-  # no geography column. Return 0 (no geography); every consumer treats the
-  # table as all-data-dimensions.
-  if (isTRUE(d$gen02)) return(0L)
-  # only OVERRIDE the dimension-1 default (and warn) when the header names a
-  # NON-first dimension "Geography" -- when dimension 1 itself is so named, the
-  # default already returns it, so this stays silent and changes nothing.
-  if (length(geo_named) == 1L && geo_named != 1L) {
-    nm <- dim_name(d$dims[[geo_named]])
-    ivt_fallback(paste0(
-      "No dimension carries a decodable geography codebook signature; the ",
-      "geography dimension was identified by its header name (\"", nm, "\")."),
-      class = "canivt_geo_by_name")
-    return(geo_named)
-  }
-  1L
+  0L
+}
+
+# The geography roles a dictionary column can declare that only a geography has
+# (`ivt_f2_geo_dict_role()`). A name column, the "unofficial language" label
+# (declared on every dimension of the files that have it) and a bare "Type"
+# column are not evidence.
+IVT_GEO_ONLY_ROLES <- c("geo_uid", "geo_level", "geo_code", "geo_type",
+                        "prov_abbr", "alt_geo_code", "pr_code", "dqf_code",
+                        "dqf_note", "tnr_short_form", "tnr_long_form")
+
+# Does dimension `k`'s field dictionary declare a geography? TRUE when it names
+# a geography-only column, or when its first label column holds combined
+# "<name> (<code>) <flag>" records whose code is, member for member, the code
+# the `Code` column declares for that slot (the first 64 members are checked;
+# every one must agree). FALSE for a dimension with no dictionary.
+ivt_f2_dim_geo_declared <- function(raw, k) {
+  f <- ivt_f2_dim_fields(raw, k)
+  if (is.null(f)) return(FALSE)
+  if (any(ivt_f2_geo_dict_role(f$name) %in% IVT_GEO_ONLY_ROLES)) return(TRUE)
+  cs <- ivt_f2_dim_code_slots(raw, k)
+  lf <- ivt_f2_label_fields(f)
+  if (is.null(cs) || isTRUE(cs$time) || !length(lf) || !length(cs$live))
+    return(FALSE)
+  v <- tryCatch(ivt_f2_field_text(raw, f, lf[1L]), error = function(e) NULL)
+  if (is.null(v) || length(v) < max(cs$live)) return(FALSE)
+  i <- utils::head(seq_along(cs$live), 64L)
+  lab <- trimws(v[cs$live[i]])
+  if (anyNA(lab)) return(FALSE)
+  m <- regmatches(lab, regexec(IVT_F2_INLINE_PAT, lab, perl = TRUE))
+  code <- vapply(m, function(x) if (length(x) >= 3L) x[3L] else NA_character_, "")
+  !anyNA(code) && all(code == cs$codes[i])
 }
 
 # Does this dimension's slot directory hold a bare-numeric-code geography

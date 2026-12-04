@@ -650,10 +650,12 @@ releases of 1997–2002 (see "Undeclared geometry" below).
 Two things are structurally different, both confined to the descriptor and
 codebook:
 
-* **No geography dimension.** These are single-area survey products — the
-  `REGION`/`GEOGRAPHY` dimension carries no DGUID or geographic identifiers, so
-  `read_ivt()` treats it as an ordinary, fully-labelled data dimension:
-  `metadata$geographies` is empty and `cells` has no `geo` column.
+* **Usually no geography dimension.** These are mostly single-area survey
+  products — the `REGION`/`GEOGRAPHY` dimension carries no DGUID or geographic
+  identifiers, so `read_ivt()` treats it as an ordinary, fully-labelled data
+  dimension: `metadata$geographies` is empty and `cells` has no `geo` column.
+  The same holds for any table, of any generation, whose file declares no
+  geography: a dimension is geography only where its own dictionary says so.
 * **Generated time-series labels.** A reference/time dimension can be stored
   with no code or label array at all — only a per-member **date table**
   (one-byte populated-slot flags + a 3-byte date, days since `0000-03-01`).

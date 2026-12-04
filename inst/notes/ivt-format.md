@@ -1381,12 +1381,14 @@ things differ, all confined to how the **descriptor** and **codebook** are read:
    validate (`ivt_page_preflight()`); this probe is the one part of the
    generation's read that still warns loudly (`canivt_descriptor_02_probe`) if
    it cannot disambiguate.
-2. **No geography dimension.** By design, this generation's `REGION`/`GEOGRAPHY`
-   dimension carries no geographic identifiers (no DGUID/GEOUID schema field, no
-   inline `"name (code)"` pattern) — it is province/territory-level prose, not a
-   StatCan geography. `ivt_f2_geo_dim_index()` structurally returns `0` for these
-   files, so the dimension stays an ordinary, fully-labelled data dimension:
-   `metadata$geographies` is empty and `cells` carries no `geo` column.
+2. **Usually no geography dimension.** On 31 of the 34 files this generation's
+   `REGION`/`GEOGRAPHY` dimension carries no geographic identifiers (no
+   identifier, level or geocode column, no `"name (code)"` label) — it is
+   province/territory-level prose. `ivt_f2_geo_dim_index()` returns `0` for
+   them, so the dimension stays an ordinary, fully-labelled data dimension:
+   `metadata$geographies` is empty and `cells` carries no `geo` column. The
+   rule is the same as for every other generation — the dictionary decides —
+   so the three files that do declare such a column have a geography.
 3. **The time-series member table** (`markers.md` §E.1) is how a reference
    dimension can exist with **neither a code array nor a label array**: a block
    framed `81 02 <alloc> 00 08 00` holding `alloc` one-byte member-**slot** flags
@@ -1471,8 +1473,9 @@ The label's grammar is declared nowhere, but its code token is: on every
 parenthesised and code-first table of the corpus the code inside the label
 equals the member's identifier column, or its `Code` column where there is
 none. The reader checks each split against that and warns
-(`canivt_geo_label_code`) when a code is backed by no column — the
-`"<name> [<code>]"` labels of the Census of Agriculture tables. A custom
+(`canivt_geo_label_code`) when a code is backed by no column (no corpus
+table: the `"<name> [<code>]"` labels of the Census of Agriculture tables
+belong to a dimension that declares no geography, and are kept whole). A custom
 extract's `"<name> <flag> (<rate>%)"` is cut where its declared quality flag
 begins.
 
@@ -1566,17 +1569,28 @@ Two refinements (2026-07, the profile-lineage / 2016203 unlock):
 
 #### The geography dimension is not always dimension 1 (`ivt_f2_geo_dim_index()`)
 
-Geography is the FIRST descriptor dimension in every layout **except the
-profile-table lineage** (97-570-X1981004, 98F0172X, 95F0170X), which stores a
-1-member "Values" placeholder first and **geography LAST**:
-`Values(1) × Profile(79) × Geography(5989)` on the 1981 profile. The
-identification stays metadata-driven (`ivt_f2_geo_dim_index()`, dimdir.R):
-dimension 1 is accepted outright unless its count is 1 (a real geography can
-never be a 1-member dimension alongside others); then each dimension's slot
-directory is probed for a **geography codebook signature** — the geography
-attribute schema (a dictionary block naming `GEO_NAME`, modern DGUID tables) or
-inline combined-format member blocks (`"<name> (<code>) <flag>"`,
-`IVT_F2_INLINE_PAT`) — and the matching dimension takes the geography role
+Geography is usually the first descriptor dimension; the profile-table lineage
+(97-570-X1981004, 98F0172X, 95F0170X) stores a 1-member "Values" placeholder
+first and **geography LAST**: `Values(1) × Profile(79) × Geography(5989)` on
+the 1981 profile; Business Patterns files put it second or third. The
+identification is by declaration (`ivt_f2_geo_dim_index()`, dimdir.R), tried
+per dimension in descriptor order:
+
+1. the dimension's field dictionary names a **geography-only column** — an
+   identifier, a level, a geocode, a quality flag, a non-response rate
+   (`ivt_f2_dim_geo_declared()`);
+2. its labels are combined records (`"<name> (<code>) <flag>"`,
+   `IVT_F2_INLINE_PAT`) **and** the code in each equals the member's declared
+   `Code` (first 64 members, all must agree);
+3. the older content probes, for a dictionary that cannot be reached: the same
+   combined records in `01 01` member arrays, or a codebook of bare numeric
+   GEOUIDs (Business Patterns).
+
+**A table where no dimension carries that evidence has no geography
+dimension** (index 0): 59 of 193 corpus tables. Its regional dimension is
+reported as the data dimension it is. There is no default — neither
+"dimension 1" nor a dimension whose name looks geographic is promoted (both
+were until 2026-12-04). The matching dimension takes the geography role
 (slug/labels/codebook anchoring). Nothing else changes: the cell decode is
 dimension-agnostic, and "geography-last" needs **no new nesting** — with the
 reconciled counts the ordinary unified layout describes the 1981 profile
