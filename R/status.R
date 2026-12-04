@@ -108,15 +108,26 @@
 #'
 #' Two known limits, both reported by the caller rather than hidden:
 #'
-#' - **The x87 signalling-NaN artefact.** On float64 (`width = 8`) pages a mask
-#'   word of mostly-ones is NaN-shaped, and the writer's x87 load/store quiets it
-#'   by forcing the top mantissa bit (LSB bit 51) to 1 -- destroying one status
-#'   bit per affected word IN THE SOURCE FILE. It is not recoverable: the
-#'   affected cell reads as masked (genuine zero) when it may have been missing.
-#'   Measured over the float64/int32 tables of the corpus: 0 signalling NaNs
-#'   survive in 63,582 `width = 8` mask words, against 374 of 94,893 (5.9% of
-#'   the NaN-shaped ones) on `width = 4`, where no such quieting applies.
-#'   Counted as `nan_words`.
+#' - **The overwritten bit of a NaN-shaped mask word.** On 8-byte (`width = 8`)
+#'   pages a mask word whose exponent bits are all ones is a NaN when read as a
+#'   double, and in SOME files its top mantissa bit (LSB bit 51; mask bit 52 of
+#'   the word) is always 1 whatever the cell there holds -- one status bit per
+#'   such word overwritten IN THE SOURCE FILE. The file itself says whether it
+#'   is affected: where the cell at that bit holds a VALUE the bit must be 0,
+#'   so a 1 there is the overwrite caught in the act (`nan_forced`) and a 0 is
+#'   the bit seen working (`nan_verified`). Corpus-wide it is all or nothing
+#'   per file: 9 tables have it wrong every time (30,352 cells), 4 right every
+#'   time (82), none is mixed; nothing else in the file separates the two
+#'   groups (both `FACET03` and `FACET04` revisions are affected). 4-byte pages
+#'   are never affected (3,562 of 3,562 valued cells read correctly). An
+#'   absent cell at such a bit that reads "zero" cannot be verified
+#'   (`nan_open`); where the bit can be trusted (the 4 clean tables and every
+#'   4-byte page) such a cell is missing 0 times in 105,345, so they are
+#'   almost always the zeros they read as. `getOption("canivt.quieted_bit")`
+#'   = `"missing"` reports them missing instead. That the cause is an x87
+#'   load/store quieting a signalling NaN is an inference from the bit's
+#'   position, not something the file states. `nan_words` counts the
+#'   NaN-shaped 8-byte mask words.
 #' - **Words past the mask.** On 8 corpus tables some `b3 == 0x0c` pages set
 #'   index bits PAST the mask's `rec_bytes / width` words. Such a word at index
 #'   `j` is a 16-bit integer written as a number in the page's value type
@@ -257,8 +268,9 @@ ivt_f2_status_legend <- function(raw) {
 #   "unreadable" a tail is present but the index does not account for it
 #   "mask"       decoded; `mask_bytes` holds the reconstructed 1-bit absent mask
 #
-# plus `nan_words` (mask words whose bytes are NaN-shaped, so one status bit may
-# have been destroyed by the writer), `stale_words` (index bits addressing
+# plus `nan_words` (8-byte mask words whose bytes are NaN-shaped, so one status
+# bit may have been overwritten by the writer) with `nan_bits`, the 0-based mask
+# bit each such word may have lost, `stale_words` (index bits addressing
 # words past the mask that restate the mask, `ivt_status_stale()`) and
 # `extra_words` (words past the mask that do not).
 ivt_page_status <- function(raw, off, lay, size = NA_integer_, nvf = NULL) {
@@ -299,16 +311,17 @@ ivt_page_status <- function(raw, off, lay, size = NA_integer_, nvf = NULL) {
   nw <- rb %/% w                                  # words the mask itself spans
   inmask <- wi < nw
 
-  # Words whose bytes are NaN-shaped in the page's value type: the writer may
-  # have quieted them, destroying the top mantissa bit. Counted over the MASK
-  # words only (the words past it are reported separately).
-  nanw <- 0L
-  if (any(inmask) && w %in% c(4L, 8L)) {
-    m <- matrix(tail, nrow = w)[, inmask, drop = FALSE]
-    nanw <- if (w == 8L)
-      sum(bitwAnd(m[8L, ], 0x7FL) == 0x7FL & bitwAnd(m[7L, ], 0xF0L) == 0xF0L)
-    else
-      sum(bitwAnd(m[4L, ], 0x7FL) == 0x7FL & bitwAnd(m[3L, ], 0x80L) == 0x80L)
+  # 8-byte words whose bytes are NaN-shaped (exponent all ones): in some files
+  # the writer forced their top mantissa bit, which is mask bit 52 of the word.
+  # Only the MASK words count (the words past it are reported separately), and
+  # only 8-byte ones: a 4-byte word is never altered (3,562 of 3,562 valued
+  # cells at the float32 quiet bit read correctly corpus-wide). Whether THIS
+  # file is affected is for the caller to measure against the stored values.
+  nanb <- integer(0)
+  if (w == 8L && any(inmask)) {
+    m <- matrix(tail, nrow = 8L)[, inmask, drop = FALSE]
+    nn <- bitwAnd(m[8L, ], 0x7FL) == 0x7FL & bitwAnd(m[7L, ], 0xF0L) == 0xF0L
+    nanb <- wi[inmask][nn] * 64L + 52L
   }
 
   buf <- ivt_status_scatter(wi, tail, w, rb)
@@ -325,8 +338,8 @@ ivt_page_status <- function(raw, off, lay, size = NA_integer_, nvf = NULL) {
     stale <- sum(ivt_status_stale(wi[!inmask],
                                   matrix(tail, nrow = w)[, !inmask, drop = FALSE],
                                   w, buf))
-  list(kind = "mask", mask_bytes = buf, nan_words = as.integer(nanw),
-       extra_words = sum(!inmask) - stale, stale_words = stale,
+  list(kind = "mask", mask_bytes = buf, nan_words = length(nanb),
+       nan_bits = nanb, extra_words = sum(!inmask) - stale, stale_words = stale,
        covered_bits = cov_bits)
 }
 
@@ -473,6 +486,11 @@ ivt_cell_status <- function(tally, legend, n_missing) {
     reasons_stated = pages[["array"]] > 0L,
     legend = legend,
     nan_words = g("nan_words"),
+    # the overwritten-bit test, in cells: a value stored where the bit says
+    # zero / where it does not, absent cells that read zero unverifiably, and
+    # how many of those `canivt.quieted_bit = "missing"` reported missing
+    nan_forced = g("nan_forced"), nan_verified = g("nan_verified"),
+    nan_open = g("nan_open"), nan_reassigned = g("nan_reassigned"),
     extra_words = g("extra"),
     stale_words = g("stale"),
     verdict = verdict)

@@ -92,7 +92,8 @@ if ("err" %in% names(df)) {
 
 cat("\n-- totals --\n")
 for (c_ in c("mask", "none", "status", "status_unread", "status_unknown",
-             "unreadable", "extra", "stale", "nan_words", "contradictory", "beyond",
+             "unreadable", "extra", "stale", "nan_words", "nan_forced",
+             "nan_verified", "nan_open", "contradictory", "beyond",
              "miss"))
   if (c_ %in% names(df)) cat(sprintf("%-14s %d\n", c_, sum(df[[c_]], na.rm = TRUE)))
 

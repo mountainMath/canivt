@@ -697,6 +697,7 @@ ivt_decode <- function(raw, lay = NULL, missing = FALSE, complete = FALSE,
   n <- length(raw); idx0 <- ivt_idx0(raw)
   if (is.na(idx0))
     stop("the header slot table declares no addressable page directory")
+  quieted_missing <- identical(ivt_quieted_bit(), "missing")
   m <- lay$n_dim; straddle <- lay$straddle; ipc1 <- lay$ipc[1L]
   ne <- length(lay$ent_counts)
 
@@ -862,8 +863,9 @@ ivt_decode <- function(raw, lay = NULL, missing = FALSE, complete = FALSE,
   extra_vals <- 0L; extra_nz <- 0L
   miss_acc <- list(); miss_st <- list(); miss_sy <- list(); mi <- 0L
   st_tally <- c(mask = 0L, none = 0L, status = 0L, unreadable = 0L,
-                extra = 0L, stale = 0L, nan_words = 0L, contradictory = 0L,
-                beyond = 0L, status_unread = 0L, status_unknown = 0L)
+                extra = 0L, stale = 0L, nan_words = 0L, nan_forced = 0L,
+                nan_verified = 0L, nan_open = 0L, nan_reassigned = 0L,
+                contradictory = 0L, beyond = 0L, status_unread = 0L, status_unknown = 0L)
   unk_tal <- integer(IVT_STATUS_NCODE)         # cells per UNINTERPRETED code
   # What the file itself says its reason codes mean. The numbering is per-file,
   # so this -- not a constant -- is what names a code; the NDM vocabulary is
@@ -921,16 +923,40 @@ ivt_decode <- function(raw, lay = NULL, missing = FALSE, complete = FALSE,
         mb <- ivt_mask_bits(st$mask_bytes, lay$grid)
         pres <- ivt_f2_record_present(raw, off + 4L, lay$rec_bytes, lay$grid)
         pr <- pres
+        # The one bit a NaN-shaped 8-byte word may have lost, held against what
+        # the page stores there: a value under a set bit is the overwrite caught
+        # in the act, a value under a clear bit is the bit seen working, and an
+        # absent cell under a set bit reads "zero" without the file being able
+        # to vouch for it.
+        nforced <- 0L; qopen <- integer(0)
+        if (length(st$nan_bits)) {
+          gq <- match(st$nan_bits, lay$grid$bit)
+          gq <- gq[!is.na(gq)]
+          nforced <- sum(mb[gq] & pr[gq])
+          st_tally[["nan_forced"]] <- st_tally[["nan_forced"]] + nforced
+          st_tally[["nan_verified"]] <- st_tally[["nan_verified"]] +
+            sum(!mb[gq] & pr[gq])
+          qopen <- gq[mb[gq] & !pr[gq]]
+        }
         # A masked cell that CARRIES a value contradicts the model (masked means
-        # "absent and a genuine zero"). On float64 pages it is the x87 quieting
-        # artefact -- the destroyed bit sits in a NaN-shaped word -- and the page
-        # is still usable, one status bit poorer. Anywhere else the mask is not
-        # what we think it is, so the page contributes nothing.
-        if (any(mb & pr) && st$nan_words == 0L) {
+        # "absent and a genuine zero"). At the overwritten bit of a NaN-shaped
+        # word the page is still usable, one status bit poorer. Anywhere else the
+        # mask is not what we think it is, so the page contributes nothing.
+        if (sum(mb & pr) > nforced) {
           st_tally[["contradictory"]] <- st_tally[["contradictory"]] + 1L
           undet <- TRUE
         } else {
           rows <- which(!pr & !mb)
+          if (length(qopen)) {
+            qk <- if (complete) keep_of(qopen, r)
+                  else coords_of(lay$grid$tuples[qopen, , drop = FALSE], r)$keep
+            st_tally[["nan_open"]] <- st_tally[["nan_open"]] + sum(qk)
+            # The user's explicit choice: report the unverifiable cells missing.
+            if (quieted_missing) {
+              rows <- sort(c(rows, qopen))
+              st_tally[["nan_reassigned"]] <- st_tally[["nan_reassigned"]] + sum(qk)
+            }
+          }
           # -1 is "missing, reason unstated": the mask says a cell is not a zero,
           # never why. It is a code slot no legend can occupy, so it cannot
           # collide with a stated reason.
@@ -1160,6 +1186,66 @@ ivt_missing_cells <- function(miss_acc, miss_st, miss_sy, mi, lay, tally,
   out
 }
 
+# How `getOption("canivt.quieted_bit")` treats an absent cell at the one bit a
+# NaN-shaped 8-byte mask word may have lost: "zero" (the default) reads the bit
+# as the file holds it, "missing" reports the cell missing, reason unstated.
+ivt_quieted_bit <- function() {
+  o <- getOption("canivt.quieted_bit", "zero")
+  if (!is.character(o) || length(o) != 1L || !o %in% c("zero", "missing"))
+    cli::cli_abort(paste(
+      "{.code options(canivt.quieted_bit = )} must be {.val zero} or",
+      "{.val missing}."), class = "canivt_bad_option")
+  o
+}
+
+# The overwritten bit of a NaN-shaped 8-byte mask word, reported from what THIS
+# file shows (`R/status.R`): `nan_forced` valued cells contradict the bit (the
+# file is affected), `nan_verified` agree with it (it is not), and `nan_open`
+# absent cells read "zero" at such a bit with nothing to check them against. A
+# faithful read of a source-side loss, not a heuristic -- so it stays a warning
+# under `canivt.strict`. A file whose bits verify and never contradict is quiet.
+ivt_status_report_quieted <- function(tally) {
+  g <- function(k) if (k %in% names(tally)) tally[[k]] else 0L
+  forced <- g("nan_forced"); verified <- g("nan_verified")
+  open <- g("nan_open"); moved <- g("nan_reassigned")
+  how <- paste("To compare, read the table again under",
+               "{.code options(canivt.quieted_bit = \"missing\")} (report them",
+               "missing, reason unstated) or {.code \"zero\"} (the default: as",
+               "the file reads).")
+  if (moved > 0L) {
+    ev <- if (forced > 0L)
+      "this file overwrites that bit ({forced} stored value{?s} contradict{?s/} it)"
+    else if (verified > 0L)
+      "this file's bit reads correctly wherever it can be checked ({verified} stored value{?s}), so these are most likely genuine zeros"
+    else "this file gives no stored value to check that bit against"
+    cli::cli_inform(c(paste(
+      "{moved} absent cell{?s} at the top mantissa bit of a NaN-shaped 8-byte",
+      "mask word {?is/are} reported MISSING rather than zero, as",
+      "{.code canivt.quieted_bit = \"missing\"} asks."), i = ev),
+      class = "canivt_status_nan_reassigned")
+    return(invisible(NULL))
+  }
+  if (open == 0L || (forced == 0L && verified > 0L)) return(invisible(NULL))
+  if (forced > 0L) {
+    ivt_source_truncation(c(paste(
+      "The writer of this file overwrote one status bit in every NaN-shaped",
+      "8-byte mask word: {forced} cell{?s} that hold{?s/} a value {?is/are}",
+      "marked \"zero\" there (the value{?s} {?is/are} read correctly).",
+      "{open} absent cell{?s} at the same bit read{?s/} as zero and cannot be",
+      "verified. Where that bit can be trusted, in other files, such a cell is",
+      "practically never missing."), i = how),
+      class = "canivt_status_nan_quieted")
+  } else {
+    ivt_source_truncation(c(paste(
+      "{open} absent cell{?s} sit{?s/} at the top mantissa bit of a NaN-shaped",
+      "8-byte mask word, which some writers overwrite. This file stores no",
+      "value at such a bit, so it cannot show whether it is affected;",
+      "{?the cell reads/the cells read} as zero, unverified."), i = how),
+      class = "canivt_status_nan_quieted")
+  }
+  invisible(NULL)
+}
+
 # Everything the cell-status read could not account for, reported loudly. Shared
 # by the sparse (`missing = TRUE`) and complete paths so the two can never
 # disagree about what was left unsaid. `unclassified` selects the wording: the
@@ -1227,16 +1313,6 @@ ivt_status_report <- function(tally, unk_tal, leg_declared, n_missing,
       "saying so -- treat {?this cell/these cells} as unconfirmed."),
       class = "canivt_status_beyond_mask")
   }
-  # A faithful read of a source-side loss, not a heuristic: the writer's x87
-  # quieting destroyed one mask bit per NaN-shaped word IN THE FILE, so up to
-  # that many missing cells read as genuine zeros and cannot be recovered.
-  if (tally[["nan_words"]] > 0L) {
-    ivt_source_truncation(paste(
-      "{tally[['nan_words']]} absent-mask word{?s} {?is/are} NaN-shaped in the",
-      "page's value type: the writer quiets signalling NaNs, which overwrites one",
-      "status bit per such word in the SOURCE FILE. Up to {tally[['nan_words']]}",
-      "cell{?s} may be missing rather than zero and cannot be told apart."),
-      class = "canivt_status_nan_quieted")
-  }
+  ivt_status_report_quieted(tally)
   invisible(NULL)
 }

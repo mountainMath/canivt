@@ -26,7 +26,7 @@ test suite has not seen, and warn loudly on every fallback.
 ## What works today
 
 **Every `.ivt` in the corpus decodes**, and **the refusal ledger is empty**
-(2026-07-26) — all 192 rows `supported = TRUE`, with no gate relaxed to get
+(2026-07-26) — all 193 rows `supported = TRUE`, with no gate relaxed to get
 there. One descriptor-driven, name/type-agnostic decoder (`decode.R`) plus one
 shared metadata path (`ivt_f2_metadata()`) handle every vintage: 1981–2021
 census and profiles, 2001/2006 F-series, 2016 `98-400-X` crosstabs, custom
@@ -359,10 +359,17 @@ chain and the descriptor byte walk are gone.
 - **Mask completeness caveats, reported not hidden.** A mask that stops short of
   the grid is a **statement**, not a gap: an unwritten word inside the index's
   reach declares that word all-zero. `covered_bits` is that reach and
-  `canivt_status_beyond_mask` fires only past it — **0 corpus-wide**. The x87
-  sNaN artefact destroys one status bit per NaN-shaped `width = 8` word **in the
-  source file** (`canivt_status_nan_quieted`, raised via `ivt_source_truncation()`
-  so strict keeps it a warning).
+  `canivt_status_beyond_mask` fires only past it — **0 corpus-wide**. **Some
+  files overwrite one status bit per NaN-shaped `width = 8` mask word** (top
+  mantissa bit; never on 4-byte pages). The file shows it: a cell holding a
+  value there contradicts the bit (`nan_forced`: 9 tables) or agrees with it
+  (`nan_verified`: 4 tables; never both). `canivt_status_nan_quieted` (via
+  `ivt_source_truncation()`, so strict keeps it a warning) fires only for an
+  affected table or one with no value to check against, never for a verified
+  one. The unverifiable absent cells (`nan_open`) stay zero by default;
+  `options(canivt.quieted_bit = "missing")` is the user's explicit override —
+  do not choose for them. Count bits against the VALUES, never bit patterns
+  alone.
 - **A combined geography label's grammar is not declared; its tokens mostly
   are** (measured 2026-12-03, `coverage.md`, "The combined label, measured").
   The code inside `"name (code) type flag"` / `"code - name"` IS the member's

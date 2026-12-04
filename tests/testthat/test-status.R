@@ -130,6 +130,38 @@ test_that("a word past the mask is stale only when it restates the mask", {
   expect_identical(ivt_status_stale(0L, matrix(c(0x33L, 0x33L), 2L), 2L, buf), FALSE)
 })
 
+test_that("the overwritten NaN bit is reported from the file's own evidence", {
+  tl <- function(forced = 0L, verified = 0L, open = 0L, moved = 0L)
+    c(nan_words = 9L, nan_forced = forced, nan_verified = verified,
+      nan_open = open, nan_reassigned = moved)
+  # affected: valued cells contradict the bit -> warn, and name the override
+  expect_warning(ivt_status_report_quieted(tl(forced = 3L, open = 5L)),
+                 "canivt.quieted_bit", class = "canivt_status_nan_quieted")
+  # the bit verifies and never contradicts: nothing to report
+  expect_silent(ivt_status_report_quieted(tl(verified = 2L, open = 5L)))
+  # no value at such a bit: the file cannot say, so it is reported
+  expect_warning(ivt_status_report_quieted(tl(open = 5L)),
+                 "cannot show", class = "canivt_status_nan_quieted")
+  # NaN-shaped words whose bit addresses no absent real cell: nothing at stake
+  expect_silent(ivt_status_report_quieted(tl(forced = 2L)))
+  expect_silent(ivt_status_report_quieted(c(mask = 1L)))
+  # the user's override is a message, not a warning
+  expect_message(ivt_status_report_quieted(tl(forced = 3L, open = 5L, moved = 5L)),
+                 class = "canivt_status_nan_reassigned")
+  # source damage, so strict mode leaves it a warning
+  withr::local_options(canivt.strict = TRUE)
+  expect_warning(ivt_status_report_quieted(tl(forced = 3L, open = 5L)),
+                 class = "canivt_source_truncation")
+})
+
+test_that("canivt.quieted_bit accepts only its two values", {
+  expect_identical(ivt_quieted_bit(), "zero")
+  withr::local_options(canivt.quieted_bit = "missing")
+  expect_identical(ivt_quieted_bit(), "missing")
+  withr::local_options(canivt.quieted_bit = "maybe")
+  expect_error(ivt_quieted_bit(), class = "canivt_bad_option")
+})
+
 test_that("ivt_cell_status reads the tally into a verdict", {
   t0 <- c(mask = 3L, none = 0L, status = 0L, unreadable = 0L, extra = 0L,
           nan_words = 2L, contradictory = 0L, beyond = 0L, status_unread = 0L,
@@ -383,6 +415,12 @@ test_that("the corpus cell-status tallies match the ledger", {
     expect_identical(t[["extra"]], as.integer(row$extra_words), info = r$key)
     expect_identical(t[["stale"]], as.integer(row$stale_words), info = r$key)
     expect_identical(t[["nan_words"]], as.integer(row$nan_words), info = r$key)
+    # the overwritten-bit test: a file is affected or it is not, never both
+    expect_identical(t[["nan_forced"]], as.integer(row$nan_forced), info = r$key)
+    expect_identical(t[["nan_verified"]], as.integer(row$nan_verified),
+                     info = r$key)
+    expect_identical(t[["nan_open"]], as.integer(row$nan_open), info = r$key)
+    expect_false(t[["nan_forced"]] > 0L && t[["nan_verified"]] > 0L, info = r$key)
     expect_identical(t[["beyond"]], as.integer(row$n_beyond), info = r$key)
     expect_identical(r$n_missing, as.integer(row$n_missing), info = r$key)
     expect_identical(r$legend, as.integer(row$legend_codes), info = r$key)

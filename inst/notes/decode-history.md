@@ -1390,7 +1390,9 @@ bit — destroying one status bit *in the source file*, unrecoverably. The evide
 is a clean split: **0** signalling NaNs survive in 63,582 `width = 8` mask words,
 against **374 of 94,893** (5.9 % of the NaN-shaped ones) on `width = 4`, where no
 such quieting applies. Counted as `nan_words`; a page with any is not allowed to
-report a contradiction.
+report a contradiction. *(Superseded 2026-12-03 — see "The NaN bit, measured
+against the values" below: the split is per FILE, not per width, and the
+`width = 4` figure was cells with values, not survivors.)*
 
 **The second block, chased and not cracked.** Index bits past `rec_bytes/width`
 address a further array on 8 corpus tables (`97-555` 11,463 words down to
@@ -2083,6 +2085,95 @@ geography or cell changed.
 The table record's fields are described in `ivt-format.md`; nineteen survey
 tables declare a reference span and frequency there. Surfaced verbatim as
 `metadata$table_record`, keyed by byte offset.
+
+### Two vintages of 97F0007XCB2001042 (2026-12-03)
+
+The corpus holds this 2001 table twice: `SP3_AVQOPM_97F0007XCB2001042` (the
+Borealis archive copy, 82,825,306 bytes) and `97F0007XCB2001042` (StatCan's
+current download, `Download.cfm?PID=55693`, 82,633,586 bytes). They are two
+releases. Decoded cell by cell over the 31,138,368-cell grid:
+
+| Borealis | StatCan: value | StatCan: zero | StatCan: missing |
+|---|---|---|---|
+| value | 8,997,653 | 0 | 23,992 |
+| zero | 0 | 20,456,380 | 74,264 |
+| missing | 0 | 0 | 1,586,079 |
+
+Every number both files hold is identical. The 98,256 cells the later release
+withdraws are exactly two characteristics — "With partner of opposite sex" and
+"With partner of same sex" — in 4,094 geographies, all 24 cells each: a block
+suppression applied after the first release. The rest of the metadata is the
+same but for four `dqf_code` values (Hamilton and three Cross Lake reserves)
+and one more character of each stored title.
+
+StatCan's SDMX file for the table (prepared 2012-03-15; `OBS_STATUS` `N`) and
+the web viewer were compared with both: they match the current IVT on every
+one of the 31,138,368 cells, flags included, and so differ from the Borealis
+copy by the same block. **Validate a StatCan publication against the StatCan
+vintage of the file** — a mismatch against an archive copy may be a re-issue,
+not a decode error.
+
+The comparison started as a test of the x87 NaN artefact (`ivt-format.md`,
+"The cell-status block"): the Borealis copy has 163,479 NaN-shaped mask words
+and 151,271 cells whose status bit the quieting may have overwritten. It could
+not test it. The SDMX file and the viewer flag 1,279 of those cells, all inside
+the withdrawn block, and read the other 149,992 as zero — as the current IVT
+does (162,078 NaN-shaped words). Sources derived from the IVT repeat its
+bits. What the comparison does establish is that the mask is read correctly
+and the bit is really forced: over the 15,324 pages, a mask bit saying "zero"
+on a cell that carries a value occurs 12,208 times at the quiet-bit position
+of a NaN-shaped word and never at any other position.
+
+### The NaN bit, measured against the values (2026-12-03)
+
+Counting bit patterns ("does a signalling NaN survive?") was the wrong
+measurement: a quiet bit of 0 in a NaN-shaped word is not a survivor, it is a
+mask bit correctly saying "this cell is not a zero". The right one holds the
+bit against the presence record. A cell that stores a value must have mask bit
+0, so at the top mantissa bit of each NaN-shaped word:
+
+| | tables | value stored, bit 1 (wrong) | value stored, bit 0 (right) | absent, bit 1 | absent, bit 0 |
+|---|---|---|---|---|---|
+| 8-byte pages, affected | 9 | 30,352 | 0 | 405,603 | 0 |
+| 8-byte pages, clean | 4 | 0 | 82 | 1,336 | 0 |
+| 8-byte pages, no value at the bit | 5 | 0 | 0 | 49 | 0 |
+| 4-byte pages (float32 quiet bit) | 39 | 0 | 3,562 | 104,009 | 0 |
+
+(Real grid cells only; the absent columns count 479,727 / 0 over all bit
+positions on 8-byte pages.) All or nothing per file, and nothing in the file
+tells the groups apart: both hold `FACET04` files (the affected group also
+`FACET03`), stale mask words and the free list do not separate them, and no
+writer version is recorded (byte 0 and the `FACET0n` digit are the only
+revision marks; the `02` generation has no NaN-shaped 8-byte mask word at
+all). The four clean tables are the two 1991 profiles 98F0174X / 95F0170X and
+the two `cro0172986` custom extracts.
+
+In the affected files the bit depends on the word's alignment only, never on
+the data. 97F0007XCB2001042 (StatCan copy; 16 characteristics x 4 mother
+tongues per word): the same neighbour pattern that makes a word NaN-shaped,
+tested at each of the 16 characteristic positions, gives at position 14 (the
+quiet bit) 12,086 valued cells all marked "zero" and 149,992 absent cells none
+marked missing; at the other 15 positions 149,422 valued cells none marked
+"zero" and 2,058,379 absent cells with 1 marked missing. The contradicted
+values are ordinary counts (multiples of 5, median 15, max 1,365). So the
+expected number of flags really lost in that table is about 0.07, and where
+the bit is trustworthy corpus-wide such a cell is missing 0 times in 105,345.
+
+Hence the reporting rule (`ivt_status_report_quieted()`): warn when the file
+shows the overwrite or cannot be checked, stay quiet when its bit verifies,
+never touch a 4-byte word; `options(canivt.quieted_bit = "missing")` lets a
+user take the conservative reading. The contradiction gate tightened with it:
+a NaN-shaped word used to exempt its whole page, now only that one bit is
+exempt — still 0 contradictory pages in 1,863,282.
+
+Also learned on 97F0007XCB2001042: the block StatCan withdrew between the two
+releases is exactly the places under 5,000 population (4,088 geographies
+under 5,000, all withdrawn; 6 between 5,000 and 5,410; none above).
+
+One thing learned on the way, for anyone testing a lost flag by arithmetic: in
+sample-data (20 %) census tables counts under 10 are rounded to 0 or 10 — the
+value 5 is essentially absent — so "total 0 beside a component 10" is ordinary
+random rounding there, not evidence of a missing total.
 
 ### The sub-A outer stride is a TILING, not a progression (2026-07-26)
 

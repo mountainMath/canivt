@@ -1,5 +1,25 @@
 # canivt (development version)
 
+* **The NaN-shaped mask word is now judged from the file's own values, and the
+  user can choose how to read it.** Some files overwrite one cell-status bit in
+  every 8-byte mask word that is NaN-shaped as a double. Whether a file does
+  is measurable: a cell that holds a value at that bit contradicts it.
+  `canivt_status_nan_quieted` now fires only for a table that shows the
+  overwrite (9 corpus tables) or has no value to check against (5), states how
+  many absent cells read as zero unverified, and is silent for a table whose
+  bit verifies (4) and for 4-byte pages, which are never affected (it fired on
+  47 tables before). `options(canivt.quieted_bit = "missing")` reports those
+  cells as missing instead of zero (`canivt_status_nan_reassigned` message),
+  so both readings can be compared; the default is unchanged. `x$cell_status`
+  gains `nan_forced`, `nan_verified`, `nan_open` and `nan_reassigned`;
+  `nan_words` now counts 8-byte words only. A page whose mask marks a valued
+  cell "zero" anywhere but at that one bit is now `contradictory` (0 in the
+  corpus).
+
+* **The corpus ledgers gain StatCan's current release of 97F0007XCB2001042**
+  (193 rows). The archive copy already in the corpus is an earlier release:
+  the two agree on every number, and the later one withdraws 98,256 cells
+  (two characteristics in 4,094 small geographies). No code change.
 * **`metadata$table_record`.** The file's 32-byte record about the table as a
   whole is surfaced verbatim, one row per stored word (`offset`, `width`,
   `value`), and written by `ivt_write_metadata()` as `table_record.csv`. The

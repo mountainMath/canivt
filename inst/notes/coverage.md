@@ -372,12 +372,32 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
     type-00 sub-A lineages write no page tail, so nothing can be said about their
     absent cells. 64 of the 170 ledger tables have no mask pages, 36 of them no
     tail of any kind.
-  - **The x87 signalling-NaN artefact** (`canivt_status_nan_quieted`, kept a
-    warning under strict — it is source damage, not a canivt fallback): a
-    mostly-ones mask word is NaN-shaped, and the writer's x87 load/store quiets
-    it, destroying one status bit **in the file**. 0 signalling NaNs survive in
-    63,582 `width = 8` mask words vs 374 / 94,893 (5.9 %) on `width = 4`, where
-    no quieting applies.
+  - **The overwritten bit of a NaN-shaped mask word**
+    (`canivt_status_nan_quieted`, kept a warning under strict — it is source
+    damage, not a canivt fallback): in some files the top mantissa bit of every
+    8-byte mask word that is NaN-shaped as a double is 1 whatever its cell
+    holds. Re-measured 2026-12-03 against the stored values, per table: **9
+    affected** (the bit says "zero" on 30,352 cells that hold a value, 405,603
+    absent cells unverifiable), **4 verified clean** (82 valued cells, bit
+    right every time: 98F0174X, 95F0170X, cro0172986_ct7/ct8_2006), **5 cannot
+    say** (49 cells, no value at such a bit), none mixed; 4-byte pages are
+    never affected (3,562 / 3,562). The earlier "0 signalling NaNs survive on
+    `width = 8` vs 5.9 % on `width = 4`" reading is withdrawn: it counted bit
+    patterns without asking what the cell held. The warning now fires on 14
+    tables (was 47) and states the unverifiable count;
+    `options(canivt.quieted_bit = "missing")` reports those cells missing
+    instead. Ledger columns `nan_forced` / `nan_verified` / `nan_open`.
+    Not tied to a format revision (`FACET03` and `FACET04` both affected; no
+    writer version in the file). Expected real loss is near zero: where the
+    bit is trustworthy such a cell is missing 0 times in 105,345.
+    **Checked against three other sources on 97F0007XCB2001042 (2026-12-03),
+    and none of them can settle the lost bit**: StatCan's current IVT, its SDMX
+    file and the web viewer agree with each other cell for cell (1,684,335
+    missing), and all three read the 149,992 affected cells outside one
+    withdrawn block as zero — they are derived from the IVT, so they repeat
+    it. The mask reading itself is confirmed: "mask says zero, value present"
+    occurs 12,208 times at the quieted bit and 0 times at every other mask
+    position. See `decode-history.md`, "Two vintages of 97F0007XCB2001042".
 - [x] **EO2654_2011_Van geography column identity** — closed (checked
   2026-12-03): the geography is read from its field dictionary by slot like
   every other table's, quietly (3,433 members, seven columns, no NA, no
@@ -401,7 +421,7 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   declares its members and slots, and its label columns are read at those slots
   (`fields.R`). `R/suba.R` and `canivt_suba` / `canivt_suba_labels` are gone;
   all eight files are strict-clean.
-- [x] The remaining **UNSUPPORTED** files — none: all 192 ledger rows are
+- [x] The remaining **UNSUPPORTED** files — none: all 193 ledger rows are
   `supported = TRUE` ([`unsupported-formats.md`](unsupported-formats.md) keeps
   the history of what the gate refused).
 

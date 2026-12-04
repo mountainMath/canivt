@@ -421,20 +421,42 @@ in [`decode-history.md`](decode-history.md) for the arithmetic that settles it.
 
 Two limits remain, each reported by the decoder rather than hidden:
 
-- **The x87 signalling-NaN artefact.** On float64 (`width = 8`) pages a mask word
-  of mostly-ones is NaN-shaped, and the writer's x87 load/store quiets it by
-  forcing the top mantissa bit (LSB bit 51) to 1 — destroying one status bit per
-  affected word **in the source file**. Not recoverable: that cell reads as
-  masked (a genuine zero) when it may have been missing. The evidence is an
-  absence: **0** signalling NaNs survive in 63,582 `width = 8` mask words,
-  against 374 of 94,893 (5.9% of the NaN-shaped ones) on `width = 4`, where no
-  such quieting applies. Raw proof, 97-555 entry 66
-  word 16: mask `ff ff 3f fb f3 ff ff ff` against `NOT(presence)` = `ff ff 3f fb
-  f3 ff f7 ff` — identical but for byte 6. Counted as `nan_words`
-  (`canivt_status_nan_quieted`; a source-side loss, so strict mode leaves it a
-  warning).
-- **A masked word may be one bit short of the truth, and only there.** Outside
-  the NaN-shaped words the mask never contradicts the presence record.
+- **The overwritten bit of a NaN-shaped mask word.** On 8-byte (`width = 8`)
+  pages a mask word whose exponent bits are all ones is a NaN when read as a
+  double, and in some files its top mantissa bit (LSB bit 51 — mask bit 52 of
+  the word) is 1 whatever the cell there holds: one status bit per such word
+  overwritten **in the source file**. Raw example, 97-555 entry 66 word 16:
+  mask `ff ff 3f fb f3 ff ff ff` against `NOT(presence)` = `ff ff 3f fb f3 ff
+  f7 ff` — identical but for byte 6. The file shows whether it is affected: where the cell at that bit
+  holds a **value** the bit must be 0, so a 1 there is the overwrite caught in
+  the act (`nan_forced`) and a 0 is the bit seen working (`nan_verified`).
+  Measured over the corpus (2026-12-03, 18 tables with such words, 510,161
+  words) it is **all or nothing per file**: 9 tables have the bit wrong every
+  time (30,352 valued cells), 4 have it right every time (82: the two 1991
+  profiles 98F0174X / 95F0170X and the two `cro0172986` extracts), none is
+  mixed, and 5 store no value at such a bit and so cannot say. Nothing else
+  in the file separates the groups — both title-block revisions `FACET03` and
+  `FACET04` are affected, and the file records no writer version. **4-byte
+  pages are never affected**: all 3,562 valued cells at the float32 quiet bit
+  read correctly (an earlier note read those as "5.9% of signalling NaNs
+  surviving"; they are simply cells with values). An absent cell at the bit
+  that reads "zero" cannot be verified (`nan_open`: 405,603 in the 9 affected
+  tables, 49 in the 5 that cannot say). Where the bit can be trusted — the 4
+  clean tables and every 4-byte page — such a cell is missing **0 times in
+  105,345**, and in 97F0007XCB2001042 a position-matched control (the same
+  neighbour pattern at the other 15 positions of the word) finds 1 missing in
+  2,058,380; so the unverifiable cells are almost always the zeros they read
+  as. That the cause is an x87 load/store quieting a signalling NaN is an
+  inference from the bit's position; the file does not state it.
+  The decoder reports per table (`canivt_status_nan_quieted`, a source-side
+  loss, so strict mode leaves it a warning): an affected table, or one that
+  cannot say, with its count of unverifiable cells; a table whose bit verifies
+  is quiet. `options(canivt.quieted_bit = "missing")` reports the unverifiable
+  cells missing (reason unstated) instead of zero, for a user who wants to
+  compare the two readings.
+- **A masked word may be one bit short of the truth, and only there.** At every
+  other mask position the mask never contradicts the presence record; a page
+  where it does is `contradictory` and contributes nothing.
 
 The **`SP3_AVQOPM_97F0007XCB2001042`** discrepancy recorded here earlier — the
 popcount running 8–10 per geography under the viewer's `N` count on 11 of 12
@@ -446,8 +468,8 @@ backs it: over 3,053,547 sex-Total coordinates whose absent cells are all masked
 coordinates with cells reported missing fall short by a median of 25 (30 where
 both sexes are missing, `frac > 0` = 1.000).
 
-Across the corpus the mask never contradicts the presence record outside those
-NaN-shaped words: **0 contradictory pages** in 1,810,626.
+Across the corpus the mask never contradicts the presence record outside that
+one bit of those words: **0 contradictory pages** in 1,863,282.
 
 This form is **universal across every vintage** in the corpus (1981 and 1991
 profiles, 1996/2001/2006 census, 2011/2016, Borealis surveys, 2021).
