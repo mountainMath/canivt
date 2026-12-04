@@ -17,7 +17,7 @@
 #'   never reuse the original's parse (`identical()` short-circuits on the
 #'   common same-object case, and on the first differing byte otherwise).
 #' - Warnings raised during a memoized compute (e.g. the loud
-#'   `canivt_descriptor_reloc` fallback) are RECORDED with the value and
+#'   `canivt_geo_dict_declined` fallback) are RECORDED with the value and
 #'   RE-RAISED on every cache hit, so memoization is semantically transparent:
 #'   a loud read stays loud however often it is logically repeated, and
 #'   `ivt_quietly()` / `expect_warning()` behave identically with or without a

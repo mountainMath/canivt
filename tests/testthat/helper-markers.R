@@ -21,7 +21,7 @@ IVT_MARKER_SET <- list(
   page_b0_dense     = c(0x02L, 0x04L, 0x08L),                       # high nibble 0
   page_b3           = c(0x08L, 0x09L, 0x0aL, 0x0bL, 0x0cL, 0x0dL, 0x0eL),
   widths            = c(2L, 4L, 8L),
-  descriptor_b9     = c(0x03L, 0xffL),
+  descriptor_b9     = c(0L, 1L, 3L),       # table record bytes 2-3 (name kept)
   # NAME markers (§E) are `81 02 {01,02,03} 00`, but the `81 02` prefix is a
   # generic block header shared by other record types, so this is NOT a closed
   # set to validate against -- documented for reference only.
@@ -59,10 +59,6 @@ mk_member_array <- function(slots = c("Foo", "Bar")) {
   c(as.raw(c(0x01L, 0x01L)), u16le(length(payload)), payload)
 }
 
-# a descriptor signature 81 01 20 00 f0 .. .. 80 [b9]
-mk_descriptor <- function(b9 = 0x03L)
-  as.raw(c(0x81L, 0x01L, 0x20L, 0x00L, 0xf0L, 0x00L, 0x00L, 0x80L, b9, rep(0x00L, 10L)))
-
 # a footnote member bitmap 84 01 [u16 nbits][bitstream]
 mk_footnote_bitmap <- function(nbits = 8L)
   c(as.raw(c(0x84L, 0x01L)), u16le(nbits), as.raw(rep(0xffL, ceiling(nbits / 16) * 2L)))
@@ -80,11 +76,9 @@ ivt_marker_observe <- function(raw, budget = 60000L) {
               dense = FALSE, descriptor_b9 = NA_integer_,
               text_block = FALSE)
 
-  # descriptor signature byte 9
-  doff <- tryCatch(ivt_f2_descriptor_offset(raw), error = function(e) NULL)
-  if (!is.null(doff) && !is.na(doff) && doff + 9L <= n &&
-      isTRUE(ivt_f2_is_descriptor(raw, doff)))
-    obs$descriptor_b9 <- as.integer(raw[doff + 9L])
+  # the table record (master-directory entry 2): its u16 at record bytes 2-3
+  tr <- tryCatch(ivt_f2_table_record(raw), error = function(e) NULL)
+  if (!is.null(tr)) obs$descriptor_b9 <- tr$m[3L] + 256L * tr$m[4L]
 
   # page markers: contiguous directory walk from idx0 over the layout's entry span
   idx0 <- tryCatch(ivt_idx0(raw), error = function(e) NA_integer_)

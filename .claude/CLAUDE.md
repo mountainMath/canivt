@@ -99,7 +99,7 @@ Key semantics:
 |------|----------|
 | `utils-bytes.R` | low-level readers; **all offsets 0-based** |
 | `fallback.R` | `ivt_fallback()` — every heuristic raises a classed `canivt_fallback`; `canivt.strict` upgrades to error; `ivt_quietly()` for probes |
-| `slots.R` | **the header slot table** (`@544`, 32 × 14 B): every block directory the file declares — `ivt_slot_dir()`, and `ivt_page_dir()` (slot 1, base + entry count) |
+| `slots.R` | **the header slot table** (`@544`, 32 × 14 B): every block directory the file declares — `ivt_slot_dir()`, and `ivt_page_dir()` (slot 1, base + entry count); `ivt_free_blocks()` — the header's other table (`@32`), the writer's free list |
 | `container.R` | `ivt_idx0()` / `ivt_dir_n()` — the declared page directory's base and length |
 | `decode.R` | **the unified cell decoder**: `ivt_layout()` + `ivt_decode()`, plus `ivt_dir_outer_count()` (the container count witness) |
 | `container-f2.R` | the declared page directory's valid entries + the page-marker byte model |
@@ -172,6 +172,12 @@ and [`coverage.md`](../inst/notes/coverage.md).
   `chunked == (n > 4096)` are the gate; a slot failing them is a refusal — never
   re-anchor by validating page markers or scanning. (`@558` read as a u16 was
   the low half of slot 1's pointer.) The page-directory base floor is **1024**.
+- **The header's first table (`@32`, 64 × 8 B) is the writer's FREE LIST** —
+  blocks no directory refers to any more. **Never read a block through it.**
+  `@32` / `@40` / `@48` were once a "descriptor pointer" and "title pointers";
+  they only looked right on files never edited after their first write. The
+  descriptor (entry 1), the table record (entry 2), the title blocks and the
+  identity / notes blobs are all **master-directory** entries.
 
 ### Slots, counts and sparse directories
 
@@ -286,7 +292,7 @@ and [`coverage.md`](../inst/notes/coverage.md).
   LAST). Identification is **never by type byte**: the geography type is a
   storage-width tag for the member count (**u16** for
   `0x10`/`0x0d`/`0x0a`/`0x0c`/`0x09`/`0x0f`, u8 otherwise). Use
-  `ivt_f2_geo_count()`, **not** `ivt_f2_header_geo_count()`, for any geography
+  `ivt_f2_geo_count()` (the geography dimension's record) for any geography
   sizing. A reference-period / facet dimension is **not** geography-folded
   (the `0x0e` the byte walk reads as its "type" is a zero-suppression mask byte;
   the record's type word is 1).

@@ -137,8 +137,8 @@ decoded (see below).
 - [x] **Footnotes with scope** (table / dimension / member) — modern framed
   `Footnote N`/`Renvoi N`, legacy `(N) text`, and the numberless all-caps
   `FOOTNOTE:`/`RENVOI :` framing (1981–2016). Identity falls back to the
-  master-directory blobs (`ivt_f2_master_identity()`) when both the inline text
-  and the `@40`/`@48` title blocks are absent.
+  master-directory blobs (`ivt_f2_master_identity()`) when the inline text
+  is absent.
 - [x] **Header layout pointers** (`ivt_f2_header_layout()`), format/version
   indicator, DQF legend, master directory — see the section-pointer table below.
 - [x] **French member labels + French dimension names.** Each dimension's slot
@@ -212,14 +212,14 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
 - [~] The doubled directory size field (second copy ignored).
 - [~] The geography chunks' running ordinal delimiters (1..256, 2049.., …) —
   anchors only.
-- [~] Entries **≥ 3** of the `@32` header block directory (markers.md §B.1). The
-  header's opening ~250 bytes are one array of standard 8-byte directory records,
-  of which `@32`/`@40`/`@48` are entries 0/1/2 (descriptor, FR title, EN title).
-  17 corpus tables populate further entries, up to 31 — and every block they
-  point at carries an already-catalogued head marker, so they are more instances
-  of known block types that the parser reaches by other routes, not a new
-  structure. Reading the directory instead of the three named slots would be a
-  simplification, not a capability.
+- [x] **The header's first table (`@32`, 64 × 8 bytes) is the writer's free
+  list** — answered 2026-12-03. Not a block directory: none of its 380 entries
+  over the corpus is referenced by any declared directory, and header +
+  directories + listed blocks + free blocks tile every file with no overlap.
+  `ivt_free_blocks()` reads it for accounting; nothing is read through it. The
+  old "descriptor pointer `@32`" and "title pointers `@40`/`@48`" were its
+  entries 0–2, and reading them as live gave a wrong `product_id` on 13 tables
+  and hid the footnotes of 4 (see `decode-history.md`).
 - [~] (`_Sort` and `_Decimals` are surfaced since 2026-12-03, `_Description`
   and `_ItemNotes2` before that; `Order` as `order`, the extra text columns of data dimensions as
   `attributes`: nothing of this bullet remains unsurfaced.) `_Sort`, `_Description`, `_ItemNotes2`, `Order`, `Cansim_sort` — the
@@ -227,22 +227,31 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
 
 ## [?] Read structurally but semantics unproven
 
-- [?] Fixed header fields `@4,@8,@12,@16,@20` (constants `32`, `64/8`, `544`,
-  `32/14`, `4096`) — `@20` is the family-1 `0x1000` stride; the rest unexplained.
-- [?] **The unnamed header scalars in the 544–720 band.** Censused over all 170
-  corpus tables (2026-07-27): once the named slots of markers.md §B are excluded,
-  what is left is a short list of small u16/u32 fields, written broadly but read
-  by nothing — `@548` (all 170 tables), `@576`/`@580` (137), `@702`/`@706` (135),
-  `@716`/`@720` (131), `@560`–`@567` (63–71), `@570` (49), `@564`/`@568` (28).
-  Nothing decoded depends on any of them, which is why they have never been
-  pursued; they sit beside `@552` (geography field count) and `@572` (codebook
-  region start) and are most likely more of the same bookkeeping. Recorded so
-  the count is not re-derived: they are the *only* unnamed scalars below `@824`.
+- [x] Fixed header fields `@4,@8,@12,@16,@20` — **answered** (2026-12-03):
+  `@4` → table 1 (offset 32; `@8` 64 entries, `@10` 8 bytes each — the free
+  list), `@12` → table 2 (offset 544; `@16` 32 records, `@18` 14 bytes each —
+  the slot table), `@20` the directory chunk size (4096 entries). Bytes 0–31
+  are identical on all 192 files but for the generation byte.
+- [x] **The unnamed header scalars in the 544–720 band** — **answered**
+  (2026-12-03): there are none. `@548`, `@560`–`@570`, `@576`/`@580`,
+  `@702`/`@706` and `@716`/`@720` are the `alloc` / `n` / `chunked` fields of
+  slot records 0, 1, 2, 11 and 12, already read by `slots.R` and gated
+  (`alloc == max(2, nextpow2(n))`, `chunked == (n > 4096)`: 0 failures). Slots
+  3–10, 13–19 and 30–31 are zero on every file.
+- [?] **The table record's fields** (master-directory entry 2, 32 bytes,
+  `ivt_f2_table_record()`): a first/last reference date and periods-per-year on
+  the 19 time-series tables, a constant 20 (the first dimension slot) and three
+  small tags. Observed over the corpus, named by nothing in the file; not
+  surfaced.
+- [?] **A zeroed 32,768-byte region** (one directory chunk) in front of a
+  page-directory chunk on 44 files with a chunked page directory, and one
+  stray byte on one file — the only bytes neither a directory nor the free
+  list accounts for.
 - [x] Descriptor sub-header bytes (`f0 20 00 80`, `8f c8 0f f8`, per-dimension
   "display masks" `f3 ff f0 ff` / `c0 ff c0 ff`) — **answered** (2026-11-10):
   they are the **zero-suppression masks** of the `81 01` / `81 02` record blocks,
   one bit per record byte (markers.md §D.0). What stays `[?]` is inside the
-  records: the 32-byte descriptor head's fields, the dimension record's last
+  records: the 32-byte table record's fields (above), the dimension record's last
   u32 and its `class` word (1 on some geographies, 2 on some time dimensions),
   and the 32- / 86-byte record blocks nothing reads.
 - [x] What the `b2` trailer / `b3` head bytes *contain* — **answered**
@@ -481,11 +490,10 @@ dimension-attributed and small family-1 metadata ~5× faster.
   reachable via `@992`/`@1000` and `@12` with one indirection). A fixed table of
   16 slots (null slots `(0,0)`, entries `[used][allocated]`, read relaxed — #9), in a
   stable order covering the whole file: FACET04 + EN title block, the dimension
-  descriptor (the block `@32` points at, 14 framing bytes earlier), a 15-byte EOF
+  descriptor records, the 32-byte table record, a 15-byte EOF
   trailer, the EN identity/notes blob, the product-id string, small framing blocks,
   then FACET04 + FR title and the FR blob. `ivt_f2_legacy_footnotes()` bounds the
-  legacy `(N)` parse to exactly the EN blob entry (the 200 KB tail window survives
-  as fallback).
+  legacy `(N)` parse to exactly the EN blob entry (no tail-window fallback).
 
 ## [x] Footnote linkage — decoded and WDS-validated
 

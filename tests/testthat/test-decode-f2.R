@@ -56,9 +56,8 @@ test_that("family-2 files are detected as family 2", {
   raw <- readBin(p, "raw", n = file.info(p)$size)
   expect_equal(ivt_family(raw), 2L)
   expect_true(ivt_is_supported(raw))
-  # geography layout + count come from the header, not the codebook
-  expect_false(ivt_f2_geo_is_inline(raw))      # modern DGUID layout
-  expect_equal(ivt_f2_header_geo_count(raw), 63404L)
+  # the geography count comes from the dimension record, not the codebook
+  expect_equal(ivt_f2_geo_count(raw), 63404L)
 
   # the geography block directory resolves even on this big tail-codebook table,
   # where the header slot points at a struct whose first u32 is the directory
@@ -486,8 +485,7 @@ test_that("1991 inline geography codebook decodes GEOUIDs and bilingual names", 
   skip_if(p == "", "no 1991 sample (set CANIVT_SAMPLE_IVT_1991)")
   raw <- readBin(p, "raw", n = file.info(p)$size)
   expect_equal(ivt_family(raw), 2L)          # same container family as 2021
-  expect_true(ivt_f2_geo_is_inline(raw))     # but pre-DGUID inline codebook (from header)
-  expect_equal(ivt_f2_header_geo_count(raw), 41859L)
+  expect_equal(ivt_f2_geo_count(raw), 41859L)
 
   # the header descriptor declares the dimensions even without an inline Variable List
   d <- ivt_f2_descriptor(raw)
@@ -525,7 +523,7 @@ test_that("1991 inline geography codebook decodes GEOUIDs and bilingual names", 
   # header-declared count
   gg <- ivt_f2_geographies(raw)
   expect_equal(names(gg)[1:4], c("member_id", "geo_label", "geo_name", "geo_uid"))
-  expect_equal(nrow(gg), ivt_f2_header_geo_count(raw))
+  expect_equal(nrow(gg), ivt_f2_geo_count(raw))
   expect_equal(gg$geo_uid[1:2], c("00", "10"))
 
   # Age(110)/Sex(3) labels carry over unchanged from the 2021 reader

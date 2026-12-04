@@ -334,42 +334,15 @@ ivt_f2_dimensions <- function(raw) {
   })
 }
 
-# Table identity for the legacy format, read from the out-of-line title blocks
-# that header u32 @48/@40 point at (framing `01 01 <u16 len>` then
-# "<product_id>\r\n<title>"). The modern format keeps this inline (ivt_table_info).
-# The two pointers are NOT fixed language slots: 1003011 and 95F0170X store the
-# English blob at @48, but 98F0172X stores the French one there -- so the
-# language is assigned per pair by content (`ivt_f2_frscore()` on the titles,
-# the same pick `ivt_f2_master_identity()` uses).
-ivt_f2_legacy_identity <- function(raw) {
-  rd <- function(ptr) {
-    off <- rd_u32(raw, ptr)
-    if (is.na(off) || off < 1 || off + 4 > length(raw)) return(NA_character_)
-    len <- rd_u16(raw, as.integer(off) + 2L)
-    if (len < 1L || off + 4L + len > length(raw)) return(NA_character_)
-    raw_to_latin1(raw[(as.integer(off) + 5L):(as.integer(off) + 4L + len)])
-  }
-  split2 <- function(t) {
-    if (is.na(t)) return(c(NA_character_, NA_character_))
-    p <- strsplit(t, "\r\n", fixed = TRUE)[[1]]
-    c(if (length(p) >= 1) trimws(p[1]) else NA_character_,
-      if (length(p) >= 2) trimws(p[2]) else NA_character_)
-  }
-  e <- split2(rd(IVT_HDR_TITLE_EN_PTR)); f <- split2(rd(IVT_HDR_TITLE_FR_PTR))
-  if (!ivt_f2_pick_en(e[2], f[2])$en_first) {          # NA / equal titles: no swap
-    tmp <- e; e <- f; f <- tmp
-  }
-  list(product_id = e[1], title_en = e[2], title_fr = f[2], universe = NA_character_)
-}
-
-# Identity read from the MASTER directory (dimdir.R) when neither the inline
-# "Product ID:" text (modern tables) nor the out-of-line `@40`/`@48` title blocks
-# (legacy exports) exist: the 1981 profile vintage zeroes both header pointers
-# but stores the same `01 01 <u16 len>`-framed "<product_id>\r\n<title>" blobs
-# as master-directory entries (EN and FR -- entries 4 and 11 on
-# 97-570-X1981004). Candidates are the multi-line framed text entries whose
+# Identity read from the MASTER directory (dimdir.R) when the header carries no
+# inline "Product ID:" text: the pre-DGUID exports store
+# `01 01 <u16 len>`-framed "<product_id>\r\n<title>" blobs as master-directory
+# entries (EN and FR -- entries 4 and 11 on 97-570-X1981004). (These were once
+# read through "title pointers" at header `@40` / `@48`; those are free-list
+# entries -- `slots.R` -- and held a released copy of the same text only on a
+# file never edited after its first write.) Candidates are the multi-line framed text entries whose
 # first line is short (the product id); EN vs FR by `ivt_f2_frscore()` on the
-# title line. Returns the `ivt_f2_legacy_identity()` shape, or NULL when the
+# title line. Returns list(product_id, title_en, title_fr, universe), or NULL when the
 # master directory is absent or lists no identity blob.
 ivt_f2_master_identity <- function(raw) {
   md <- ivt_f2_master_dir(raw)
@@ -413,38 +386,23 @@ ivt_f2_master_identity <- function(raw) {
 # N" records, the legacy notes block is one text blob (header `01 01 <u16 len>`)
 # with sections; the footnotes are "(N) <text>" lines under a "Footnotes" section
 # header ("Footnote(s)" on the 1991 profile exports), ending at the next section
-# header ("Abbreviations"). The blob is located
-# from the MASTER directory (dimdir.R): it is the entry the header EN title
-# pointer (`@48`) also addresses, so the parse is bounded to exactly that section;
-# the trailing `tail_bytes` window survives as the fallback when the master
-# directory does not resolve. Validated against 1003011 (40 footnotes, 1..40).
-ivt_f2_legacy_footnotes <- function(raw, tail_bytes = 200000L) {
+# header ("Abbreviations"). The blob is a
+# MASTER-directory entry (dimdir.R), found by its section header among the
+# directory's own text entries, largest first (the two big entries are the EN /
+# FR notes blobs) -- never a raw byte window, and never through the header's
+# first table (the free list, `slots.R`). No such entry: no legacy footnotes.
+# Validated against 1003011 (40 footnotes, 1..40).
+ivt_f2_legacy_footnotes <- function(raw) {
   span <- NULL
   md <- ivt_f2_master_dir(raw)
-  en <- rd_u32(raw, IVT_HDR_TITLE_EN_PTR)
-  if (!is.null(md)) {
-    if (!is.na(en) && en > 0) {
-      r <- which(md[, "off"] == en)
-      if (length(r) == 1L)
-        span <- c(md[r, "off"] + 1L, min(length(raw), md[r, "off"] + md[r, "len"]))
-    }
-    if (is.null(span)) {
-      # In the legacy layout the `@48` pointer targets the small out-of-line
-      # TITLE block, not the notes blob (1003011: en = 1458, no entry matches),
-      # so locate the notes entry within the master directory by its
-      # "Footnotes" section header, largest entries first (the two big entries
-      # are the EN/FR identity/notes blobs). Still directory-bounded: only the
-      # directory's own entries are searched, never a raw byte window.
-      for (r in order(md[, "len"], decreasing = TRUE)) {
-        off <- md[r, "off"]; ln <- md[r, "len"]
-        if (ln < 64L || off + ln > length(raw)) next
-        txt <- raw_to_latin1(raw[(off + 1L):(off + ln)])
-        if (grepl("(^|\r\n)Footnote(s|\\(s\\))\r\n", txt)) { span <- c(off + 1L, off + ln); break }
-      }
-    }
+  if (is.null(md)) return(list())
+  for (r in order(md[, "len"], decreasing = TRUE)) {
+    off <- md[r, "off"]; ln <- md[r, "len"]
+    if (ln < 64L || off + ln > length(raw)) next
+    txt <- raw_to_latin1(raw[(off + 1L):(off + ln)])
+    if (grepl("(^|\r\n)Footnote(s|\\(s\\))\r\n", txt)) { span <- c(off + 1L, off + ln); break }
   }
-  fellback <- is.null(span)
-  if (is.null(span)) span <- c(max(1L, length(raw) - tail_bytes + 1L), length(raw))
+  if (is.null(span)) return(list())
   lines <- strsplit(raw_to_latin1(raw[span[1]:span[2]]), "\r\n", fixed = TRUE)[[1]]
   lines <- trimws(lines)
   # the section header is "Footnotes" on the 1991 crosstab exports (1003011) but
@@ -459,11 +417,6 @@ ivt_f2_legacy_footnotes <- function(raw, tail_bytes = 200000L) {
     if (length(m) != 3L) break             # reached the next section header
     out[[length(out) + 1L]] <- list(language = "en",
                                     number = as.integer(m[2]), text = trimws(m[3]))
-  }
-  if (fellback && length(out)) {
-    ivt_fallback(paste(
-      "The master directory did not resolve the notes blob; the legacy",
-      "footnotes were parsed from a trailing {tail_bytes}-byte window."))
   }
   out
 }
@@ -557,11 +510,6 @@ ivt_geo_col_order <- function(nms)
 # `geographies` is a uniform list with `member_id`, an optional `geo_name`, and an
 # optional `geo_uid` (the DGUID, or the bare GEOUID for pre-DGUID tables).
 ivt_f2_metadata <- function(raw, dir = NULL) {
-  # `inline` (the out-of-line title pointers) tags the legacy *export* format, which
-  # only governs identity/footnote storage; geography is resolved uniformly below
-  # (`ivt_f2_geo_light()`), since the pre-DGUID inline geography codebook also occurs
-  # in modern-export files (e.g. the 2006/2011 census tables).
-  inline <- ivt_f2_geo_is_inline(raw)
   # The older `02 00 20 00` survey generation carries no reliable inline identity
   # text (its `ivt_header_text()` scan hits binary and `ivt_table_info()` returns
   # garbage); identity lives ONLY in the master-directory "Title:" blob, resolved
@@ -569,7 +517,7 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
   gen02 <- length(raw) >= 1L && as.integer(raw[1L]) == 2L
   info <- if (gen02) list(product_id = NA_character_, title_en = NA_character_,
                           title_fr = NA_character_, universe = NA_character_)
-          else if (inline) ivt_f2_legacy_identity(raw) else ivt_table_info(raw)
+          else ivt_table_info(raw)
   if (is.na(info$product_id) && is.na(info$title_en)) {
     # the 1981 profile vintage AND the 02-gen survey files store identity as
     # master-directory text blobs; `ivt_f2_master_identity()` handles both the
@@ -704,13 +652,20 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
                           if (is.null(dir)) dir <- ivt_f2_find_directory(raw)
                           ivt_f2_geography_count(raw, dir)
                         },
-    footnotes         = if (inline)
-                          ivt_f2_attach_legacy_refs(
-                            ivt_f2_footnote_finalize(ivt_f2_legacy_footnotes(raw)),
-                            dims, if (!is.null(geographies[["geo_name"]]))
-                                    geographies[["geo_name"]]
-                                  else geographies[["geo_label"]])
-                        else ivt_f2_footnotes(raw, dims),
+    # the pre-DGUID exports keep their notes as "(N) <text>" lines in a
+    # master-directory text blob; every other table as framed records in the
+    # dimension directories. Which one a file has is read off the file: the
+    # blob's "Footnotes" section, when the master directory lists one.
+    footnotes         = {
+      lf <- ivt_f2_legacy_footnotes(raw)
+      if (length(lf))
+        ivt_f2_attach_legacy_refs(
+          ivt_f2_footnote_finalize(lf),
+          dims, if (!is.null(geographies[["geo_name"]]))
+                  geographies[["geo_name"]]
+                else geographies[["geo_label"]])
+      else ivt_f2_footnotes(raw, dims)
+    },
     # the data-quality-flag legend (dimdir.R; NULL when the table carries none)
     dqf_legend        = ivt_f2_dqf_legend(raw)
   )

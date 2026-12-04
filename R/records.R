@@ -154,55 +154,67 @@ ivt_f2_declared_title <- function(raw) {
 #     bytes 78-81   u32   (unidentified)
 IVT_DIMREC_BYTES <- 82L
 
-# Locate and unpack the dimension records block. `D` is the descriptor offset
-# when the caller has one. Three places, each exact:
-#
-#   1. a master-directory row that IS such a block and ends where its entry ends
-#      (the normal case -- row [2]);
-#   2. where the descriptor head at `D` ends (the head is itself an `81 01`
-#      record of 32 bytes, so its end is computed, not assumed);
-#   3. a block that ends exactly at `D` (the inverted layout, records first).
-#
-# Returns the `ivt_zs_block()` list or NULL.
-ivt_f2_dimrec_block <- function(raw, D = NULL) {
+# Locate and unpack the dimension records block: the master-directory entry that
+# IS such a block and ends where its entry ends (entry 1 on every corpus file).
+# Returns the `ivt_zs_block()` list or NULL. The master directory is the only
+# place it is looked for -- the header's first table, which used to be read as a
+# "descriptor pointer", is the free list (`slots.R`).
+ivt_f2_dimrec_block <- function(raw) {
   n <- length(raw)
   is_rec <- function(o)
     !is.na(o) && o >= 0L && o + 6L <= n && raw[o + 1L] == as.raw(0x81) &&
       raw[o + 2L] == as.raw(0x02) && rd_u16(raw, o + 4L) == IVT_DIMREC_BYTES &&
       rd_u16(raw, o + 2L) >= 1L && rd_u16(raw, o + 2L) <= 32L
-  if (is.null(D)) {
-    md <- tryCatch(ivt_f2_master_dir(raw), error = function(e) NULL)
-    if (is.null(md)) return(NULL)
-    for (r in seq_len(nrow(md))) {
-      off <- as.integer(md[r, "off"]); len <- as.integer(md[r, "len"])
-      if (!is_rec(off)) next
-      b <- ivt_zs_block(raw, off)
-      if (!is.null(b) && b$end == off + len) return(b)
-    }
-    return(NULL)
-  }
-  if (is.na(D) || D < 1L) return(NULL)
-  D <- as.integer(D)
-  if (ivt_f2_is_descriptor(raw, D)) {
-    head <- ivt_zs_block(raw, D)
-    if (!is.null(head) && is_rec(head$end)) {
-      b <- ivt_zs_block(raw, head$end)
-      if (!is.null(b)) return(b)
-    }
-  }
-  # inverted: the smallest block is header 6 + mask 12 + a few stored bytes; the
-  # largest (32 records, every byte stored) is under 3 KB
-  lo <- max(0L, D - 3000L)
-  if (D - lo < 20L) return(NULL)
-  idx <- lo:(D - 20L)
-  idx <- idx[raw[idx + 1L] == as.raw(0x81) & raw[idx + 2L] == as.raw(0x02) &
-             raw[idx + 5L] == as.raw(IVT_DIMREC_BYTES) & raw[idx + 6L] == as.raw(0)]
-  for (o in rev(idx)) {
-    if (!is_rec(o)) next
-    b <- ivt_zs_block(raw, o)
-    if (!is.null(b) && b$end == D) return(b)
+  md <- tryCatch(ivt_f2_master_dir(raw), error = function(e) NULL)
+  if (is.null(md)) return(NULL)
+  for (r in seq_len(nrow(md))) {
+    off <- as.integer(md[r, "off"]); len <- as.integer(md[r, "len"])
+    if (!is_rec(off)) next
+    b <- ivt_zs_block(raw, off)
+    if (!is.null(b) && b$end == off + len) return(b)
   }
   NULL
+}
+
+# ---- the table record ---------------------------------------------------------
+#
+# Master-directory entry 2 is one zero-suppressed 32-byte record about the table
+# as a whole (192 / 192 corpus files, exact fit). Its fields are not named by
+# the file; what the corpus shows:
+#
+#     bytes  2- 3   u16   3 on 164 files, 0 on 25, 1 on 3
+#     bytes  4- 5   u16   0 / 1 / 2
+#     bytes  6- 7   u16   periods per year: 0, or 1 / 12 on the 19 time-series tables
+#     bytes  8-11   u32   first reference date, days since 0000-03-01
+#                         (0x7fffffff = none)
+#     bytes 12-15   u32   last reference date (0 = none)
+#     bytes 16-19   u32   20 on every file: the slot of dimension 1
+#     bytes 20-23   u32   periods per year again
+#     bytes 24-27   u32   0 / 1; the bit the writer set last (see below)
+#
+# The dates and the frequency agree with the tables' time dimensions (annual
+# 1976..2006, monthly 1987-01..2009-12, ...). On 144 files the free list holds
+# an earlier copy of this record that differs in exactly byte 24 (0 where the
+# live one has 1) -- which is what showed the header's first table to be a free
+# list. The "descriptor signature" `81 01 20 00 f0 .. .. 80 [03|ff]` was this
+# block's header, its mask and its first stored byte.
+#
+# Nothing in the decoder depends on the record; it is read for the notes and
+# the marker self-check. list(off, m) with `m` the 32 record bytes, or NULL.
+IVT_TABLEREC_BYTES <- 32L
+IVT_MASTER_TABLEREC <- 2L     # 0-based master-directory entry
+
+ivt_f2_table_record <- function(raw) {
+  md <- ivt_slot_dir(raw, IVT_SLOT_MASTER)
+  if (is.null(md) || nrow(md) <= IVT_MASTER_TABLEREC) return(NULL)
+  off <- as.integer(md[IVT_MASTER_TABLEREC + 1L, 1L])
+  len <- as.integer(md[IVT_MASTER_TABLEREC + 1L, 2L])
+  if (is.na(off) || off < 1L || off + 4L > length(raw)) return(NULL)
+  if (raw[off + 1L] != as.raw(0x81) || raw[off + 2L] != as.raw(0x01)) return(NULL)
+  b <- ivt_zs_block(raw, off)
+  if (is.null(b) || b$nrec != 1L || b$recbytes != IVT_TABLEREC_BYTES ||
+      b$end != off + len) return(NULL)
+  list(off = off, m = as.integer(b$m[, 1L]))
 }
 
 # A record's name from its two text fields: the description when the short name

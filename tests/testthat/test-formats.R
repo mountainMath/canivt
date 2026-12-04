@@ -54,11 +54,10 @@ ivt_corpus <- list(
   # fix corrected 98-10-0174's silently mis-decoded Mother tongue(331).
   list(id = "97F0020XCB2001070", file = "97F0020XCB2001070.IVT", family = 1L,
        dims = c(14L, 2L, 8L, 282L, 2L)),
-  # Custom-order Beyond 20/20 exports (2021 "ord", 2006 "cro"): the ONLY
-  # structural difference from the standard tables is that the header `@32`
-  # descriptor pointer targets the identity/title block, not the descriptor --
-  # which `ivt_f2_descriptor_offset()` now relocates via the master directory
-  # (confirmed by the invariant `81 01 20 00 f0 .. .. 80 03` signature). The
+  # Custom-order Beyond 20/20 exports (2021 "ord", 2006 "cro"): nothing is
+  # structurally different from the standard tables (header `@32`, once read
+  # as a descriptor pointer, is a free-list entry and names a released
+  # identity block here; the descriptor is the master directory's). The
   # geography-straddle layout, page markers and cell decode are all standard.
   # ord-08035 is Geography(791) x Selected characteristics(79) x Tenure(4) for
   # BC CDs/CSDs; internal-consistency validated (Canada/BC total pop 4,915,940

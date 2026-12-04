@@ -1,5 +1,15 @@
 # canivt (development version)
 
+* **`product_id`, titles and footnotes no longer come from released blocks.**
+  The header's first table, long read as a descriptor pointer and two title
+  pointers, is the writer's free list: it names blocks the file no longer
+  uses. On 13 corpus tables `metadata$product_id` was text or binary from such
+  a block and is now `NA` (those files state no product id); two tables get
+  their real `title_en`, one its `title_fr`; and four tables whose footnotes
+  were being looked for in the wrong place now report them
+  (`EO2654_2011_Van`: 130). The descriptor, the titles and the notes are read
+  from the master directory only. Cells, dimensions and geography are
+  unchanged.
 * **The "second tail block" is identified, and no longer warns.** On 11 corpus
   tables some pages carry tail words past the absent mask. They are an older
   copy of part of that mask, in 16-bit words, left behind when the page's

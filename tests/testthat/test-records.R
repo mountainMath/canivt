@@ -91,9 +91,14 @@ test_that("the bundled table's descriptor and title come from its record blocks"
   expect_identical(vapply(d$dims, `[[`, 1L, "count"),
                    as.integer(vapply(seq_len(b$nrec), function(k)
                      ivt_zs_u32(b$m[1:4, k]), 0)))
-  # the same block is found from the descriptor offset, without the directory
-  b2 <- ivt_f2_dimrec_block(raw, ivt_f2_descriptor_offset(raw))
-  expect_identical(b2$m, b$m)
+  # the table record is the master-directory entry after it, and nothing the
+  # free list names is a live block
+  tr <- ivt_f2_table_record(raw)
+  expect_length(tr$m, 32L)
+  expect_identical(tr$m[17:20], c(20L, 0L, 0L, 0L))
+  fb <- ivt_free_blocks(raw)
+  live <- do.call(rbind, lapply(c(0L, 1L, 20L), function(k) ivt_slot_dir(raw, k)))
+  expect_false(any(fb[, "off"] %in% live[, 1L]))
   tb <- ivt_f2_title_blocks(raw)
   expect_gte(length(tb), 1L)
   expect_match(tb[[1L]]$signature, "^FACET0[0-9]$")

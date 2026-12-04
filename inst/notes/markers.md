@@ -38,9 +38,10 @@ signatures — the decoder reads a structure at each rather than scanning for it
 
 | offset | width | → | constant |
 |--------|-------|---|----------|
-| `@32`  | u32 | dimension **descriptor** block | `IVT_HDR_DESCRIPTOR_PTR` |
-| `@40`  | u32 | French title (0 in the modern inline format) | `IVT_HDR_TITLE_FR_PTR` |
-| `@48`  | u32 | English title (0 in the modern inline format) | `IVT_HDR_TITLE_EN_PTR` |
+| `@4`   | u32 + 2×u16 | header table 1: offset 32, 64 entries, 8 bytes each — the **free list** (§B.1) | `IVT_HDR_FREE_TABLE` |
+| `@12`  | u32 + 2×u16 | header table 2: offset 544, 32 records, 14 bytes each — the **slot table** (§B.0) | `IVT_HDR_SLOT_TABLE` |
+| `@20`  | u32 | directory chunk size, 4096 entries | `IVT_HDR_DIR_CHUNK` |
+| `@32`, `@40`, `@48` | — | entries 0–2 of the free list. **Not pointers to live blocks** (once read as descriptor / FR title / EN title) | — (constants removed 2026-12-03) |
 | `@544` | u32 | **master directory** (whole-file sections) | `IVT_HDR_MASTER_SLOT` |
 | `@552` | u32 | geography field/attribute count (11 / 12) | — (constant removed; the dictionary declares the fields) |
 | `@558` | u16 | **page directory** start — **LOW 16 BITS only** (`ivt_idx0()` unwraps `+ k·65536`) | — (constant removed; low half of slot 1's pointer, §B.0) |
@@ -49,9 +50,8 @@ signatures — the decoder reads a structure at each rather than scanning for it
 | `@712` | u32 | **DQF legend** directory | `IVT_HDR_DQF_SLOT` |
 | `@824 + 14·(k−1)` | 14 B | per-dimension **block-directory slot** record `[u32 dir_ptr][u32 alloc][u32 n_entries][u16 flag]`, dimension `k` (1 = geography). `alloc` = `nextpow2(n_entries)` (allocated capacity, 243/243). `n_entries` = number of codebook **BLOCKS**, NOT members (members are packed inside the label-array blocks); a dimension's blocks are individually addressed and may interleave across dimensions. `flag` = 1 only on the 3 double-indirection chunked-DGUID geo dirs (else 0); `ivt_f2_dim_dir()` uses it to direct the indirection-depth order (metadata-driven, other depth kept as fallback); semantic inferred/unproven — see ivt-format.md "The 14-byte slot record, field by field" | `IVT_HDR_DIM_SLOT0` / `IVT_HDR_DIM_STRIDE` |
 
-`@32` is not authoritative for all vintages: custom-order exports (ord-08035, cro
-crosstabs) point it at the title/identity block, Business Patterns at a zero slot;
-the descriptor is then relocated via the master directory or a signature scan (§D).
+Nothing is read through `@32`..`@543`. The descriptor, the table record, the
+title blocks and the identity blobs are master-directory entries (§D.0).
 
 ### B.0 The header slot table — `@544`, `@558`, `@698`, `@712` and `@824` are ONE table
 
@@ -83,25 +83,34 @@ and the entry count, and `ivt_idx0()` / `ivt_dir_n()` return them. A slot whose
 record fails the `alloc` or `chunked` identity is refused, never guessed at.
 Measured: the identities hold on every written slot of all 192 corpus files.
 
-### B.1 `@32` is a block DIRECTORY, not three unrelated pointers
+### B.1 `@32` is the FREE LIST
 
-`@32`/`@40`/`@48` are entries 0/1/2 of one array of the container's standard
-8-byte directory record — `[u32 off][u16 len][u16 len]`, the same shape as §I and
-as every dimension block directory — running from `@32` to about `@280`. The
-lengths are real: on `1003011` entry 1 is 77 bytes of `01 01 49 00 " 1003011  E9101
-- Population selon l'annee d'age (110), par sexe (3)"` and entry 2 the 83-byte
-English twin. That is why the "modern inline format" leaves `@40`/`@48` zero — it
-writes fewer directory entries, not different fields.
+Header bytes 4–11 declare a table at offset 32: 64 entries of 8 bytes,
+`[u32 off][u16 len][u16 0]`. Each populated entry names a block the writer has
+released. Measured over the 192 corpus files (2026-12-03):
 
-Populated-entry census over the 170-table corpus (2026-07-27): **122** tables
-write 1 entry (the descriptor alone), 9 write 2, 15 write 3 (descriptor + both
-titles), and 17 write more, up to 31. Every block those extra entries point at
-opens with an **already-catalogued** head — `84 01 00 08`, `81 02 02 00`,
-`81 01 20 00`, `81 01 04 03`, `81 02 05 00`, `82 01 00 08`, `81 02 08 00` and
-`01 01 <u16> 00` text — so entries ≥ 3 are additional instances of known block
-types that the parser already reaches by other routes, not an undescribed
-structure. Nothing needs to change; the point is that the header's opening 250
-bytes are one table, and its unwritten entries are absences in the ordinary way.
+- **no entry is referenced by any declared directory** (0 of 380);
+- the header, the directories (at their allocation), the blocks they list and
+  the free blocks **tile every file without overlap** — exactly on 147 files;
+  the remainder is one zeroed 32,768-byte region (two on 3 files) in front of
+  a page-directory chunk on files whose page directory is chunked, and one
+  stray byte on one file;
+- **144 files hold a freed copy of the table record** (§D.0, `81 01 20 00`)
+  that differs from the live one in the same single byte: record byte 24 is 0
+  where the live record has 1.
+
+122 files have one entry, the fullest 31. The other freed blocks are old field
+dictionaries, status-legend entries, notes text, 8-byte `04 01 01 00` blocks
+and title strings — each opening with a catalogued head, because each was a
+live block once. Entries may have gaps.
+
+`@32`/`@40`/`@48` are its entries 0/1/2. They were read as a descriptor pointer
+and two title pointers because a file written once releases its first table
+record, and on the older exports its two early title strings, before anything
+else (`1003011`: 77 bytes of `01 01 49 00 " 1003011  E9101 - Population selon
+…"` and the 83-byte English twin — superseded copies of the master-directory
+blobs). On a file edited later the same entries name something unrelated.
+Recognizer `ivt_free_blocks()`, for accounting only.
 
 ## C. Page markers (cell decode) — `[b0] 01 [b2] [b3]`
 
@@ -228,7 +237,7 @@ the corpus's master directories name fit (313 `81 02`, 477 `81 01`).
 | `81 02 <ndim> 52 00` | **82-byte dimension record**: `[u32 count][u16 type][u16 class][u32 flag][char short name 16][char description 50][u32 ?]` — master-directory row [2] | `ivt_f2_dimrec_block()` / `ivt_f2_dimrec_dims()` |
 | `81 01 04 03` (772 bytes) | **title block**: `[char sig 7 = "FACET0<digit>"][char title 255][char source 255][char series 255]` — rows [1] (EN) and [8]/[9] (FR) | `ivt_f2_title_blocks()` |
 | `81 01 c3 00` (195 bytes) | the `02`-generation title block: `[sig 7][title 60][source 64][series 64]` | `ivt_f2_title_blocks()` |
-| `81 01 20 00` | the 32-byte descriptor head; §D's "signature" bytes `f0 .. .. 80` are its mask | located only (`ivt_f2_is_descriptor()`) |
+| `81 01 20 00` | **the 32-byte table record**, master-directory entry 2 on 192 / 192: `[u16 0][u16 ∈ {0,1,3}][u16 ∈ {0,1,2}][u16 periods/yr][u32 first date][u32 last date][u32 20][u32 periods/yr][u32 ∈ {0,1}][4 zero]` — dates in days since 0000-03-01, `0x7fffffff` = none; set on 19 time-series tables. Field meanings observed, not declared. The old "descriptor signature" `f0 .. .. 80 03` is its mask and first stored byte | `ivt_f2_table_record()` (not surfaced) |
 | `81 02 02 00 56 00` | **86-byte doubled-name record**, two per block, EN then FR: `[char short name 18][u16 ? (NOT a language code)][2×u16 ?][8 ?][u16 50][char description 50][2 ?]` | `ivt_f2_namerec()` |
 | `81 02 <n> 00 20 00` | 32-byte records | fit the storage; fields not read |
 
@@ -240,21 +249,18 @@ type 0, flag 1), and the 2001 "prose bleed" (stale bytes after the name field's
 NUL). `ivt_f2_descriptor()` reads the records first and quietly; §D's walk is
 the loud fallback for a file with no records block.
 
-## D. Dimension-descriptor signature (9 bytes)
+## D. Dimension-descriptor signature (9 bytes) — RETIRED 2026-12-03
 
-`81 01 20 00 f0 .. .. 80 [b9]` — opens the descriptor block on **every** layout.
-`b5/b6` vary (`20`/`28`); `b9 ∈ {0x03, 0xff}` (**`0x03`** standard, **`0xff`** the
-Canadian Business Patterns lineage). Recognizer `ivt_f2_is_descriptor()`.
+`81 01 20 00 f0 .. .. 80 [b9]` was matched as the opening of "the descriptor
+block". It is the block header, mask and first stored byte of the **table
+record** (§D.0), and it holds on only 61 of the 192 live records (the rest
+store other bytes, so their mask differs; it held on the *freed* copies
+`@32` named). `ivt_f2_is_descriptor()`, `ivt_f2_descriptor_offset()` and
+`ivt_f2_detached_records()` are deleted: the dimension records block is
+master-directory entry 1 on every file and is looked for nowhere else.
 
-The signature block is only the descriptor's 14–16 byte **head**. The dimension
-records are a second block, `81 02 <ndim> 00 <u16 len>` (`<ndim>` = the number of
-dimensions), which the master directory lists as its own entry — row [2], the
-head being row [3]. On nearly every file the records start where the head ends
-(`head + 14..16`), so one offset serves both. When the directory's head row has
-no `81 02` block at its end and the row before it is one, the head is
-**detached** and the record walk starts at that records block
-(`ivt_f2_detached_records()`; the 1981 EA profile 2A, whose `@32` is zero, and
-`CRO0163850_CT6`, whose inline copy after the `@32` head is stale).
+The paragraph below describes the retired byte walk and is kept for the
+history of the framing only.
 
 Within the descriptor each dimension is a record `[count][type][sep][name][name]`
 (doubled name; the first copy may be truncated ~14 chars). The type byte is a
@@ -656,6 +662,11 @@ layout.
 
 ## Change log
 
+- **2026-12-03** — **`@32` is the free list** (§B, §B.1), not a block
+  directory and not three pointers; the "descriptor signature" (§D) is the
+  table record's mask and is retired as a locator; the table record's fields
+  are catalogued (§D.0). `IVT_HDR_DESCRIPTOR_PTR`, `IVT_HDR_TITLE_FR_PTR`,
+  `IVT_HDR_TITLE_EN_PTR` removed.
 - **2026-12-03** — **The slot record corrected; group blocks read** (§E.1a,
   §E.1b). The unary code length runs over bits 1..17, and bits 18–19 are the
   zero-suppression mask of a u16 directory-entry pointer, not an "extra byte"

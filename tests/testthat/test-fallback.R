@@ -75,7 +75,7 @@ test_that("ivt_fallback warns with a classed condition", {
 test_that("a custom class never opts a fallback out of the umbrella class", {
   # ivt_quietly(), strict mode and the corpus ledger all key on canivt_fallback,
   # so ivt_fallback() appends it itself -- a caller passing only a subclass
-  # (canivt_skipped_pages, canivt_descriptor_reloc) still carries the umbrella.
+  # (canivt_skipped_pages, canivt_geo_label_code) still carries the umbrella.
   expect_warning(ivt_fallback("pages missing", class = "canivt_skipped_pages"),
                  class = "canivt_fallback")
   expect_no_warning(ivt_quietly(ivt_fallback("probe", class = "canivt_skipped_pages")))

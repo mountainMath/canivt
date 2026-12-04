@@ -680,34 +680,6 @@ ivt_f2_dir_is_text_block <- function(raw, off, len) {
 # is located by the dictionary (`geography.R`); the patterns below only split
 # its text.
 
-# Fixed-header field offsets (0-based). The header carries a dimension descriptor
-# pointer and, in the legacy export format, out-of-line title-string pointers.
-IVT_HDR_DESCRIPTOR_PTR <- 32L   # u32 -> dimension descriptor block
-IVT_HDR_TITLE_FR_PTR   <- 40L   # u32 -> French title (0 in the modern inline format)
-IVT_HDR_TITLE_EN_PTR   <- 48L   # u32 -> English title (0 in the modern inline format)
-IVT_DESC_GEO_COUNT     <- 52L   # u16 within the descriptor: geography member count
-
-# Geography member count, read straight from the header dimension descriptor
-# (no need to count by parsing the codebook). Validated: 63,404 (98-10-0023),
-# 41,859 (1003011).
-ivt_f2_header_geo_count <- function(raw) {
-  desc <- rd_u32(raw, IVT_HDR_DESCRIPTOR_PTR)
-  if (is.na(desc) || desc < 1 || desc + IVT_DESC_GEO_COUNT + 2 > length(raw)) return(NA_integer_)
-  rd_u16(raw, as.integer(desc) + IVT_DESC_GEO_COUNT)
-}
-
-# Does this file use the inline (pre-DGUID) geography codebook? This is read from
-# the file header, not inferred from the codebook: the modern DGUID-era export
-# inlines its identity text ("Product ID:", "Reference Period:") in the header and
-# leaves the out-of-line title-string pointers (header u32 @40/@48) zero, whereas
-# the legacy export stores titles out-of-line (those pointers are non-zero) and
-# uses the inline "name (GEOUID) flag" geography codebook. Confirmed on both
-# reference tables (98-10-0023 modern; 1003011 legacy).
-ivt_f2_geo_is_inline <- function(raw) {
-  if (length(raw) < IVT_HDR_TITLE_EN_PTR + 4L) return(FALSE)
-  rd_u32(raw, IVT_HDR_TITLE_EN_PTR) != 0 || rd_u32(raw, IVT_HDR_TITLE_FR_PTR) != 0
-}
-
 # The inline geography entry: "<name> (<code>) [<type_abbr>] <dqf_code> [(<pct>%)]".
 # The code group allows dots and letters (census-tract codes are dotted, e.g.
 # "0010001.00") so GEOUIDs are read as character; the optional type-abbreviation
@@ -970,9 +942,9 @@ ivt_f2_inline_table <- function(nm, nm_fr, codes, fl, ty, tnr) {
                  geo_type_abbr = ty, dqf_code = fl, tnr_short_form = tnr)
 }
 
-# Validate a decoded geography count against the header's declared count. The
-# header dimension descriptor states the geography member count explicitly
-# (`ivt_f2_header_geo_count()`), so we never have to trust the parser's own tally:
+# Validate a decoded geography count against the declared count. The
+# dimension record states the geography member count explicitly
+# (`ivt_f2_geo_count()`), so we never have to trust the parser's own tally:
 # a mismatch means the codebook stitch dropped or duplicated a chunk. Raised
 # through `ivt_fallback()` (subclass `canivt_geo_count`) so a short/duplicated
 # read is an ERROR under `options(canivt.strict = TRUE)` -- 98-10-0013's scan
@@ -1050,107 +1022,6 @@ ivt_f2_geographies <- function(raw) {
 # zero-suppressed record per dimension, read on an exact fit
 # (`ivt_f2_descriptor_declared()`). What follows locates the descriptor block
 # for the `02` generation, whose counts come from the codebook.
-
-# The dimension-descriptor block opens with an invariant 9-byte signature on
-# EVERY known layout (family-1, family-2, legacy and profile): `81 01 20 00 f0`
-# then `.. .. 80 03` (`81 01` block marker, u16 len 0x20, then `f0<XX>00 80 03`;
-# the fifth/sixth bytes vary `20`/`28`). The Canadian Business Patterns lineage
-# closes the signature with `80 ff` instead of `80 03` (`f0 00 00 80 ff` /
-# `f0 00 80 80 ff`), so b9 is accepted as either. This lets the descriptor be
-# located structurally rather than trusting a single header pointer -- some
-# custom-order exports (ord-08035, the cro crosstabs) point the `@32` field at
-# the identity / title block instead, while still listing the descriptor in the
-# master directory; Business Patterns points `@32` at a zero-filled slot and the
-# descriptor is recovered only by this signature scan.
-ivt_f2_is_descriptor <- function(raw, off) {
-  if (is.null(off) || is.na(off) || off < 1L || off + 18L > length(raw)) return(FALSE)
-  b <- as.integer(raw[(off + 1L):(off + 9L)])
-  b[1] == 0x81L && b[2] == 0x01L && b[3] == 0x20L && b[4] == 0x00L &&
-    b[5] == 0xf0L && b[8] == 0x80L && (b[9] == 0x03L || b[9] == 0xffL)
-}
-
-#' Locate the dimension-descriptor block.
-#'
-#' `@32` points at it on the standard tables. Custom-order exports point `@32` at
-#' the title/identity block instead; the descriptor is then found from the master
-#' directory (whose entries carry `(off, len)` in the same 8-byte shape as the
-#' page directory) or, failing that, a signature scan -- both loud fallbacks.
-#' @keywords internal
-#' @noRd
-ivt_f2_descriptor_offset <- function(raw) {
-  n <- length(raw)
-  D <- rd_u32(raw, IVT_HDR_DESCRIPTOR_PTR)
-  if (ivt_f2_is_descriptor(raw, D)) return(as.integer(D))
-  # The master directory is itself a positional, header-anchored structure and
-  # every candidate is confirmed by the strict descriptor signature, so this
-  # relocation is not a content heuristic and stays quiet (custom-order exports
-  # legitimately point @32 at the identity block). Only the signature scan below,
-  # a content search, is a loud fallback.
-  # (The 1986 EA profiles' descriptor head is a `[14 used][120 allocated]` entry;
-  # the master directory reads allocations as such, so it is listed like any
-  # other -- see `IVT_MASTER_SLOTS`.)
-  md <- tryCatch(ivt_f2_master_dir(raw), error = function(e) NULL)
-  for (r in seq_len(if (is.null(md)) 0L else nrow(md))) {
-    off <- as.integer(md[r, "off"])
-    if (ivt_f2_is_descriptor(raw, off)) {
-      rec <- ivt_f2_detached_records(raw, md, r)
-      return(if (is.na(rec)) off else rec)
-    }
-  }
-  hit <- ivt_f2_scan_descriptor(raw)
-  if (!is.na(hit)) {
-    ivt_fallback(
-      "Descriptor pointer @32 does not resolve; located by signature scan.",
-      "canivt_descriptor_reloc")
-    return(hit)
-  }
-  if (!is.na(D) && D >= 1L && D + 18L <= n) as.integer(D) else NULL
-}
-
-# The descriptor is TWO master-directory blocks: a 14-16 byte HEAD (the
-# `81 01 20 00 f0 ..` signature) and the dimension RECORDS block
-# (`81 02 <ndim> 00 <u16 len>`, the doubled names), listed in that directory as
-# rows [3] and [2]. On nearly every file the records start where the head ends,
-# so "the descriptor offset" and "where the record walk starts" coincide. A
-# rewritten file can relocate the head alone: the 1981 EA profile 2A keeps its
-# records block at 1433 while the directory's head row points at a copy near the
-# end of the file, followed by codebook bytes, and `@32` is zero. A walk from
-# that head reads no dimension at all.
-#
-# So when master-directory row `r` is a head-only block (its directory length is
-# no more than 16) with no `81 02` block where it ends, and the row before it is
-# an `81 02 <ndim> 00` block, the walk origin is that records block -- returned
-# as `records - 15`, the offset a head of the usual length would have, so every
-# caller's "window from D" reads the same bytes it reads on an attached layout.
-# Both blocks are named by the master directory, so this is structural and quiet.
-# NA when the head is attached or the row before it is not a records block.
-ivt_f2_detached_records <- function(raw, md, r) {
-  n <- length(raw)
-  off <- as.integer(md[r, "off"]); len <- as.integer(md[r, "len"])
-  if (r < 2L || is.na(len) || len > 16L) return(NA_integer_)
-  is_rec <- function(o) {
-    if (is.na(o) || o < 0L || o + 6L > n) return(FALSE)
-    nd <- as.integer(raw[o + 3L])
-    raw[o + 1L] == as.raw(0x81) && raw[o + 2L] == as.raw(0x02) &&
-      raw[o + 4L] == as.raw(0x00) && nd >= 1L && nd <= 32L
-  }
-  for (a in 14:16) if (is_rec(off + a)) return(NA_integer_)      # attached
-  rec <- as.integer(md[r - 1L, "off"])
-  if (!is_rec(rec) || rec < 15L) return(NA_integer_)
-  rec - 15L
-}
-
-# First offset whose 9-byte prefix is the descriptor signature, else NA.
-ivt_f2_scan_descriptor <- function(raw) {
-  n <- length(raw)
-  hits <- which(raw[seq_len(n - 8L)] == as.raw(0x81) &
-                raw[2:(n - 7L)]      == as.raw(0x01) &
-                raw[3:(n - 6L)]      == as.raw(0x20) &
-                raw[4:(n - 5L)]      == as.raw(0x00) &
-                raw[5:(n - 4L)]      == as.raw(0xf0))
-  for (h in hits) if (ivt_f2_is_descriptor(raw, h - 1L)) return(h - 1L)
-  NA_integer_
-}
 
 # The TIME-SERIES member table of the survey generations: a
 # `81 02 <alloc u16> 00 08 00` block in the reference-period dimension's slot
@@ -1626,45 +1497,6 @@ ivt_f2_02_schema_name <- function(raw, dir) {
   NA_character_
 }
 
-# The reference-period dimension name from the `02 00 20 00` survey DESCRIPTOR
-# block, for the case where the codebook carries neither a name marker nor a
-# named field (e.g. the Health Statistics "ANNUAL" year dimension). The
-# descriptor stores each dimension name doubled or space-padded ("ANNUAL
-# ANNUAL", "PeriodserPeriodser"); the reference dimension is the LAST such record
-# before the value directory. Scan the descriptor region for printable runs that
-# are an exact double or a space-separated repeat and return the trailing one's
-# unit. Best-effort (NA on no match) -- names only, never counts.
-ivt_f2_02_desc_reference_name <- function(raw, D) {
-  n <- length(raw)
-  vb <- tryCatch({
-    a <- ivt_f2_find_directory(raw)
-    if (is.null(a)) NA_integer_ else rd_u32(raw, a$lo)
-  }, error = function(e) NA_integer_)
-  hi <- if (!is.na(vb) && vb > D + 32L && vb <= n) vb else min(D + 2000L, n)
-  v <- as.integer(raw[(D + 1L):hi])
-  pr <- v >= 32L & v <= 126L
-  r <- rle(pr); ends <- cumsum(r$lengths); starts <- ends - r$lengths + 1L
-  unit <- function(s) {
-    s <- trimws(s)
-    if (grepl("\\s", s)) {                           # "ANNUAL    ANNUAL" -> first token
-      tok <- strsplit(s, "\\s+")[[1]]
-      if (length(tok) >= 2L && tok[1L] == tok[2L]) return(tok[1L])
-      return(NA_character_)
-    }
-    L <- nchar(s)                                    # exact double "PeriodserPeriodser"
-    if (L >= 6L && L %% 2L == 0L &&
-        substr(s, 1L, L / 2L) == substr(s, L / 2L + 1L, L)) return(substr(s, 1L, L / 2L))
-    NA_character_
-  }
-  best <- NA_character_
-  for (k in which(r$values)) {
-    if (r$lengths[k] < 6L) next
-    u <- unit(intToUtf8(v[starts[k]:ends[k]]))
-    if (!is.na(u) && nchar(u) >= 3L) best <- u       # keep the last match
-  }
-  best
-}
-
 # Dedicated dimension descriptor for the older `02 00 20 00` survey generation
 # (file byte 0 == 0x02: Health Statistics at a Glance 1999, Census of Agriculture
 # / Small Area Business 1996, provincial employment/training extracts). Its
@@ -1683,11 +1515,6 @@ ivt_f2_02_desc_reference_name <- function(raw, D) {
 # caller falls back to the generic descriptor walk). LOUD: a metadata-rebuilt
 # descriptor is not the file's own descriptor block.
 ivt_f2_descriptor_02 <- function(raw) {
-  # the descriptor BLOCK is only an auxiliary NAME source in this gate (the
-  # dimensions come from the codebook), so its offset lookup is a quiet probe --
-  # a relocation scan (00060129's @32 does not resolve) is not a fallback here
-  D <- ivt_quietly(tryCatch(ivt_f2_descriptor_offset(raw),
-                            error = function(e) NA_integer_))
   slots <- ivt_f2_dim_slots(raw, m = 32L)
   ndim <- ivt_f2_slot_ndim(slots)
   if (ndim < 1L) return(NULL)
@@ -1714,7 +1541,6 @@ ivt_f2_descriptor_02 <- function(raw) {
     }
     nm <- ivt_f2_02_name_marker(raw, dir)
     if (is.na(nm)) nm <- ivt_f2_02_schema_name(raw, dir)
-    if (is.na(nm) && !is.na(D) && D >= 1L) nm <- ivt_f2_02_desc_reference_name(raw, D)
     if (is.na(cnt) || cnt < 1L) { cnt <- NA_integer_; unsized <- c(unsized, k) }
     dims[[k]] <- list(name = nm, count = as.integer(cnt), type = 0L, double01 = FALSE)
     # a time-series member table can place its members at non-contiguous SLOTS
@@ -1776,13 +1602,12 @@ ivt_f2_descriptor <- function(raw)
            function() ivt_f2_descriptor_impl(raw))
 
 # The descriptor as the dimension records block declares it (records.R), or NULL
-# when the file has no such block at the place asked: the master directory
-# (`D = NULL`) or around the descriptor offset `D`. Quiet -- a declaration read
-# on an exact fit is not a fallback. The counts still go through
+# when the master directory names no such block. Quiet -- a declaration read on
+# an exact fit is not a fallback. The counts still go through
 # `ivt_f2_dim_count_reconcile()`, which is what reads each dimension's declared
 # slot positions.
-ivt_f2_descriptor_declared <- function(raw, D = NULL) {
-  b <- tryCatch(ivt_f2_dimrec_block(raw, D), error = function(e) NULL)
+ivt_f2_descriptor_declared <- function(raw) {
+  b <- tryCatch(ivt_f2_dimrec_block(raw), error = function(e) NULL)
   dims <- if (is.null(b)) NULL
           else tryCatch(ivt_f2_dimrec_dims(raw, b), error = function(e) NULL)
   if (is.null(dims) || !length(dims)) return(NULL)
@@ -1800,12 +1625,6 @@ ivt_f2_descriptor_declared <- function(raw, D = NULL) {
 # position; counts are never touched.
 ivt_f2_descriptor_02_named <- function(raw, d02) {
   b <- tryCatch(ivt_f2_dimrec_block(raw), error = function(e) NULL)
-  if (is.null(b)) {
-    D <- ivt_quietly(tryCatch(ivt_f2_descriptor_offset(raw),
-                              error = function(e) NULL))
-    if (!is.null(D)) b <- tryCatch(ivt_f2_dimrec_block(raw, D),
-                                   error = function(e) NULL)
-  }
   rec <- if (is.null(b)) NULL
          else tryCatch(ivt_f2_dimrec_dims(raw, b), error = function(e) NULL)
   if (!is.null(rec) && length(rec) == length(d02$dims)) {
@@ -1861,11 +1680,9 @@ ivt_f2_descriptor_impl <- function(raw) {
 ivt_f2_geo_dim <- function(dims, gd = 1L)
   if (gd >= 1L && length(dims) >= gd) dims[[gd]] else NULL   # gd == 0: no geography
 
-# Geography member count, from the descriptor's geography record. Reliable for any
-# dimensionality; the fixed-offset u16 `ivt_f2_header_geo_count()` is only correct
-# for 3-dimension tables (it reads 16320 instead of 63404 for the 4-dimension
-# 98-10-0129). Falls back to the fixed-offset reader when the descriptor cannot be
-# parsed.
+# Geography member count, from the descriptor's geography record; NA when the
+# file has no descriptor. (A fixed-offset u16 read through header `@32` used to
+# stand in here; `@32` is a free-list entry -- `slots.R`.)
 ivt_f2_geo_count <- function(raw)
   ivt_memo(raw, "geo_count", function() ivt_f2_geo_count_impl(raw))
 
@@ -1874,7 +1691,7 @@ ivt_f2_geo_count_impl <- function(raw) {
   if (!is.null(d) && ivt_f2_geo_dim_index(raw, d) == 0L) return(0L)  # no geography
   geo <- if (is.null(d)) NULL
          else ivt_f2_geo_dim(d$dims, ivt_f2_geo_dim_index(raw, d))
-  if (is.null(geo)) return(ivt_f2_header_geo_count(raw))
+  if (is.null(geo)) return(NA_integer_)
   as.integer(geo$count)
 }
 

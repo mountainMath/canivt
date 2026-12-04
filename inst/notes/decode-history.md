@@ -2026,6 +2026,57 @@ from a `git archive HEAD` copy of the old parser.
 Not done here: geography onto the dictionary, the eight dimensions with no
 parsable `Code` column, and deleting the descriptor byte walk.
 
+### The header's first table is a free list (2026-12-03)
+
+Asked what the "unnamed scalar header slots" were, the answer for the slot
+table was short: there are none. Every one of them (`@548`, `@560`–`@570`,
+`@576`/`@580`, `@702`/`@706`, `@716`/`@720`) is an `alloc`, `n` or `chunked`
+field of slot records 0, 1, 2, 11 and 12, already read and gated.
+
+The header's other table was the finding. Bytes 4–11 declare it (offset 32, 64
+entries, 8 bytes each), and its first three entries are the long-standing
+"descriptor pointer `@32`" and "title pointers `@40`/`@48`". Three
+measurements over the 192 corpus files say it is the writer's free list:
+
+- none of its 380 populated entries is referenced by any declared directory;
+- header + directories (allocation-sized) + listed blocks + these blocks tile
+  each file with no overlap, exactly on 147 files; the rest leave one zeroed
+  32,768-byte region (two on 3 files) in front of a page-directory chunk, and
+  one file a single byte;
+- on 144 files it holds a copy of the 32-byte table record differing from the
+  live one (master-directory entry 2) in the same single byte, `@24`, 0 → 1.
+
+The other freed blocks are old field dictionaries, status-legend entries,
+notes text and title strings. A file written once frees the early table record
+and, on the older exports, its two title strings first, which is why the three
+"pointers" worked on the reference tables. On an edited file they name
+something else, and the reader had been:
+
+- taking `product_id` from a freed block on 13 tables (binary or a stray character on 9, a French
+  title on 95F0171X, `"Need Criteria (6)"`, a list of DA codes, a `Source:`
+  line), and a wrong `title_en` on two;
+- choosing the footnote reader by whether entries 1–2 were populated, which
+  sent 4 tables with framed footnotes (CMHC movers T1/T2, EO2654_2011_Van,
+  b34csd_1 — 4, 130 and 6 notes on the three checked) to the legacy reader,
+  which found none;
+- locating the descriptor at `@32` first and by a byte signature second. The
+  signature `81 01 20 00 f0 .. .. 80 [03|ff]` was the table record's block
+  header, mask and first stored byte; it holds on only 61 of 192 live records.
+
+All of it is replaced by the master directory, whose entry 1 is the dimension
+records block and entry 2 the table record on 192 / 192. Removed:
+`ivt_f2_descriptor_offset()`, `ivt_f2_is_descriptor()`,
+`ivt_f2_detached_records()`, `ivt_f2_scan_descriptor()`,
+`ivt_f2_geo_is_inline()`, `ivt_f2_legacy_identity()`,
+`ivt_f2_header_geo_count()`, `ivt_f2_02_desc_reference_name()`, the 200 KB
+tail window of the legacy footnote reader and the `canivt_descriptor_reloc`
+warning. A before/after snapshot of `ivt_metadata()` over the corpus differs
+on 15 tables, all in identity or footnotes as listed; no dimension, member,
+geography or cell changed.
+
+The table record's fields are described in `ivt-format.md`; nineteen survey
+tables declare a reference span and frequency there. Not surfaced.
+
 ### The sub-A outer stride is a TILING, not a progression (2026-07-26)
 
 > Superseded 2026-12-03 — see "The declared container" above.

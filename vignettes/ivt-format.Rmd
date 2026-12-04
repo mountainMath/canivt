@@ -254,8 +254,8 @@ formats), as byte offsets:
 
 | header offset | section |
 |---|---|
-| `u32 @32` | dimension descriptor (per-dimension count, type, name + title) |
-| `u32 @40` / `u32 @48` | French / English title blocks — **set in the legacy format, zero in the modern one** (the version indicator) |
+| `u32 @4`, `u16 @8`, `u16 @10` | the header's first table: at 32, 64 entries of 8 bytes — the writer's **free list** (released blocks; nothing is read through it) |
+| `u32 @12`, `u16 @16`, `u16 @18` | the slot table: at 544, 32 records of 14 bytes (below) |
 | `u32 @552` | geography field/attribute count (11 modern / 12 legacy) |
 | `u32 @558` | page-directory start, with its entry count at `u32 @566` — record 1 of the header slot table (below) |
 | `u32 @572` | codebook region start |
@@ -618,9 +618,8 @@ with pre-DGUID conventions — fully decoded through the same `read_ivt()` path
 * geography is a single inline block per chunk of `"<name> (<GEOUID>) <flag>"` —
   a **bilingual** name (`Newfoundland | Terre-Neuve`), a bare **GEOUID** (a
   shortened DGUID without the year/area-type prefix), and a data-quality flag;
-* the table identity is stored *out of line* (the `@40`/`@48` header pointers,
-  which are zero on the modern DGUID files — that difference is the format-version
-  signal), and footnotes are the `(N) text` form described above.
+* the table identity is stored *out of line*, as text blobs listed in the
+  master directory, and footnotes are the `(N) text` form described above.
 
 A profile lineage of pre-DGUID files (some 1981/1991 profiles) additionally puts
 geography *last* behind a one-member "Values" placeholder; the positional nesting

@@ -63,15 +63,54 @@ from the last 200 KB.
 
 ### Header layout map
 
-The whole file layout reads from **fixed header offsets**, uniform across both the
-modern and legacy formats — no marker scanning:
+The header is 992 bytes and declares two tables (measured over all 192 corpus
+files, 2026-12-03):
 
 ```
-u32 @32   → dimension descriptor block (per-dim count/type/name + title)
-u32 @40   → French title block, OUT OF LINE  ┐ both 0 in the modern format,
-u32 @48   → English title block, OUT OF LINE ┘ both set in the legacy format
-            ⇒ the format VERSION indicator: modern (2016+/DGUID, inline identity)
-              vs legacy (pre-DGUID, out-of-line "<id>\r\n<title>" blocks)
+@0    u16   generation: 04 (158 corpus files) or 02 (34)
+@2    u16   0x20 = 32: where the header's first table starts
+@4    u32   → table 1 (32), then u16 @8 = 64 entries, u16 @10 = 8 bytes each
+@12   u32   → table 2 (544), then u16 @16 = 32 records, u16 @18 = 14 bytes each
+@20   u32   4096: directory chunk size, in entries
+@24   8 zero bytes
+@32   table 1 — the FREE LIST: 64 × [u32 off][u16 len][u16 0]
+@544  table 2 — the SLOT TABLE: 32 × [u32 ptr][u32 alloc][u32 n][u16 chunked]
+@992  first content byte (the master directory, on 191 of 192 files)
+```
+
+Bytes 0–31 are identical on every corpus file but for the generation byte.
+
+**Table 1 is a free list, not a set of pointers.** Each populated entry names a
+block the writer released: no directory refers to it (0 of the 380 entries over
+192 files), and the header, the directories, the blocks they list and the free
+blocks tile each file exactly, without overlap. The one remainder is a zeroed
+32,768-byte region (one 4096-entry directory chunk) in front of a
+page-directory chunk, on 44 files with a chunked page directory, and a single
+stray byte on one file; neither is interpreted. `ivt_free_blocks()` reads the
+list for accounting only.
+
+Entries 0, 1 and 2 were read for years as "the descriptor pointer `@32`" and
+"the title pointers `@40` / `@48`". A freshly written file releases an early
+copy of its table record first (and the older exports an early copy of their
+two title strings next), so those entries usually name blocks that look like
+the real thing: on 144 files the free list holds a copy of the 32-byte table
+record that differs from the live one in exactly one byte (`@24`, 0 where the
+live record has 1). On a file edited after its first write they name whatever
+was released instead — an old field dictionary, a notes blob, a code list —
+and the reader took a product id from it (`"Need Criteria (6)"`, a French
+title, binary). Nothing is read through table 1 any more: the descriptor, the
+table record and the identity blobs are master-directory entries.
+
+**Table 2 has no unnamed fields.** The "unnamed scalars in the 544–720 band"
+of earlier notes (`@548`, `@560`–`@570`, `@576`/`@580`, `@702`/`@706`,
+`@716`/`@720`) are the `alloc`, `n` and `chunked` fields of slot records 0, 1,
+2, 11 and 12, which `slots.R` reads. Every populated slot passes
+`alloc == max(2, nextpow2(n))` and `chunked == (n > 4096)`; slots 3–10, 13–19
+and 30–31 are zero on every file.
+
+The named slots of table 2:
+
+```
 u32 @552  → geography field/attribute count (11 modern / 12 legacy)
 u32 @558  → page directory start — slot 1 of the header slot table at @544,
             whose `n` field (@566) is the directory's entry count. See "The
@@ -920,16 +959,16 @@ directory's end-of-table sentinel. In the master directory that is an ordinary
 block written short of its allocation (`[14 used][120 allocated]` on the 1986
 EA profiles), and stopping there truncated the directory on **77 of 192**
 tables, which lost their title blocks, descriptor records and FR blobs. The
-per-caller "re-read relaxed" workaround in `ivt_f2_descriptor_offset()` is gone.
+per-caller "re-read relaxed" workaround is gone.
 
 ### Identity via the master directory
 
-The modern tables carry an inline `Product ID: … Title: …` text and the legacy
-exports out-of-line title blocks at header `@40`/`@48`. The 1981 profile has
-**neither** (both pointers zero) but stores the same `01 01 <u16 len>`-framed
-`"<product_id>\r\n<title>"` blobs as **master-directory entries** (EN and FR).
-`ivt_f2_master_identity()` (read-f2.R) reads them when both other sources come
-up empty — this also fills the previously-NA identity on the 1996 and 2016
+The modern tables carry an inline `Product ID: … Title: …` text; the pre-DGUID
+exports store `01 01 <u16 len>`-framed `"<product_id>\r\n<title>"` blobs as
+**master-directory entries** (EN and FR). `ivt_f2_master_identity()`
+(read-f2.R) reads them when the inline text comes up empty (the header
+"title pointers" `@40`/`@48` once used for this are free-list entries, see
+"Header layout map") — this also fills the previously-NA identity on the 1996 and 2016
 `98-400-X` tables. The bare form's first line is taken as a product id only when
 it is ONE token of at most 40 characters: with the full directory,
 SP3_ZQENRG_EMPLOY1 exposes a `01 01` documentation blob opening
@@ -992,12 +1031,8 @@ leading copy of it (the census record — "Household Size " / "Household Size
 (3)"), the short name otherwise (a custom extract's display name beside an
 unrelated description — "CondoStat/Type" / "Condominium status and structural
 type" — or a survey variable beside its label — "REGION" / "Canada, Provinces
-and Territories"). The block is found from the master directory, else where the
-descriptor head ends, else ending where the head starts (the inverted layout).
-The byte walk described under "The dimension descriptor" below remains as the
-loud fallback for a file with no such block (in the corpus: the two CMHC movers
-tables whose descriptor region is overwritten by a footnote, and a handful of
-`02`-generation files without a master directory).
+and Territories"). The block is master-directory entry 1 on all 192 corpus files, and the master
+directory is the only place it is looked for.
 
 On the `02 00 20 00` survey generation the record's count can exceed the member
 count (the sub-A Business-Register files declare PROV/CAN 15 for 13 members,
@@ -1017,9 +1052,27 @@ most files, `01`–`03` on older ones), not a constant to match on.
 `ivt_f2_title_blocks()` reads it; `metadata$title_en` / `title_fr` fall back to
 it where the identity text supplies none.
 
-**The descriptor head** — `81 01 20 00`: one 32-byte record. Its first mask
-bytes are the `f0 .. .. 80` that `ivt_f2_is_descriptor()` matches as a
-signature. The fields are not decoded.
+**The table record** — `81 01 20 00`, master-directory entry 2 on all 192
+files: one 32-byte record about the table as a whole (`ivt_f2_table_record()`).
+It was long called the "descriptor head", and its block header, mask and first
+stored byte (`81 01 20 00 f0 .. .. 80 03`) a "descriptor signature". The file
+does not name its fields; the corpus shows:
+
+```
+ 2– 3  u16  3 on 164 files, 0 on 25, 1 on 3
+ 4– 5  u16  0 / 1 / 2
+ 6– 7  u16  periods per year: 0, or 1 / 12 on the time-series tables
+ 8–11  u32  first reference date, days since 0000-03-01 (0x7fffffff = none)
+12–15  u32  last reference date
+16–19  u32  20 on every file — the slot of dimension 1
+20–23  u32  periods per year again
+24–27  u32  0 / 1 (1 on 178 files); the byte the freed copy lacks
+```
+
+Nineteen survey tables declare a span (LFHR Table-051 1976-01 to 2010-01,
+annual; Table-023 1987-01 to 2009-12, monthly), in the epoch of the
+time-series member table. Observed, not declared by name, and not surfaced in
+`metadata`; nothing in the decoder depends on the record.
 
 A fourth shape, `81 02 <n> 00 20 00` (32-byte records, master-directory row
 [6]/[7]), fits the storage rule and is otherwise unread.
@@ -1419,38 +1472,20 @@ are parsed, giving `geo_name` (English, chosen by `ivt_f2_frscore()`) and
 `geo_name_fr`; the bare-code run supplies the `geouid`. Low-level geographies with
 no name (a code-only member) simply carry the code as the name — expected.
 
-#### The geography layout is declared in the header (not inferred)
+#### The geography layout is NOT declared in the header
 
-The codebook layout (DGUID arrays vs the inline `"name (GEOUID) flag"` form) does
-**not** have to be guessed by parsing the codebook — the fixed header signals it
-explicitly. Header layout (0-based, little-endian):
-
-```
-@0   u32  04 00 20 00 signature
-@32  u32  → dimension descriptor block. The descriptor stores, per dimension, the
-          member count + the (doubled) dimension name; the geography member count
-          is the u16 at descriptor+52 (63,404 for 98-10-0023, 41,859 for 1003011).
-@40  u32  → French title string, OUT OF LINE (0 in the modern format)
-@48  u32  → English title string, OUT OF LINE (0 in the modern format)
-```
-
-- **Modern (2016+/DGUID) export** (98-10-0023): identity is **inline text** in the
-  header (`Product ID:`, `Reference Period: 2021-01-01`, titles); the out-of-line
-  title pointers `@40`/`@48` are **0**. → DGUID attribute-table codebook.
-- **Legacy (pre-DGUID) export** (1003011): no inline `Reference Period` text; titles
-  are stored **out of line** with `@40`/`@48` **non-zero** (e.g. `1942`/`1458`,
-  pointing at `01 01 <len> 00 "1003011\r\nE9101 - Population…"`). → inline GEOUID
-  codebook.
-
-`ivt_f2_geo_is_inline()` reads this header field (`@48`/`@40 != 0`); the geography
-member count comes from `ivt_f2_header_geo_count()` (descriptor+52). Both validated
-on the two reference tables; the discriminator is a header-format-version signal
-that co-varies with the geography codebook layout (confirm against further vintages
-before relying on it beyond these two eras).
+Earlier notes read header `@40`/`@48` as out-of-line title pointers whose
+presence signalled the "legacy" format, and a u16 at `@32 + 52` as the
+geography count. Both were readings of the free list (see "Header layout
+map"): they held on the reference tables because a file written once frees
+those blocks first. The geography count is the geography dimension's record
+(`ivt_f2_geo_count()`); the geography itself is read from its field dictionary
+whatever the vintage; identity comes from the inline text or the
+master-directory blobs.
 
 #### The dimension descriptor (`ivt_f2_descriptor()`) — all dimensions
 
-The descriptor block (header `@32`) declares **every** dimension, in both formats,
+The descriptor (the master directory's records block) declares **every** dimension, in both formats,
 so it is the file's own statement of the dimension structure (the legacy format
 has no inline "Variable List" to parse).
 
@@ -1527,8 +1562,8 @@ window boundaries and member 5,989), absent cells render 0.
 
 #### Metadata-driven geography parser (`ivt_f2_geographies()`)
 
-Because the header declares the geography **layout** (`ivt_f2_geo_is_inline()`) and
-**count** (`ivt_f2_header_geo_count()`), the two codebook parsers are consolidated
+Because the dimension record declares the geography **count**
+(`ivt_f2_geo_count()`), the two codebook parsers are consolidated
 behind one entry point: `ivt_f2_geographies()` dispatches to the DGUID attribute
 parser or the inline parser, returns a uniform table led by `member_id`,
 `geo_name`, `geo_uid` (DGUID or GEOUID), and validates the decoded row count
@@ -1543,7 +1578,7 @@ chunk is caught against the file's own declared count rather than trusted blindl
 | `ivt_family()` / `ivt_f2_find_directory()` (container detection) | **yes** — 1991 is detected as family 2, directory found (10,465 pages, marker `82 01 80 08`) |
 | `ivt_find_member_blocks()` (Pascal block scanner) | **yes** — reused unchanged |
 | first-appearance de-dup → member order | **yes** — concept reused (GEOUID instead of DGUID) |
-| the DGUID pattern scan (removed 2026-12-03) | **no** — pre-DGUID, returns empty; `ivt_f2_geo_is_inline()` routes to the inline parser |
+| the DGUID pattern scan (removed 2026-12-03) | **no** — pre-DGUID, returns empty |
 | the slotted DGUID-anchored group parser (removed 2026-12-03) | **no** — 1991 packs name+code+flag into one block, so a much simpler inline parser is used |
 | bilingual handling | **new** — 1991 names are one `"EN | FR"` string; 2021 stores EN and FR as separate blocks |
 | `ivt_f2_descriptor()` (header dimension metadata) | **yes** — same descriptor in both; gives 1991 its dimension counts/names/title without a Variable List |
