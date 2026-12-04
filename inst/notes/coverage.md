@@ -257,8 +257,16 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   list could not record** — which is why it is never reused. That it is the
   directory as it stood before it was chunked is an inference; nothing in the
   file says so, and nothing separates the 10 chunked page directories without
-  one (six 1991/1996 census and profile files, three 2016 `98-400-X`, and one of three sibling 2016 custom extracts) from
-  the 44 with. No reader touches it.
+  one (six 1991/1996 census and profile files, three 2016 `98-400-X`, and
+  one of three sibling 2016 custom extracts) from the 44 with. No reader
+  touches it.
+  The stray byte is the LAST byte of `00060221.ivt` (`ff`, offset 30,523):
+  the file's final block is master-directory entry 7, rewritten one byte
+  longer than its freed 20-byte predecessor (free-list entry `1630 + 20`) and
+  appended at the end; it is declared at 21 bytes, decodes on an exact fit,
+  and the file runs one byte past it. Every other file ends
+  exactly where its last block ends. Whether the writer or a transfer added
+  the byte the file does not say.
 - [x] Descriptor sub-header bytes (`f0 20 00 80`, `8f c8 0f f8`, per-dimension
   "display masks" `f3 ff f0 ff` / `c0 ff c0 ff`) — **answered** (2026-11-10):
   they are the **zero-suppression masks** of the `81 01` / `81 02` record blocks,
