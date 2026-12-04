@@ -208,10 +208,20 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
 
 ## [~] Read but not surfaced (recoverable, just not exposed)
 
-- [~] Block-framing `<u16>` length prefixes — we scan instead of using them.
-- [~] The doubled directory size field (second copy ignored).
-- [~] The geography chunks' running ordinal delimiters (1..256, 2049.., …) —
-  anchors only.
+- [x] Block-framing `<u16>` length prefixes — closed (checked 2026-12-03):
+  on the declared path nothing scans for a block's end. A block is bounded by
+  its directory entry's length (`ivt_slot_dir()`), a zero-suppressed block
+  must end where that entry ends, and a text chunk is walked by its own
+  `[u16 n_slots]` + `[len][text][00]` records.
+- [x] The doubled directory size field — closed (checked 2026-12-03): the two
+  u16s of a directory entry are the block's USED length and its ALLOCATION,
+  not copies (they differ wherever a block has slack), and `ivt_slot_dir()`
+  returns both.
+- [x] The geography chunks' running ordinal delimiters (1..256, 2049.., …) —
+  closed as an open item (checked 2026-12-03): the geography reader no longer
+  anchors on them (it reads the field dictionary by slot). They are still
+  recognised, only to be set aside, by the fallback chunk-run count witness
+  (`ivt_f2_is_ordinal()`); what they number is not surfaced under that name.
 - [x] **The header's first table (`@32`, 64 × 8 bytes) is the writer's free
   list** — answered 2026-12-03. Not a block directory: none of its 380 entries
   over the corpus is referenced by any declared directory, and header +
@@ -368,22 +378,32 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
     it, destroying one status bit **in the file**. 0 signalling NaNs survive in
     63,582 `width = 8` mask words vs 374 / 94,893 (5.9 %) on `width = 4`, where
     no quieting applies.
-- [ ] **EO2654_2011_Van geography column identity** stays a content heuristic: its
-  field dictionary declares 5 columns but only 4 are stored, so the run → column
-  map is not 1-to-1. Resolving which field is unstored would make it
-  schema-driven like every other table.
-- [ ] **EDDTAB16 geography reads by code, not name** — its rich no-UID hierarchy
-  dictionary (`Geocode2/ProvName/CARName/CDName/CCSName/GeoLevel/LowLvlName/
-  CompleteName`) has six fields mapping to `geo_name`, which the shared reader
-  cannot disambiguate, so it stays an ordinary data dimension (like sibling
-  `EMPLOY1`'s GEOGRAPHY). The names are present in the codebook, just not surfaced.
+- [x] **EO2654_2011_Van geography column identity** — closed (checked
+  2026-12-03): the geography is read from its field dictionary by slot like
+  every other table's, quietly (3,433 members, seven columns, no NA, no
+  fallback raised). The run → column heuristic went with the old readers.
+- [~] **EDDTAB16's Geography is a data dimension whose label pair is not
+  declared** (reworded 2026-12-03). It is a `02`-generation table, so it has
+  no geography in the package's sense, and all eight of its text columns
+  (`Geocode2/ProvName/CARName/CDName/CCSName/GeoLevel/LowLvlName/
+  CompleteName`) are now surfaced verbatim as the dimension's `attributes` —
+  nothing is left unsurfaced. What stays open: the dictionary tags none of
+  them with a language and more than two hold values, so the dictionary label
+  read declines and the fallback picks the "English" / "French" label by
+  content score, loudly (`canivt_fallback`) — it yields the code column and
+  `ProvName`. Use the attributes, not the labels, for this dimension.
+- [~] **Three files find their geography by the dimension's header name**
+  (`canivt_geo_by_name`, loud; recorded 2026-12-03): `ucr2.2_3-2006`, the
+  `accs` cases-and-charges table and `PRVNAIC3_LOC-1`. No dimension of theirs
+  is declared as geography, and dimension 1 is not it.
 - [x] **Type-00 sub-A industry labels** (closed 2026-12-03) — no longer
   provisional and no longer reconciled: the industry dimension's `Code` column
   declares its members and slots, and its label columns are read at those slots
   (`fields.R`). `R/suba.R` and `canivt_suba` / `canivt_suba_labels` are gone;
   all eight files are strict-clean.
-- [ ] The remaining **UNSUPPORTED** files — see
-  [`unsupported-formats.md`](unsupported-formats.md).
+- [x] The remaining **UNSUPPORTED** files — none: all 192 ledger rows are
+  `supported = TRUE` ([`unsupported-formats.md`](unsupported-formats.md) keeps
+  the history of what the gate refused).
 
 ## Structural guarantees (page geometry is validated, gaps are LOUD)
 
