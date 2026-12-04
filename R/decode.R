@@ -1186,14 +1186,15 @@ ivt_missing_cells <- function(miss_acc, miss_st, miss_sy, mi, lay, tally,
   out
 }
 
-# How `getOption("canivt.quieted_bit")` treats an absent cell at the one bit a
+# How the reader option `quieted_bit` (`ivt_options()`, put into effect by
+# `ivt_local_options()` as the internal `canivt.quieted_bit`) treats an absent cell at the one bit a
 # NaN-shaped 8-byte mask word may have lost: "zero" (the default) reads the bit
 # as the file holds it, "missing" reports the cell missing, reason unstated.
 ivt_quieted_bit <- function() {
   o <- getOption("canivt.quieted_bit", "zero")
   if (!is.character(o) || length(o) != 1L || !o %in% c("zero", "missing"))
     cli::cli_abort(paste(
-      "{.code options(canivt.quieted_bit = )} must be {.val zero} or",
+      "{.code ivt_options(quieted_bit = )} must be {.val zero} or",
       "{.val missing}."), class = "canivt_bad_option")
   o
 }
@@ -1208,10 +1209,10 @@ ivt_status_report_quieted <- function(tally) {
   g <- function(k) if (k %in% names(tally)) tally[[k]] else 0L
   forced <- g("nan_forced"); verified <- g("nan_verified")
   open <- g("nan_open"); moved <- g("nan_reassigned")
-  how <- paste("To compare, read the table again under",
-               "{.code options(canivt.quieted_bit = \"missing\")} (report them",
-               "missing, reason unstated) or {.code \"zero\"} (the default: as",
-               "the file reads).")
+  how <- paste("To compare, read the table again with",
+               "{.code options = ivt_options(quieted_bit = \"missing\")} (report",
+               "them missing, reason unstated) or {.code \"zero\"} (the default:",
+               "as the file reads).")
   if (moved > 0L) {
     ev <- if (forced > 0L)
       "this file overwrites that bit ({forced} stored value{?s} contradict{?s/} it)"
@@ -1221,7 +1222,7 @@ ivt_status_report_quieted <- function(tally) {
     cli::cli_inform(c(paste(
       "{moved} absent cell{?s} at the top mantissa bit of a NaN-shaped 8-byte",
       "mask word {?is/are} reported MISSING rather than zero, as",
-      "{.code canivt.quieted_bit = \"missing\"} asks."), i = ev),
+      "{.code quieted_bit = \"missing\"} asks."), i = ev),
       class = "canivt_status_nan_reassigned")
     return(invisible(NULL))
   }

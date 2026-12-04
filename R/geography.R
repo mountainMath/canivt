@@ -364,3 +364,51 @@ ivt_f2_flow_table <- function(uids, label, lab_fr, sides = list()) {
                  geo_res_name = res_name, geo_res_name_fr = res_fr, geo_res_uid = res_uid,
                  geo_work_name = work_name, geo_work_name_fr = work_fr, geo_work_uid = work_uid)
 }
+
+#' Split a combined geography label into its parts
+#'
+#' Many tables write a region as one display string that carries more than a
+#' name: `"Vancouver (5915022) CY 00000"`, `"East Kootenay, RD (5901)"`,
+#' `"Canada [000000000]"`, `"1001101 - Division No. 1, Subd. V"`. Where the file
+#' also *declares* the identifier in a column of its own, [read_ivt()] reports
+#' it as `geo_uid`. Where it does not -- a table with no geography dimension,
+#' whose regional dimension is an ordinary data dimension -- the label is
+#' reported whole, and this helper is the way to take it apart yourself.
+#'
+#' It recognises the four shapes seen in StatCan's files, tried in this order:
+#'
+#' * `"<name> (<code>) [<type>] <flag> [(<rate>%)]"` -- census tables;
+#' * `"<name> (<code>)"` -- custom extracts;
+#' * `"<name> [<code>]"` -- Census of Agriculture;
+#' * `"<code> - <name>"` (a code of 3 to 12 digits) -- Business Register.
+#'
+#' This is pattern matching on text, **not** something the file states: nothing
+#' checks the result against a declared column, and a label of another shape
+#' comes back with `geo_uid = NA` and the whole (trimmed) label as its `name`.
+#' Check `matched` and a few rows before relying on it.
+#'
+#' @param label A character vector of labels (leading indentation is ignored).
+#' @return A tibble with one row per label: `label` (as given), `name`,
+#'   `geo_uid` (the code, as text), `type` (the geography-type abbreviation,
+#'   from its own token or a `", <ABBR>"` name suffix), `flag` (the data-quality
+#'   flag), `tnr` (the non-response rate, as text) and `matched` (did a pattern
+#'   apply).
+#' @seealso [ivt_members()], which returns the labels of every dimension.
+#' @examples
+#' ivt_parse_geo_label(c("Vancouver (5915022) CY 00000",
+#'                       "East Kootenay, RD (5901)",
+#'                       "Canada [000000000]",
+#'                       "3520 - Toronto Division",
+#'                       "Atlantic provinces"))
+#' @export
+ivt_parse_geo_label <- function(label) {
+  label <- as.character(label)
+  v <- trimws(label)
+  p <- ivt_f2_parse_inline(v)
+  matched <- !is.na(p$code)
+  name <- ifelse(matched, trimws(p$name), v)
+  blank <- function(x) { x <- trimws(x); x[!is.na(x) & x == ""] <- NA_character_; x }
+  tibble::tibble(label = label, name = name, geo_uid = p$code,
+                 type = blank(p$type), flag = blank(p$flag), tnr = blank(p$tnr),
+                 matched = matched)
+}

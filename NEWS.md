@@ -1,5 +1,21 @@
 # canivt (development version)
 
+* **Reader options are an argument: `ivt_options()`** (breaking). `read_ivt()`,
+  `ivt_write_parquet()` / `ivt_write_csv()` (given a file path) and
+  `get_statcan_ivt()` take `options = ivt_options(...)`, one object bundling
+  `quieted_bit`, `max_cells`, `chunk_cells` and `strict`.
+  `options(canivt.quieted_bit = )` is **no longer read** — ask per call with
+  `read_ivt(path, options = ivt_options(quieted_bit = "missing"))`. The
+  session options `canivt.max_cells`, `canivt.chunk_cells` and `canivt.strict`
+  still work: they are the defaults `ivt_options()` starts from.
+* **`ivt_parse_geo_label()`** splits a combined region label into name, code,
+  type, quality flag and non-response rate for the four shapes StatCan's
+  files use (`"name (code) type flag"`, `"name (code)"`, `"name [code]"`,
+  `"code - name"`). It is for tables whose file declares no geography — the
+  label is reported whole there (e.g. the Census of Agriculture tables) and
+  this recovers the identifier in one line. It is text matching, checked
+  against nothing in the file; `matched` says where a pattern applied.
+
 * **A dimension is geography only where the file declares it.** The geography
   role used to fall to a dimension whose header name looked geographic
   (`canivt_geo_by_name`, three tables) and otherwise, silently, to dimension 1

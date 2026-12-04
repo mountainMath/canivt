@@ -123,8 +123,8 @@
 #'   absent cell at such a bit that reads "zero" cannot be verified
 #'   (`nan_open`); where the bit can be trusted (the 4 clean tables and every
 #'   4-byte page) such a cell is missing 0 times in 105,345, so they are
-#'   almost always the zeros they read as. `getOption("canivt.quieted_bit")`
-#'   = `"missing"` reports them missing instead. That the cause is an x87
+#'   almost always the zeros they read as. `ivt_options(quieted_bit =
+#'   "missing")` reports them missing instead. That the cause is an x87
 #'   load/store quieting a signalling NaN is an inference from the bit's
 #'   position, not something the file states. `nan_words` counts the
 #'   NaN-shaped 8-byte mask words.

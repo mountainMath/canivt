@@ -451,7 +451,7 @@ Two limits remain, each reported by the decoder rather than hidden:
   The decoder reports per table (`canivt_status_nan_quieted`, a source-side
   loss, so strict mode leaves it a warning): an affected table, or one that
   cannot say, with its count of unverifiable cells; a table whose bit verifies
-  is quiet. `options(canivt.quieted_bit = "missing")` reports the unverifiable
+  is quiet. `ivt_options(quieted_bit = "missing")` reports the unverifiable
   cells missing (reason unstated) instead of zero, for a user who wants to
   compare the two readings.
 - **A masked word may be one bit short of the truth, and only there.** At every

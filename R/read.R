@@ -47,8 +47,8 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #' value entries). When one does not resolve and a content-heuristic fallback
 #' supplies values instead -- or when directory entries point at page variants
 #' that cannot be decoded -- a classed warning (`canivt_fallback` /
-#' `canivt_skipped_pages`) is raised naming the affected read. Set
-#' `options(canivt.strict = TRUE)` to turn these into errors: on a file layout
+#' `canivt_skipped_pages`) is raised naming the affected read. Pass
+#' `options = ivt_options(strict = TRUE)` to turn these into errors: on a file layout
 #' this package has not been validated against, the fallback paths are the ones
 #' most likely to misread silently.
 #'
@@ -74,7 +74,10 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   only the cells that carry a stored value, no `symbol`/`status` columns --
 #'   which is smaller and faster but is *not* a table you can complete to a full
 #'   grid yourself without turning every suppressed cell into a zero. Completion
-#'   is refused above `getOption("canivt.max_cells", 1e8)` grid cells.
+#'   is refused above the `max_cells` of `options` (1e8 by default) grid cells.
+#' @param options Reader options from [ivt_options()]: how the overwritten
+#'   status bit is read (`quieted_bit`), the completion budget (`max_cells`)
+#'   and strict mode (`strict`).
 #' @section Missing values:
 #'   Only non-zero cells are stored, so absence covers **both** genuine zeros
 #'   and true missings (`x` suppressed, `...`/`N` not available). The two are
@@ -115,11 +118,10 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   (`canivt_status_nan_quieted`, with the number of cells that read as zero
 #'   unverified). Where the bit can be checked and is right, such cells are
 #'   practically never missing, so the default keeps them as the file reads.
-#'   `options(canivt.quieted_bit = "missing")` reports them missing (reason
-#'   unstated) instead, announced by a `canivt_status_nan_reassigned` message;
-#'   it applies to every table read while it is set, and a table
-#'   [get_statcan_ivt()] has cached keeps the reading it was decoded under
-#'   (`refresh = TRUE` re-decodes). Read a table both ways to compare. And on a few
+#'   `options = ivt_options(quieted_bit = "missing")` reports them missing
+#'   (reason unstated) instead, announced by a `canivt_status_nan_reassigned`
+#'   message; a table [get_statcan_ivt()] has cached keeps the reading it was
+#'   decoded under (`refresh = TRUE` re-decodes). Read a table both ways to compare. And on a few
 #'   2001/2006 vintages the page's word index also addresses words past the
 #'   mask: a stale 16-bit copy of part of it, which is checked against the mask
 #'   and counted (`stale_words`); a word that is not such a copy is reported
@@ -248,7 +250,8 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #' head(ivt$cells)
 #' @export
 read_ivt <- function(path, geo_attributes = FALSE, missing = FALSE,
-                     complete = TRUE) {
+                     complete = TRUE, options = ivt_options()) {
+  ivt_local_options(options)
   raw <- readBin(path, "raw", n = file.info(path)$size)
   # the per-file parse memo (memo.R) is warm for the duration of this read and
   # dropped on exit, so the file's bytes are not retained afterwards.

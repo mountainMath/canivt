@@ -136,7 +136,7 @@ test_that("the overwritten NaN bit is reported from the file's own evidence", {
       nan_open = open, nan_reassigned = moved)
   # affected: valued cells contradict the bit -> warn, and name the override
   expect_warning(ivt_status_report_quieted(tl(forced = 3L, open = 5L)),
-                 "canivt.quieted_bit", class = "canivt_status_nan_quieted")
+                 "quieted_bit", class = "canivt_status_nan_quieted")
   # the bit verifies and never contradicts: nothing to report
   expect_silent(ivt_status_report_quieted(tl(verified = 2L, open = 5L)))
   # no value at such a bit: the file cannot say, so it is reported
@@ -154,7 +154,27 @@ test_that("the overwritten NaN bit is reported from the file's own evidence", {
                  class = "canivt_source_truncation")
 })
 
-test_that("canivt.quieted_bit accepts only its two values", {
+test_that("ivt_options() bundles the reader settings and read_ivt() applies them", {
+  o <- ivt_options(quieted_bit = "missing", max_cells = 10, strict = TRUE)
+  expect_s3_class(o, "canivt_options")
+  expect_identical(o$quieted_bit, "missing")
+  expect_error(ivt_options(quieted_bit = "maybe"))
+  expect_error(ivt_options(max_cells = -1), class = "canivt_bad_option")
+  f <- function() { ivt_local_options(o); c(ivt_quieted_bit(), getOption("canivt.max_cells")) }
+  expect_identical(f(), c("missing", "10"))
+  expect_identical(ivt_quieted_bit(), "zero")          # restored on exit
+  path <- system.file("extdata", "98100044.ivt", package = "canivt")
+  expect_error(read_ivt(path, options = list(quieted_bit = "missing")),
+               class = "canivt_bad_option")
+  expect_error(read_ivt(path, options = ivt_options(max_cells = 10)), "complete = FALSE")
+  expect_identical(read_ivt(path, options = ivt_options(quieted_bit = "missing"))$cells,
+                   read_ivt(path)$cells)
+  # a session-level canivt.quieted_bit is not an interface: the argument decides
+  withr::local_options(canivt.quieted_bit = "missing")
+  expect_identical(ivt_options()$quieted_bit, "zero")
+})
+
+test_that("the internal quieted-bit setting accepts only its two values", {
   expect_identical(ivt_quieted_bit(), "zero")
   withr::local_options(canivt.quieted_bit = "missing")
   expect_identical(ivt_quieted_bit(), "missing")

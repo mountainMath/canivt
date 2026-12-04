@@ -27,9 +27,11 @@
 #' @param language Output language for labels and label-derived column names
 #'   (passed to [ivt_tidy()]): `"en"` (default) or `"fr"`. The member sidecar
 #'   carries both languages regardless.
+#' @param options Only when `x` is a file path: reader options from
+#'   [ivt_options()], as for [read_ivt()].
 #' @param chunk_cells Only when `x` is a file path: how many grid rows to
-#'   decode, write and drop at a time (default `getOption("canivt.chunk_cells",
-#'   5e6)`). Chunks are cut along the outermost paged dimension -- usually
+#'   decode, write and drop at a time (default: the `chunk_cells` of
+#'   `options`, 5e6). Chunks are cut along the outermost paged dimension -- usually
 #'   geography -- which is the axis the file itself pages on, so a chunk is a
 #'   contiguous run of output rows and no page is read twice. A table whose
 #'   layout pages on nothing but the straddle window cannot be sliced and is
@@ -50,8 +52,10 @@
 ivt_write_parquet <- function(x, path = NULL, labels = TRUE, members = TRUE,
                               missing = TRUE, dim_names = c("slug", "label"),
                               language = "en",
-                              chunk_cells = getOption("canivt.chunk_cells", 5e6),
+                              options = ivt_options(),
+                              chunk_cells = options$chunk_cells,
                               ...) {
+  ivt_local_options(options)
   if (!requireNamespace("arrow", quietly = TRUE)) {
     cli::cli_abort("Package {.pkg arrow} is required to write Parquet.")
   }
@@ -117,8 +121,10 @@ ivt_write_parquet <- function(x, path = NULL, labels = TRUE, members = TRUE,
 ivt_write_csv <- function(x, path = NULL, labels = TRUE, missing = TRUE,
                           dim_names = c("slug", "label"), language = "en",
                           compress = TRUE,
-                          chunk_cells = getOption("canivt.chunk_cells", 5e6),
+                          options = ivt_options(),
+                          chunk_cells = options$chunk_cells,
                           ...) {
+  ivt_local_options(options)
   dim_names <- match.arg(dim_names)
   language <- ivt_norm_lang(language)
   if (is.character(x))

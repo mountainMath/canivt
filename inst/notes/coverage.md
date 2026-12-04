@@ -385,7 +385,7 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
     `width = 8` vs 5.9 % on `width = 4`" reading is withdrawn: it counted bit
     patterns without asking what the cell held. The warning now fires on 14
     tables (was 47) and states the unverifiable count;
-    `options(canivt.quieted_bit = "missing")` reports those cells missing
+    `ivt_options(quieted_bit = "missing")` reports those cells missing
     instead. Ledger columns `nan_forced` / `nan_verified` / `nan_open`.
     Not tied to a format revision (`FACET03` and `FACET04` both affected; no
     writer version in the file). Expected real loss is near zero: where the

@@ -12,7 +12,8 @@ ivt_write_csv(
   dim_names = c("slug", "label"),
   language = "en",
   compress = TRUE,
-  chunk_cells = getOption("canivt.chunk_cells", 5e+06),
+  options = ivt_options(),
+  chunk_cells = options$chunk_cells,
   ...
 )
 }
@@ -50,8 +51,12 @@ the truth about the file: \code{.gz} is appended to a \code{path} that lacks it,
 \code{path} that already ends in \code{.gz} is compressed whatever \code{compress} says.
 The written path -- which may not be the one passed -- is what is returned.}
 
+\item{options}{Only when \code{x} is a file path: reader options from
+\code{\link[=ivt_options]{ivt_options()}}, as for \code{\link[=read_ivt]{read_ivt()}}.}
+
 \item{chunk_cells}{Only when \code{x} is a file path: how many grid rows to
-decode, write and drop at a time (default \code{getOption("canivt.chunk_cells", 5e6)}). Chunks are cut along the outermost paged dimension -- usually
+decode, write and drop at a time (default: the \code{chunk_cells} of
+\code{options}, 5e6). Chunks are cut along the outermost paged dimension -- usually
 geography -- which is the axis the file itself pages on, so a chunk is a
 contiguous run of output rows and no page is read twice. A table whose
 layout pages on nothing but the straddle window cannot be sliced and is

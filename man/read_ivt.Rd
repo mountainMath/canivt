@@ -4,7 +4,13 @@
 \alias{read_ivt}
 \title{Read a Beyond 20/20 IVT file}
 \usage{
-read_ivt(path, geo_attributes = FALSE, missing = FALSE, complete = TRUE)
+read_ivt(
+  path,
+  geo_attributes = FALSE,
+  missing = FALSE,
+  complete = TRUE,
+  options = ivt_options()
+)
 }
 \arguments{
 \item{path}{Path to an \code{.ivt} file.}
@@ -32,7 +38,11 @@ zero; cells the file flags carry \code{value = NA} plus the \code{symbol} and
 only the cells that carry a stored value, no \code{symbol}/\code{status} columns --
 which is smaller and faster but is \emph{not} a table you can complete to a full
 grid yourself without turning every suppressed cell into a zero. Completion
-is refused above \code{getOption("canivt.max_cells", 1e8)} grid cells.}
+is refused above the \code{max_cells} of \code{options} (1e8 by default) grid cells.}
+
+\item{options}{Reader options from \code{\link[=ivt_options]{ivt_options()}}: how the overwritten
+status bit is read (\code{quieted_bit}), the completion budget (\code{max_cells})
+and strict mode (\code{strict}).}
 }
 \value{
 An object of class \code{ivt}: a list with \code{cells} (a tibble of one cell
@@ -139,8 +149,8 @@ Every primary read is positional (header pointers, block directories, framed
 value entries). When one does not resolve and a content-heuristic fallback
 supplies values instead -- or when directory entries point at page variants
 that cannot be decoded -- a classed warning (\code{canivt_fallback} /
-\code{canivt_skipped_pages}) is raised naming the affected read. Set
-\code{options(canivt.strict = TRUE)} to turn these into errors: on a file layout
+\code{canivt_skipped_pages}) is raised naming the affected read. Pass
+\code{options = ivt_options(strict = TRUE)} to turn these into errors: on a file layout
 this package has not been validated against, the fallback paths are the ones
 most likely to misread silently.
 }
@@ -185,11 +195,10 @@ holds no value to check against, is the table reported
 (\code{canivt_status_nan_quieted}, with the number of cells that read as zero
 unverified). Where the bit can be checked and is right, such cells are
 practically never missing, so the default keeps them as the file reads.
-\code{options(canivt.quieted_bit = "missing")} reports them missing (reason
-unstated) instead, announced by a \code{canivt_status_nan_reassigned} message;
-it applies to every table read while it is set, and a table
-\code{\link[=get_statcan_ivt]{get_statcan_ivt()}} has cached keeps the reading it was decoded under
-(\code{refresh = TRUE} re-decodes). Read a table both ways to compare. And on a few
+\code{options = ivt_options(quieted_bit = "missing")} reports them missing
+(reason unstated) instead, announced by a \code{canivt_status_nan_reassigned}
+message; a table \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} has cached keeps the reading it was
+decoded under (\code{refresh = TRUE} re-decodes). Read a table both ways to compare. And on a few
 2001/2006 vintages the page's word index also addresses words past the
 mask: a stale 16-bit copy of part of it, which is checked against the mask
 and counted (\code{stale_words}); a word that is not such a copy is reported

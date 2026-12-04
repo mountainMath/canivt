@@ -14,7 +14,8 @@ get_statcan_ivt(
   keep_ivt = FALSE,
   refresh = FALSE,
   quiet = FALSE,
-  complete = TRUE
+  complete = TRUE,
+  options = ivt_options()
 )
 }
 \arguments{
@@ -64,6 +65,10 @@ grid coordinate, published zeros included, flagged cells carrying
 \code{symbol}/\code{status} and a \code{NA} value (\code{TRUE}, default). A Parquet cached in
 the older store-only form is re-decoded rather than answering with fewer
 rows.}
+
+\item{options}{Reader options from \code{\link[=ivt_options]{ivt_options()}}, passed to \code{\link[=read_ivt]{read_ivt()}}.
+A table already in the cache keeps the options it was decoded under;
+\code{refresh = TRUE} re-decodes.}
 }
 \value{
 An \code{\link[arrow:open_dataset]{arrow::open_dataset()}} connection to the Parquet file. The Parquet

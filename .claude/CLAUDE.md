@@ -99,6 +99,7 @@ Key semantics:
 | file | one line |
 |------|----------|
 | `utils-bytes.R` | low-level readers; **all offsets 0-based** |
+| `options.R` | `ivt_options()` — the readers' one `options` argument (`quieted_bit`, `max_cells`, `chunk_cells`, `strict`); `ivt_local_options()` applies it per call |
 | `fallback.R` | `ivt_fallback()` — every heuristic raises a classed `canivt_fallback`; `canivt.strict` upgrades to error; `ivt_quietly()` for probes |
 | `slots.R` | **the header slot table** (`@544`, 32 × 14 B): every block directory the file declares — `ivt_slot_dir()`, and `ivt_page_dir()` (slot 1, base + entry count); `ivt_free_blocks()` — the header's other table (`@32`), the writer's free list |
 | `container.R` | `ivt_idx0()` / `ivt_dir_n()` — the declared page directory's base and length |
@@ -295,7 +296,8 @@ and [`coverage.md`](../inst/notes/coverage.md).
   or the older content probes (combined `01 01` records, bare GEOUIDs). No
   evidence ⇒ **index 0, no geography** — never "dimension 1" by default and
   never by the dimension's name (both removed 2026-12-04; 28 `04`-generation
-  and 31 of 34 `02`-generation tables). Usually it is dimension 1; the profile
+  and 31 of 34 `02`-generation tables). A user who wants a code out of such
+  a label applies `ivt_parse_geo_label()` themselves; the reader never guesses it. Usually it is dimension 1; the profile
   lineage has a 1-member "Values" placeholder first and geography LAST.
   Identification is **never by type byte**: the geography type is a
   storage-width tag for the member count (**u16** for
@@ -375,7 +377,8 @@ chain and the descriptor byte walk are gone.
   `ivt_source_truncation()`, so strict keeps it a warning) fires only for an
   affected table or one with no value to check against, never for a verified
   one. The unverifiable absent cells (`nan_open`) stay zero by default;
-  `options(canivt.quieted_bit = "missing")` is the user's explicit override —
+  `ivt_options(quieted_bit = "missing")` (a per-call `read_ivt(options = )`
+  argument, not a session option) is the user's explicit override —
   do not choose for them. Count bits against the VALUES, never bit patterns
   alone.
 - **A combined geography label's grammar is not declared; its tokens mostly

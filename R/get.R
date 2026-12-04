@@ -55,6 +55,9 @@
 #'   because the cached table already carries them (see `complete`); the sidecar
 #'   is only worth writing when the same cells are wanted in isolation. A cached
 #'   Parquet with no sidecar is re-decoded when this is `TRUE`.
+#' @param options Reader options from [ivt_options()], passed to [read_ivt()].
+#'   A table already in the cache keeps the options it was decoded under;
+#'   `refresh = TRUE` re-decodes.
 #' @param complete Passed to [read_ivt()]: cache the **published table** -- every
 #'   grid coordinate, published zeros included, flagged cells carrying
 #'   `symbol`/`status` and a `NA` value (`TRUE`, default). A Parquet cached in
@@ -95,8 +98,9 @@ get_statcan_ivt <- function(catalogue, geo_attributes = FALSE, labels = TRUE,
                             missing = FALSE, dim_names = c("slug", "label"),
                             language = "en",
                             keep_ivt = FALSE, refresh = FALSE, quiet = FALSE,
-                            complete = TRUE)
+                            complete = TRUE, options = ivt_options())
   ivt_offline_grace({
+  ivt_local_options(options)
   if (!requireNamespace("arrow", quietly = TRUE)) {
     cli::cli_abort("Package {.pkg arrow} is required to open the parsed Parquet.")
   }
@@ -158,10 +162,10 @@ get_statcan_ivt <- function(catalogue, geo_attributes = FALSE, labels = TRUE,
   if (isTRUE(complete) && !isTRUE(geo_attributes)) {
     ivt_write_parquet(ivt_path, path = parquet, labels = labels,
                       missing = missing, dim_names = dim_names,
-                      language = language)
+                      language = language, options = options)
   } else {
     tab <- read_ivt(ivt_path, geo_attributes = geo_attributes,
-                    missing = missing, complete = complete)
+                    missing = missing, complete = complete, options = options)
     ivt_write_parquet(tab, path = parquet, labels = labels,
                       dim_names = dim_names, language = language)
   }
