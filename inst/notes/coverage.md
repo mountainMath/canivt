@@ -241,8 +241,9 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
 - [?] **The table record's fields** (master-directory entry 2, 32 bytes,
   `ivt_f2_table_record()`): a first/last reference date and periods-per-year on
   the 19 time-series tables, a constant 20 (the first dimension slot) and three
-  small tags. Observed over the corpus, named by nothing in the file; not
-  surfaced.
+  small tags. Observed over the corpus, named by nothing in the file;
+  surfaced verbatim as `metadata$table_record` (offset / width / value), never
+  interpreted.
 - [?] **A zeroed 32,768-byte region** (one directory chunk) in front of a
   page-directory chunk on 44 files with a chunked page directory, and one
   stray byte on one file — the only bytes neither a directory nor the free

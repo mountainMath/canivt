@@ -2075,7 +2075,8 @@ on 15 tables, all in identity or footnotes as listed; no dimension, member,
 geography or cell changed.
 
 The table record's fields are described in `ivt-format.md`; nineteen survey
-tables declare a reference span and frequency there. Not surfaced.
+tables declare a reference span and frequency there. Surfaced verbatim as
+`metadata$table_record`, keyed by byte offset.
 
 ### The sub-A outer stride is a TILING, not a progression (2026-07-26)
 

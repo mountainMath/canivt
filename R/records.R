@@ -199,8 +199,11 @@ ivt_f2_dimrec_block <- function(raw) {
 # list. The "descriptor signature" `81 01 20 00 f0 .. .. 80 [03|ff]` was this
 # block's header, its mask and its first stored byte.
 #
-# Nothing in the decoder depends on the record; it is read for the notes and
-# the marker self-check. list(off, m) with `m` the 32 record bytes, or NULL.
+# Nothing in the decoder depends on the record. list(off, m) with `m` the 32
+# record bytes, or NULL. `ivt_f2_table_record_fields()` is the same record as
+# `metadata$table_record`: its ten little-endian words, each under its byte
+# OFFSET -- the file names none of them, so neither does the reader, and no
+# value is converted (a date stays a day count).
 IVT_TABLEREC_BYTES <- 32L
 IVT_MASTER_TABLEREC <- 2L     # 0-based master-directory entry
 
@@ -215,6 +218,20 @@ ivt_f2_table_record <- function(raw) {
   if (is.null(b) || b$nrec != 1L || b$recbytes != IVT_TABLEREC_BYTES ||
       b$end != off + len) return(NULL)
   list(off = off, m = as.integer(b$m[, 1L]))
+}
+
+IVT_TABLEREC_WORDS <- data.frame(
+  offset = c(0L, 2L, 4L, 6L, 8L, 12L, 16L, 20L, 24L, 28L),
+  width  = c(2L, 2L, 2L, 2L, 4L, 4L, 4L, 4L, 4L, 4L))
+
+ivt_f2_table_record_fields <- function(raw) {
+  tr <- tryCatch(ivt_f2_table_record(raw), error = function(e) NULL)
+  if (is.null(tr)) return(NULL)
+  w <- IVT_TABLEREC_WORDS
+  w$value <- vapply(seq_len(nrow(w)), function(i)
+    sum(tr$m[w$offset[i] + seq_len(w$width[i])] * 256^(seq_len(w$width[i]) - 1L)),
+    0)
+  w
 }
 
 # A record's name from its two text fields: the description when the short name

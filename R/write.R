@@ -155,7 +155,8 @@ ivt_write_csv <- function(x, path = NULL, labels = TRUE, missing = TRUE,
 #' the member groups the file declares (`dimension_groups.csv`, when it
 #' declares any: one row per group member and member it is made of),
 #' the footnotes (`footnotes.csv`), the data-quality-flag legend
-#' (`dqf_legend.csv`, when the table carries one) and the table identity
+#' (`dqf_legend.csv`, when the table carries one), the table record
+#' (`table_record.csv`) and the table identity
 #' (`table_info.csv`).
 #'
 #' @param x An `ivt` object or a metadata list from [ivt_metadata()].
@@ -253,6 +254,10 @@ ivt_write_metadata <- function(x, dir = NULL) {
   # the data-quality-flag legend (code -> EN/FR text), when the table carries one
   if (!is.null(meta$dqf_legend) && nrow(meta$dqf_legend))
     wr(meta$dqf_legend, "dqf_legend.csv")
+
+  # the table record, verbatim (offset / width / value)
+  if (!is.null(meta$table_record) && nrow(meta$table_record))
+    wr(meta$table_record, "table_record.csv")
 
   wr(data.frame(field = c("product_id", "title_en", "title_fr", "universe"),
                 value = c(meta$product_id, meta$title_en, meta$title_fr,

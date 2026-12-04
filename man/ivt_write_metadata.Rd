@@ -25,7 +25,8 @@ municipal status, data-quality flag + note, total non-response rate),
 the member groups the file declares (\code{dimension_groups.csv}, when it
 declares any: one row per group member and member it is made of),
 the footnotes (\code{footnotes.csv}), the data-quality-flag legend
-(\code{dqf_legend.csv}, when the table carries one) and the table identity
+(\code{dqf_legend.csv}, when the table carries one), the table record
+(\code{table_record.csv}) and the table identity
 (\code{table_info.csv}).
 }
 \examples{

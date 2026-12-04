@@ -1071,8 +1071,10 @@ does not name its fields; the corpus shows:
 
 Nineteen survey tables declare a span (LFHR Table-051 1976-01 to 2010-01,
 annual; Table-023 1987-01 to 2009-12, monthly), in the epoch of the
-time-series member table. Observed, not declared by name, and not surfaced in
-`metadata`; nothing in the decoder depends on the record.
+time-series member table. Observed, not declared by name, so
+`metadata$table_record` (`ivt_f2_table_record_fields()`) reports the record
+verbatim — one row per word, keyed by byte offset, no value converted. Nothing
+in the decoder depends on the record.
 
 A fourth shape, `81 02 <n> 00 20 00` (32-byte records, master-directory row
 [6]/[7]), fits the storage rule and is otherwise unread.

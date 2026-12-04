@@ -667,7 +667,9 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
       else ivt_f2_footnotes(raw, dims)
     },
     # the data-quality-flag legend (dimdir.R; NULL when the table carries none)
-    dqf_legend        = ivt_f2_dqf_legend(raw)
+    dqf_legend        = ivt_f2_dqf_legend(raw),
+    # the 32-byte table record, word by word under its byte offsets (records.R)
+    table_record      = ivt_f2_table_record_fields(raw)
   )
 }
 

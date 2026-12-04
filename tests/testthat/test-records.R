@@ -96,6 +96,13 @@ test_that("the bundled table's descriptor and title come from its record blocks"
   tr <- ivt_f2_table_record(raw)
   expect_length(tr$m, 32L)
   expect_identical(tr$m[17:20], c(20L, 0L, 0L, 0L))
+  # ... and metadata carries it word by word, under byte offsets, unconverted
+  trf <- ivt_f2_table_record_fields(raw)
+  expect_identical(names(trf), c("offset", "width", "value"))
+  expect_identical(sum(trf$width), 32L)
+  expect_identical(trf$value[trf$offset == 16L], 20)
+  expect_identical(trf$value[trf$offset == 8L], 2147483647)
+  expect_identical(ivt_metadata(f)$table_record, trf)
   fb <- ivt_free_blocks(raw)
   live <- do.call(rbind, lapply(c(0L, 1L, 20L), function(k) ivt_slot_dir(raw, k)))
   expect_false(any(fb[, "off"] %in% live[, 1L]))

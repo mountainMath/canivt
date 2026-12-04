@@ -1,5 +1,12 @@
 # canivt (development version)
 
+* **`metadata$table_record`.** The file's 32-byte record about the table as a
+  whole is surfaced verbatim, one row per stored word (`offset`, `width`,
+  `value`), and written by `ivt_write_metadata()` as `table_record.csv`. The
+  file does not name its fields, so they are keyed by byte offset and nothing
+  is converted. On 19 survey tables offsets 8 and 12 hold the first and last
+  reference date (days since 0000-03-01) and offsets 6 and 20 the periods
+  per year.
 * **`product_id`, titles and footnotes no longer come from released blocks.**
   The header's first table, long read as a descriptor pointer and two title
   pointers, is the writer's free list: it names blocks the file no longer
