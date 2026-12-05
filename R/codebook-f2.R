@@ -831,7 +831,7 @@ ivt_f2_time_members <- function(raw, dir) {
     if (ok) {
       # days since 0000-03-01 -> R Date: RD(1970-01-01) = 719163 and the epoch
       # sits 306 days before RD day 1
-      dates <- as.Date(days - 306 - 719163, origin = "1970-01-01")
+      dates <- ivt_day_date(days)
       # frequency from the SORTED dates -- slot order need not be chronological
       # (tb611996 appended its 1995 period last)
       step <- if (cnt >= 2L) stats::median(diff(sort(as.integer(dates)))) else 365

@@ -1,5 +1,23 @@
 # canivt (development version)
 
+* **`metadata$reference_period` and `metadata$view`.** A time-series table's
+  span is read out of its table record: `first` and `last`, the dates of the
+  first and last period, and `periods_per_year` (1 annual, 12 monthly). The
+  record does not name these words, but the dates equal the first and last
+  date of the time dimension's own member table on all 19 corpus tables that
+  have one; `NULL` on every other table. `metadata$view` is the layout the
+  table was saved in (160 of 193 tables): one row per dimension with its
+  `placement` (`"row"`, `"column"`, or `"other"` for a dimension held fixed)
+  and its `order` there, counted from 0 as the file does. It is the layout
+  Beyond 20/20 opens the table in and changes nothing about the data.
+  `ivt_write_metadata()` writes the view as `view.csv` and the reference
+  period into `table_info.csv`.
+* **`metadata$decimals` on 48 more tables.** The table record carries the
+  table's decimal places (1 or 2); it is now reported as `metadata$decimals`
+  where no geography `_Decimals` column gives a table-wide value. On 47 of
+  the 48 the stored values carry exactly that many decimals; the other holds
+  whole numbers. Values are never rounded.
+
 * **Titles, identity and table footnotes are read through the file's language
   table.** Each table carries one record per language it is published in,
   naming that language's title block and its notes / identity texts; the

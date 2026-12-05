@@ -572,8 +572,8 @@ list.
 
 | item | where | state |
 |---|---|---|
-| **Saved view** | slot 2 (`@572`), 160 of 193 files | Decoded, not read. Per dimension: placement (row / column / other), order, two widths. Presentation only, but it is how the publisher laid the table out |
-| **Table record** | master directory, 32 bytes | Surfaced verbatim as `metadata$table_record`, not interpreted. On the 19 time-series tables it holds a first and last reference date and the periods per year; no field is named by the file |
+| **Saved view** | slot 2 (`@572`), 160 of 193 files | Read as `metadata$view`: per dimension, its placement (row / column / other) and order. Two widths and a header record are skipped. Presentation only, but it is how the publisher laid the table out |
+| **Table record** | master directory, 32 bytes | Surfaced verbatim as `metadata$table_record`; on the 19 time-series tables its first and last reference date and periods per year are read as `metadata$reference_period`. its decimal places are read as `metadata$decimals` where set. One tag is understood but not read (whether the table's pages record cell statuses); one bit and one word are not understood |
 | **Group `kind`** | each member-group block | Surfaced verbatim. Observed: `1` = the group's cell is the exact sum of its members', `9` = the group holds its own values. Never used as arithmetic |
 | **Dimension kind and label field** | the dimension record's `class` word and bytes 8–11 | Skipped. `class` is 2 on a time dimension and 1 on a few regional ones; bytes 8–9 repeat the English name record's label column; bytes 10–11 (set on six dimensions) are not understood |
 | **Dimension record's last word** | bytes 78–81 of the dimension record | Skipped. The directory entry of the dimension's own text, a copy of what the English name record carries |

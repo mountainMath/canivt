@@ -81,7 +81,8 @@ Key semantics:
   duplicate of a surfaced column is left out. The dictionary's numeric columns
   are surfaced as well (`ivt_f2_dim_field_nums()`): `_Decimals` → member
   `decimals` and, from the geography axis where it is one value, the table's
-  cell precision `metadata$decimals`; `_Sort` → `sort` / `geo_sort`, `Order` → `order` / `geo_order`. A DATA
+  cell precision `metadata$decimals` (else the table record's decimals
+  word, where set); `_Sort` → `sort` / `geo_sort`, `Order` → `order` / `geo_order`. A DATA
   dimension's text columns beside its labels (classification codes, units of
   measure, CANSIM ids) are passed through the same way, as
   `metadata$dimensions[[k]]$attributes` and `attr_<name>` in `ivt_members()`
@@ -425,6 +426,17 @@ chain and the descriptor byte walk are gone.
   name record's dimension-text entry (834 / 834), and bytes 8–9 — long called
   a "flag" — a copy of its label field number (834 / 834). Bytes 10–11 (1 on
   six LFHR dimensions) are the one word there not understood.
+- **The table record is read for two things: the span and the decimals.**
+  `metadata$reference_period` (first / last date, periods per year) is the
+  record's words 8 / 12 / 6, named by the reader and checked against the
+  file — equal to the time table's first and last date on 19 / 19. Its two
+  tags: bytes 4–5 are the table's decimal places, read as
+  `metadata$decimals` where set (1 / 2 on 48 tables) and no `_Decimals`
+  column gives a table-wide value; bit 1 of bytes 2–3, measured not read, is set on every table whose pages carry status tails and on none
+  of the 28 without (a corpus regularity — the page marker still decides,
+  never the tag). Bit 0 and bytes 24–27 are not understood. The saved view
+  (slot 2) is `metadata$view`: placement and order per dimension; "row" /
+  "column" / "other" are the reader's names for codes 0 / 1 / 2.
 - **Group `kind` is observed, not declared.** Over all 99 group dimensions
   (markers.md §E.1b): `kind` 1 = the group cell is the exact sum of its
   members' cells (33 dimensions, 8.2 M cells, none failing); `kind` 9 = the

@@ -171,6 +171,16 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   offsets 8 and 12 hold the first and last reference date as days since
 #'   0000-03-01 (2147483647 = none) and offsets 6 and 20 the periods per year,
 #'   on time-series tables; no value is converted or interpreted.
+#'   `metadata$reference_period` is that span read out, on a time-series
+#'   table (`NULL` otherwise): `first` and `last`, the dates of the first and
+#'   last period (as the time dimension dates its members: a period's start),
+#'   and `periods_per_year` (1 annual, 12 monthly).
+#'   `metadata$view` is the layout the table was saved in, where the file
+#'   keeps one (`NULL` otherwise): one row per dimension with its `placement`
+#'   -- `"row"`, `"column"` or `"other"` (held fixed) -- and its `order` within
+#'   that placement, counted from 0 as the file does. The three placement
+#'   names are the reader's reading of the file's codes 0 / 1 / 2. It is
+#'   presentation only: the layout Beyond 20/20 opens the table in.
 #'   `geo_label_unof` is the file's "unofficial language" label where it holds
 #'   one (57 pre-2021 tables): a language-neutral short label whose content
 #'   varies by product -- the bare name, the name and type, or a code.
@@ -182,8 +192,10 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   per-side non-response rates of the commuting-flow tables). `geo_sort`
 #'   (and `geo_order`) are the geography dictionary's `_Sort` and `Order` ranks where declared.
 #'   `metadata$decimals` is the number of decimals the table's cells are
-#'   published with, where the file declares one for the whole table (the
-#'   2021 tables; `NULL` otherwise); a dimension whose members differ carries
+#'   published with, where the file gives one for the whole table: the
+#'   geography dictionary's `_Decimals` column (the 2021 tables), else the
+#'   table record's decimals word where it is set (1 or 2, on older tables);
+#'   `NULL` otherwise. A dimension whose members differ carries
 #'   it per member as `metadata$dimensions[[k]]$decimals`, beside `sort`.
 #'   Values are never rounded by either. Any other text column a data
 #'   dimension declares beside its labels (a classification code, a unit of

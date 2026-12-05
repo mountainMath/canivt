@@ -22,8 +22,8 @@ own `[~]` / `[?]` / `[ ]` bullet below. **Keep this table in step with them.**
 
 | item | where | state | would it be useful? |
 |---|---|---|---|
-| **Table record** | master-directory entry 2, 32 bytes (`ivt_f2_table_record()`) | Surfaced verbatim as `metadata$table_record`; not interpreted. On the 19 time-series tables: first / last reference date and periods per year; a constant 20; three small tags | **Yes** — a reference period and frequency for time-series tables. Blocked on principle, not bytes: the fields are observed, named by nothing in the file |
-| **Saved view** | slot 2 (`@572`), 160 files | Decoded 2026-12-04, not read. 18-byte header + one 14-byte record per dimension: placement (0 row / 1 column / 2 other), order, two widths | **Some** — the publisher's own row / column layout, e.g. for a default pivot. Presentation only; row / column naming is inferred. `metadata$view` would be the place |
+| **Table record** | master-directory entry 2, 32 bytes (`ivt_f2_table_record()`) | Surfaced verbatim as `metadata$table_record`; the span is read as `metadata$reference_period` (2026-12-05; dates equal the time table's first / last on 19 / 19). Tags measured 2026-12-05: bytes 4–5 the table's decimal places, read as `metadata$decimals` where set and no `_Decimals` column gives one (48 tables); not read: bit 1 of bytes 2–3 set on every table whose pages carry status tails and on none of the 28 without | Bit 0 of bytes 2–3 (clear on 25 tables) and bytes 24–27 (0 on 14) are not understood; nothing depends on them |
+| **Saved view** | slot 2 (`@572`), 160 files | Read since 2026-12-05 as `metadata$view` (`ivt_f2_view()`): per dimension, placement (row / column / other) and order. The header record and the two widths are not surfaced | Presentation only; the row / column naming is the reader's |
 | **Group `kind`** | member-group blocks (99 dimensions / 42 tables) | Surfaced verbatim. Observed: 1 = exact sum of members (33 dimensions, 8.2 M cells), 9 = group holds its own values. Never used as arithmetic | **Some** — a validation identity. Observed, not declared |
 | **Dimension record `class` word** | 82-byte dimension record | Identified 2026-12-05, not read: the dimension's kind — 2 on exactly the 19 time dimensions, 1 on 14 regional dimensions of survey extracts, 0 otherwise | No — the `Time` column already declares a time dimension; 1 is set on 2 of 134 geographies |
 | **Dimension record label field** | 82-byte dimension record, bytes 8–9 (the old "flag") | Identified 2026-12-05, not read: the dictionary field number of the label column, a copy of the English name record's bytes 18–19 (834 / 834) | No — the name records give it per language |
@@ -375,14 +375,15 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
 - [ ] **One content rule left standing.** `ivt_f2_split_bilingual()`
   (`"EN | FR"` inside one label) splits a label whose grammar no column
   declares; like the combined geography label, that stays content-only.
-- [~] **The saved view** (slot 2, `@572`) — decoded 2026-12-04, not read. An
+- [x] **The saved view** (slot 2, `@572`) — decoded 2026-12-04, read since
+  2026-12-05 as `metadata$view` (placement and order per dimension). An
   18-byte header record (a 100 that looks like a zoom, the periods per year)
   and one 14-byte record per dimension, in descriptor order: placement
   (0 row / 1 column / 2 other), order within it, two widths. 160 files (not
   33 of the 34 `02`-generation ones); one row and one column dimension on 158.
   Presentation only — no cell, label or count depends on it — and the
-  row / column naming is inferred. Not surfaced; `metadata$view` would be the
-  place if it is wanted. markers.md §D.0a.
+  row / column naming is inferred. The header and the widths are not
+  surfaced. markers.md §D.0a.
 
 ## [?] Read structurally but semantics unproven
 
@@ -401,8 +402,13 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   `ivt_f2_table_record()`): a first/last reference date and periods-per-year on
   the 19 time-series tables, a constant 20 (the first dimension slot) and three
   small tags. Observed over the corpus, named by nothing in the file;
-  surfaced verbatim as `metadata$table_record` (offset / width / value), never
-  interpreted.
+  surfaced verbatim as `metadata$table_record` (offset / width / value). The
+  span is read as `metadata$reference_period` since 2026-12-05 — its dates
+  equal the time table's first and last on 19 / 19. Of the tags, bytes 4–5
+  are the table's decimal places (47 of 48 non-zero tables carry exactly
+  that many; read as `metadata$decimals` where no column gives one) and bit 1 of bytes 2–3 marks a table whose pages carry
+  cell-status tails (none of the 28 tables without it has one); bit 0 and
+  bytes 24–27 stay unexplained. `ivt-format.md`, "The two tags".
 - [?] **A zeroed 32,768-byte region** in front of a chunked directory, and one
   stray byte on one file — the only bytes neither a directory nor the free
   list accounts for. Measured 2026-12-03 over all 57 chunked directories
@@ -1693,7 +1699,7 @@ For the reference tables (98-10-0241, 98-10-0023, 1003011) ~100 % of
 information-bearing bytes are identified, and the data plus all
 geography/dimension/footnote metadata decode exactly in **both languages**. What
 is left is field MEANING, not unread regions (each listed under `[?]` / `[~]`
-above): the table record's tags and the dimension record's bytes 10–11. One block is understood but not read: the saved view (`[~]` above). (The "dense value arrays' per-member bitstream coding" once
+above): bit 0 of the table record's first tag, its bytes 24–27, and the dimension record's bytes 10–11. (The "dense value arrays' per-member bitstream coding" once
 listed here was zero-suppressed text chunks, read by slot since 2026-12-03.)
 
 The unified decoder handles arbitrary-dimension tables and spans **1981–2021

@@ -1014,8 +1014,8 @@ stored byte (`81 01 20 00 f0 .. .. 80 03`) a "descriptor signature". The file
 does not name its fields; the corpus shows:
 
 ```
- 2– 3  u16  3 on 164 files, 0 on 25, 1 on 3
- 4– 5  u16  0 / 1 / 2
+ 2– 3  u16  3 on 165 files, 0 on 25, 1 on 3 — see below
+ 4– 5  u16  0 / 1 / 2: the table's decimal places — see below
  6– 7  u16  periods per year: 0, or 1 / 12 on the time-series tables
  8–11  u32  first reference date, days since 0000-03-01 (0x7fffffff = none)
 12–15  u32  last reference date
@@ -1030,6 +1030,41 @@ time-series member table. Observed, not declared by name, so
 `metadata$table_record` (`ivt_f2_table_record_fields()`) reports the record
 verbatim — one row per word, keyed by byte offset, no value converted. Nothing
 in the decoder depends on the record.
+
+The span is also read out, as `metadata$reference_period`
+(`ivt_f2_reference_period()`: `first`, `last`, `periods_per_year`). The names
+are the reader's, but the values are checked against the file: on all 19
+tables the two dates equal the first and last date of the time dimension's
+own member table. `periods_per_year` is the unit of the periods, not their
+spacing — two tables hold the years 2011 and 2016 at 1 per year. The read is
+refused (NULL) unless both dates lie in the time table's range, in order, and
+the two frequency words agree.
+
+**The two tags, measured 2026-12-05.** The first is read where it is set
+(`ivt_f2_table_decimals()` → `metadata$decimals`, when no geography
+`_Decimals` column gives a table-wide value); the second is not.
+
+- *Bytes 4–5 are the table's decimal places.* Where the word is `k > 0`
+  (48 tables) the stored values carry exactly `k` decimals on 47 — the other
+  holds whole numbers only. Where it is 0 the values are whole numbers (106
+  tables) or carry decimals the word does not announce (39): 34 of those
+  declare them per member in a `_Decimals` column, 5 declare them
+  nowhere. No table with a non-zero word has a table-wide
+  `metadata$decimals` from a `_Decimals` column, so the two never disagree.
+- *Bit 1 of bytes 2–3 goes with the cell-status tail.* The word is 3 on 165
+  tables, 1 on three (the UCR `table_5_c` / `table_6_c` extracts) and 0 on 25
+  (the Business Register and Business Patterns counts, the 1986 EA profiles,
+  five health tables, one courts table). Not one page of the 28 tables
+  without bit 1 carries a status tail — 283,139 pages on the largest — while
+  155 of the 165 with it do, and the other 10 are tables of one or two pages.
+  So the bit reads as "this table records cell statuses", and on the 28 an
+  absent cell has nothing to be but a zero. That is a corpus regularity, not
+  a rule the decoder uses: the page's own marker still decides.
+  *Bit 0 is not understood.* It is clear on the same 25 tables; none of them
+  has a footnote or a data-quality legend, but 58 tables with the bit set
+  have no footnote either.
+- *Bytes 24–27* (0 on 14 tables: eight custom extracts, five LFHR tables and
+  one training survey) remain "the byte the writer set last"; no correlate.
 
 A fourth shape, `81 02 <n> 00 20 00` (master-directory entry 7), is **the
 language table**: one 32-byte record per language, `[u32 language][u32 title

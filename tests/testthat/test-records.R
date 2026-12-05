@@ -155,3 +155,62 @@ test_that("a title block no language record names is reported undeclared", {
   expect_true(is.na(m$title_fr))
   expect_length(m$title_undeclared, 1L)
 })
+
+test_that("the table record's span is read as the reference period", {
+  rec <- function(first, last, ppy, ppy2 = ppy) {
+    u32 <- function(x) as.integer((x %/% 256^(0:3)) %% 256)
+    m <- integer(32L)
+    m[7:8] <- u32(ppy)[1:2]; m[9:12] <- u32(first); m[13:16] <- u32(last)
+    m[17:20] <- u32(20); m[21:24] <- u32(ppy2)
+    list(off = 1L, m = m)
+  }
+  # LFHR Table-023's record: monthly, 1987-01 to 2009-12
+  local_mocked_bindings(ivt_f2_table_record = function(raw) rec(725678, 734048, 12))
+  expect_identical(ivt_f2_reference_period(raw(0)),
+                   list(first = as.Date("1987-01-01"), last = as.Date("2009-12-01"),
+                        periods_per_year = 12L))
+  # the decimals word is not set on that record
+  expect_null(ivt_f2_table_decimals(raw(0)))
+  local_mocked_bindings(ivt_f2_table_record = function(raw) {
+    r <- rec(725678, 734048, 12); r$m[5L] <- 2L; r })
+  expect_identical(ivt_f2_table_decimals(raw(0)), 2L)
+  # no span (every table without a time dimension)
+  local_mocked_bindings(ivt_f2_table_record = function(raw) rec(2147483647, 0, 0))
+  expect_null(ivt_f2_reference_period(raw(0)))
+  # words that do not form a span are not offered: dates out of order, a date
+  # outside the time table's range, the two frequency words disagreeing
+  local_mocked_bindings(ivt_f2_table_record = function(raw) rec(734048, 725678, 12))
+  expect_null(ivt_f2_reference_period(raw(0)))
+  local_mocked_bindings(ivt_f2_table_record = function(raw) rec(1000, 734048, 1))
+  expect_null(ivt_f2_reference_period(raw(0)))
+  local_mocked_bindings(ivt_f2_table_record = function(raw) rec(725678, 734048, 12, 1))
+  expect_null(ivt_f2_reference_period(raw(0)))
+})
+
+test_that("the bundled table's saved view names one row and one column dimension", {
+  f <- system.file("extdata", "98100044.ivt", package = "canivt")
+  skip_if(!nzchar(f))
+  raw <- readBin(f, "raw", file.size(f))
+  m <- ivt_metadata(f)
+  v <- m$view
+  expect_identical(names(v), c("dimension", "name", "placement", "order"))
+  expect_identical(v$dimension, seq_along(m$dimensions))
+  expect_identical(v$name, unname(m$dimension_names))
+  expect_identical(sum(v$placement == "row"), 1L)
+  expect_identical(sum(v$placement == "column"), 1L)
+  oth <- v$order[v$placement == "other"]
+  expect_identical(sort(oth), seq_along(oth) - 1L)
+  # one record per dimension or no view at all
+  expect_null(ivt_f2_view(raw, length(m$dimensions) + 1L))
+  # its decimals come from the geography's `_Decimals` column; the table
+  # record's word is 0 and supplies nothing
+  expect_null(ivt_f2_table_decimals(raw))
+  # a census table has no time dimension, so no reference period
+  expect_null(m$reference_period)
+  # both are written with the rest of the metadata
+  d <- file.path(tempfile("meta")); on.exit(unlink(d, recursive = TRUE))
+  suppressMessages(ivt_write_metadata(m, d))
+  vf <- list.files(d, pattern = "^view\\.csv", full.names = TRUE)
+  expect_length(vf, 1L)
+  expect_identical(utils::read.csv(vf)$placement, v$placement)
+})

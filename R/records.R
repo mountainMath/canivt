@@ -331,8 +331,16 @@ ivt_f2_dimrec_block <- function(raw) {
 # as a whole (192 / 192 corpus files, exact fit). Its fields are not named by
 # the file; what the corpus shows:
 #
-#     bytes  2- 3   u16   3 on 164 files, 0 on 25, 1 on 3
-#     bytes  4- 5   u16   0 / 1 / 2
+#     bytes  2- 3   u16   3 on 165 files, 0 on 25, 1 on 3. Bit 1 goes with the
+#                         cell-status tail: no page of the 28 tables without it
+#                         carries one (283,139 pages on the largest), and 155
+#                         of the 165 with it do (the other 10 are one- and
+#                         two-page tables). Bit 0 is not understood
+#     bytes  4- 5   u16   0 / 1 / 2: the table's decimal places. Where it is
+#                         k > 0 the stored values carry exactly k decimals
+#                         (47 of 48 tables; the other holds whole numbers);
+#                         where it is 0 they are whole numbers (106) or their
+#                         decimals come per member from a `_Decimals` column
 #     bytes  6- 7   u16   periods per year: 0, or 1 / 12 on the 19 time-series tables
 #     bytes  8-11   u32   first reference date, days since 0000-03-01
 #                         (0x7fffffff = none)
@@ -353,6 +361,14 @@ ivt_f2_dimrec_block <- function(raw) {
 # `metadata$table_record`: its ten little-endian words, each under its byte
 # OFFSET -- the file names none of them, so neither does the reader, and no
 # value is converted (a date stays a day count).
+#
+# `ivt_f2_reference_period()` is the one READING of it: the span and frequency
+# as `metadata$reference_period`. The field names are the reader's -- but the
+# dates are checked against the file: they equal the first and last date of
+# the time dimension's own member table on 19 of 19 tables. NULL where the
+# record holds no span (174 tables) or the three words do not form one.
+# `ivt_f2_table_decimals()` reads bytes 4-5 the same way, as
+# `metadata$decimals` where no dictionary column gives it.
 IVT_TABLEREC_BYTES <- 32L
 IVT_MASTER_TABLEREC <- 2L     # 0-based master-directory entry
 
@@ -381,6 +397,68 @@ ivt_f2_table_record_fields <- function(raw) {
     sum(tr$m[w$offset[i] + seq_len(w$width[i])] * 256^(seq_len(w$width[i]) - 1L)),
     0)
   w
+}
+
+ivt_f2_reference_period <- function(raw) {
+  tr <- tryCatch(ivt_f2_table_record(raw), error = function(e) NULL)
+  if (is.null(tr)) return(NULL)
+  first <- ivt_zs_u32(tr$m[9:12]); last <- ivt_zs_u32(tr$m[13:16])
+  ppy <- tr$m[7L] + 256L * tr$m[8L]
+  if (first == 2147483647 || last == 0) return(NULL)
+  # the time table's own bounds (years ~1600-2200), in order, and the two
+  # copies of the frequency agreeing
+  if (first < 584000 || last > 804000 || first > last || ppy < 1L ||
+      ppy != ivt_zs_u32(tr$m[21:24])) return(NULL)
+  list(first = ivt_day_date(first), last = ivt_day_date(last),
+       periods_per_year = as.integer(ppy))
+}
+
+# The table's decimal places: the record's bytes 4-5, where they are set (1 or
+# 2 on 48 corpus tables, whose stored values carry exactly that many decimals
+# on 47 -- the other holds whole numbers). NULL where the word is 0, which
+# says nothing: such a table holds whole numbers or declares its decimals per
+# member in a `_Decimals` column. The name is the reader's.
+ivt_f2_table_decimals <- function(raw) {
+  tr <- tryCatch(ivt_f2_table_record(raw), error = function(e) NULL)
+  if (is.null(tr)) return(NULL)
+  k <- tr$m[5L] + 256L * tr$m[6L]
+  if (k < 1L || k > 15L) NULL else as.integer(k)
+}
+
+# A day count in the files' epoch (days since 0000-03-01, proleptic Gregorian;
+# 306 days before RD day 1) as a Date.
+ivt_day_date <- function(days) as.Date(days - 306 - 719163, origin = "1970-01-01")
+
+# ---- the saved view -----------------------------------------------------------
+#
+# Slot 2 (`@572`) is a directory of two zero-suppressed blocks: an 18-byte
+# header record and one 14-byte record per dimension, in descriptor order --
+# the layout the table was last saved in (markers.md, D.0a):
+#
+#     byte  10      u8   placement: 0 / 1 / 2
+#     bytes 12-13   u16  order within the placement, from 0
+#
+# Exactly one dimension at 0 and one at 1 on 158 of 160 files, every other at
+# 2 with orders 0..k-1: the row dimension, the column dimension and the ones
+# held fixed. Those three NAMES are the reader's -- nothing in the file spells
+# them. data.frame(dimension, placement, order) -- `order` as the file counts
+# it, from 0 -- or NULL: no view (33 of the 34 `02`-generation files), or a
+# block that is not one record per dimension on an exact fit. Presentation
+# only; no cell, label or count depends on it.
+IVT_VIEWREC_BYTES <- 14L
+IVT_VIEW_PLACEMENT <- c("row", "column", "other")
+
+ivt_f2_view <- function(raw, ndim) {
+  v <- tryCatch(ivt_slot_dir(raw, IVT_SLOT_VIEW), error = function(e) NULL)
+  if (is.null(v) || nrow(v) < 2L) return(NULL)
+  off <- as.integer(v[2L, 1L]); len <- as.integer(v[2L, 2L])
+  if (is.na(off) || off < 1L) return(NULL)
+  b <- ivt_zs_block(raw, off)
+  if (is.null(b) || b$kind != 2L || b$recbytes != IVT_VIEWREC_BYTES ||
+      b$nrec != ndim || b$end != off + len) return(NULL)
+  data.frame(dimension = seq_len(ndim),
+             placement = IVT_VIEW_PLACEMENT[b$m[11L, ] + 1L],
+             order = as.integer(b$m[13L, ] + 256L * b$m[14L, ]))
 }
 
 # A record's name from its two text fields: the description when the short name

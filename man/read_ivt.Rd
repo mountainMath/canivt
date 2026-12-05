@@ -60,6 +60,16 @@ whole, verbatim: one row per stored word (\code{offset}, \code{width} in bytes,
 offsets 8 and 12 hold the first and last reference date as days since
 0000-03-01 (2147483647 = none) and offsets 6 and 20 the periods per year,
 on time-series tables; no value is converted or interpreted.
+\code{metadata$reference_period} is that span read out, on a time-series
+table (\code{NULL} otherwise): \code{first} and \code{last}, the dates of the first and
+last period (as the time dimension dates its members: a period's start),
+and \code{periods_per_year} (1 annual, 12 monthly).
+\code{metadata$view} is the layout the table was saved in, where the file
+keeps one (\code{NULL} otherwise): one row per dimension with its \code{placement}
+-- \code{"row"}, \code{"column"} or \code{"other"} (held fixed) -- and its \code{order} within
+that placement, counted from 0 as the file does. The three placement
+names are the reader's reading of the file's codes 0 / 1 / 2. It is
+presentation only: the layout Beyond 20/20 opens the table in.
 \code{geo_label_unof} is the file's "unofficial language" label where it holds
 one (57 pre-2021 tables): a language-neutral short label whose content
 varies by product -- the bare name, the name and type, or a code.
@@ -71,8 +81,10 @@ field name is not one of the above is passed through verbatim as
 per-side non-response rates of the commuting-flow tables). \code{geo_sort}
 (and \code{geo_order}) are the geography dictionary's \verb{_Sort} and \code{Order} ranks where declared.
 \code{metadata$decimals} is the number of decimals the table's cells are
-published with, where the file declares one for the whole table (the
-2021 tables; \code{NULL} otherwise); a dimension whose members differ carries
+published with, where the file gives one for the whole table: the
+geography dictionary's \verb{_Decimals} column (the 2021 tables), else the
+table record's decimals word where it is set (1 or 2, on older tables);
+\code{NULL} otherwise. A dimension whose members differ carries
 it per member as \code{metadata$dimensions[[k]]$decimals}, beside \code{sort}.
 Values are never rounded by either. Any other text column a data
 dimension declares beside its labels (a classification code, a unit of

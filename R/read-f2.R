@@ -533,6 +533,11 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
       else geographies$geo_decimals <- gdec
     }
   }
+  # Where no geography column gives it, the table record's own decimals word
+  # does, when it is set (records.R; 48 corpus tables, none of which has the
+  # column's table-wide value, so the two cannot disagree).
+  if (is.null(geo_decimals) && is.null(geographies$geo_decimals))
+    geo_decimals <- ivt_f2_table_decimals(raw)
   # (kept once here, not twice: the geography dimension entry carries neither)
   dims <- lapply(dims, function(d) {
     if (isTRUE(d$is_geography)) d$decimals <- d$sort <- d$order <- NULL
@@ -587,7 +592,18 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
     # the data-quality-flag legend (dimdir.R; NULL when the table carries none)
     dqf_legend        = ivt_f2_dqf_legend(raw),
     # the 32-byte table record, word by word under its byte offsets (records.R)
-    table_record      = ivt_f2_table_record_fields(raw)
+    table_record      = ivt_f2_table_record_fields(raw),
+    # ... and its span read out: first / last reference date and periods per
+    # year, on a time-series table (NULL otherwise)
+    reference_period  = ivt_f2_reference_period(raw),
+    # the layout the table was saved in: per dimension, row / column / other
+    # and its order there (records.R; NULL where the file keeps none)
+    view              = {
+      vw <- ivt_f2_view(raw, length(dims))
+      if (!is.null(vw))
+        vw <- cbind(vw[1L], name = vapply(dims, `[[`, "", "name"), vw[-1L])
+      vw
+    }
   )
 }
 

@@ -164,8 +164,9 @@ ivt_write_csv <- function(x, path = NULL, labels = TRUE, missing = TRUE,
 #' carries a definition: one row per dimension, English and French),
 #' the footnotes (`footnotes.csv`), the data-quality-flag legend
 #' (`dqf_legend.csv`, when the table carries one), the table record
-#' (`table_record.csv`) and the table identity
-#' (`table_info.csv`).
+#' (`table_record.csv`), the saved view (`view.csv`, when the file keeps one:
+#' one row per dimension, its placement and order) and the table identity
+#' (`table_info.csv`, with the reference period of a time-series table).
 #'
 #' @param x An `ivt` object or a metadata list from [ivt_metadata()].
 #' @param dir Output directory (created if needed). Defaults to
@@ -276,12 +277,21 @@ ivt_write_metadata <- function(x, dir = NULL) {
   if (!is.null(meta$table_record) && nrow(meta$table_record))
     wr(meta$table_record, "table_record.csv")
 
+  # the saved view: one row per dimension (placement and order)
+  if (!is.null(meta$view) && nrow(meta$view)) wr(meta$view, "view.csv")
+
   # a title block no language record names is written too, one row each
   und <- as.character(meta$title_undeclared)
+  # ... and the reference period of a time-series table (ISO dates)
+  rp <- meta$reference_period
+  rpf <- if (is.null(rp)) character() else
+    c("reference_first", "reference_last", "periods_per_year")
+  rpv <- if (is.null(rp)) character() else
+    c(format(rp$first), format(rp$last), as.character(rp$periods_per_year))
   wr(data.frame(field = c("product_id", "title_en", "title_fr", "universe",
-                          rep("title_undeclared", length(und))),
+                          rep("title_undeclared", length(und)), rpf),
                 value = c(meta$product_id, meta$title_en, meta$title_fr,
-                          meta$universe, und)),
+                          meta$universe, und, rpv)),
      "table_info.csv")
   invisible(dir)
 }
