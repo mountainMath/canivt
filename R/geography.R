@@ -120,15 +120,40 @@ ivt_f2_geo_dict_impl <- function(raw) {
     }
     g
   }
-  # the member's display label: the dictionary's first English / first French
-  # text column; an untagged dictionary names it by role
-  en_i <- which(f$lang == 1L & has)[1L]
-  fr_i <- which(f$lang == 2L & has)[1L]
-  label  <- if (!is.na(en_i)) cols[[en_i]] else pick("geo_name")
+  # the member's display label: the column each language's NAME RECORD names
+  # (`ivt_f2_name_pointers()`, records.R). A record naming the `Code` column
+  # declares no label column (the codes are the geography); two records
+  # naming one column declare one label, not an English and a French one.
+  ptr <- ivt_f2_name_pointers(raw, gk)
+  label_is_id <- FALSE
+  if (!is.null(ptr)) {
+    pk <- ivt_f2_label_pick(NULL, NULL, ptr)
+    pk <- match(pk, as.integer(rownames(f)))
+    pk[!is.na(pk) & !has[pmax(pk, 1L)]] <- NA_integer_
+    en_i <- pk[1L]; fr_i <- pk[2L]
+    label <- if (!is.na(en_i)) cols[[en_i]] else NULL
+    # one column named by BOTH languages' records and declared a code: the
+    # label is the member's identifier, and the column keeps that role
+    w <- ptr$label[match(c("en", "fr"), ptr$language)]
+    label_is_id <- !is.na(en_i) && !anyNA(w) && w[1L] == w[2L] &&
+      role[en_i] %in% c("geo_code", "geo_uid")
+  } else {
+    # no name records: the dictionary's own language tags, else the column
+    # its field name says is the name
+    en_i <- which(f$lang == 1L & has)[1L]
+    fr_i <- which(f$lang == 2L & has)[1L]
+    label <- if (!is.na(en_i)) cols[[en_i]] else pick("geo_name")
+    if (!is.null(label))
+      ivt_fallback(paste(
+        "The geography dimension's name records do not name its label column;",
+        "it was taken from the dictionary's language tags / field names."),
+        class = "canivt_geo_label_unnamed")
+  }
   lab_fr <- if (!is.na(fr_i)) cols[[fr_i]] else NULL
   # the label columns are spoken for: they carry no attribute role
-  role[c(en_i, fr_i)[!is.na(c(en_i, fr_i))]] <- NA_character_
-  used <- c(en_i, fr_i)[!is.na(c(en_i, fr_i))]
+  li <- c(en_i, fr_i)[!is.na(c(en_i, fr_i))]
+  if (!label_is_id) role[li] <- NA_character_
+  used <- c(used, li)
   if (!isTRUE(dim$declared))
     ivt_fallback(paste(
       "The geography dimension's `Code` column does not declare its member",
@@ -248,6 +273,9 @@ ivt_f2_geo_dict_impl <- function(raw) {
       geo_uid = if (is.null(uid)) code else ifelse(is.na(uid) | !nzchar(uid), code, uid))
   } else {
     name <- label
+    # the declared label is the member's code: the name is the column the
+    # dictionary names as one, where it has one
+    if (label_is_id) name <- pick("geo_name") %||% label
     # "<name> <flag> (<rate>%)" with the flag DECLARED: the label ends with
     # the member's own quality-flag column value, and the name is everything
     # before it -- nothing is read out of the name itself

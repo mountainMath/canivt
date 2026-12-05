@@ -190,6 +190,11 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   measure) is `metadata$dimensions[[k]]$attributes`, a named list of
 #'   per-member character vectors.
 #'
+#'   A dimension's own text -- its definition, where the file carries one --
+#'   is `metadata$dimensions[[k]]$text` / `$text_fr`, verbatim (`NA` where
+#'   the dimension has none; a text framed as a footnote is a dimension-scope
+#'   entry of `metadata$footnotes` instead).
+#'
 #'   Where the file declares which members a member is made of,
 #'   `metadata$dimensions[[k]]$groups` holds it (geography included): a data
 #'   frame with one row per `member_id` and `child_id` it lists, and the

@@ -26,10 +26,8 @@ own `[~]` / `[?]` / `[ ]` bullet below. **Keep this table in step with them.**
 | **Saved view** | slot 2 (`@572`), 160 files | Decoded 2026-12-04, not read. 18-byte header + one 14-byte record per dimension: placement (0 row / 1 column / 2 other), order, two widths | **Some** — the publisher's own row / column layout, e.g. for a default pivot. Presentation only; row / column naming is inferred. `metadata$view` would be the place |
 | **Group `kind`** | member-group blocks (99 dimensions / 42 tables) | Surfaced verbatim. Observed: 1 = exact sum of members (33 dimensions, 8.2 M cells), 9 = group holds its own values. Never used as arithmetic | **Some** — a validation identity. Observed, not declared |
 | **Dimension record `class` word and last u32** | 82-byte dimension record | Not read. `class` is 1 on some geographies, 2 on some time dimensions | Unknown; nothing depends on it |
-| **Unnamed words of the name record** | 86-byte doubled-name record | Not read | Unknown |
 | **Combined-label tokens** | geography labels `"name (code) type flag"` | Code verified against the declared identifier (63 tables); type / flag tokens declared by no column on 57 of 61 census tables — split by content | A limit of the files, not an unread field |
 | **`ivt_f2_split_bilingual()`** | `"EN \| FR"` inside one label | Content rule; no column declares the grammar | Same |
-| **French-run gate in `ivt_f2_inline_table()`** | — | A content score that never accepts on the corpus (meets 2 files, rejects both) | Candidate for deletion |
 | **27 `_Description` texts that score French** | the English note column | Reported as the file gives them | Source-side; not relabelled |
 | **One dimension without a parsable `Code` column** | 00040231 dim 3 `Date` | Reported with its record's count, no labels, loudly | Accepted by design |
 | **Free list; zeroed 32,768-byte released block; one stray trailing byte** | header `@32`; before 47 of 57 chunked directories; `00060221.ivt` | Never read | No information |
@@ -285,6 +283,28 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   Master-directory entry 6 (`04 01`, always `7, 8`) indexes it; entry 8 (one
   u32 per dimension) names each dimension's name-record block — explained and
   read since 2026-12-04, below. markers.md §D.0a.
+- **The name-record pointers are read (2026-12-04).** Each language's
+  86-byte name record names three things, and the readers now take them from
+  it (`ivt_f2_name_pointers()`): the dictionary column holding that
+  language's member **labels** (data dimensions and geography — the
+  untagged "dictionary order" rule and the geography name-vocabulary pick
+  for the label are gone), its **note column**, and the entry of the
+  **dimension's own text**. Measured against the tree before the change
+  over all 193 tables: every data dimension's labels identical; every
+  footnote identical (the 276 dimension-scope notes are now declared, not
+  "the ones no column names"); 3 geographies changed (`ea_profile_1986_2A`
+  / `_2B`: `geo_label` is the EA code the records name, `geo_name` /
+  `geo_uid` unchanged; `SP3_H7WG5V_EDDTAB16`: label `CompleteName` instead
+  of `ProvName`, which is now passed through as `geo_provname`); 655
+  dimension definitions on 122 tables surfaced for the first time as
+  `metadata$dimensions[[k]]$text` / `$text_fr`. One fallback is new and
+  loud, `canivt_note_column_unnamed` — a language's note column taken by
+  its field name because its record names none — on 4 tables
+  (CMHC2016_movers_T1 / _T2, EO2654_2011_Van, SP3_GPVU3L_00060221), whose
+  `corpus-ledger.csv` rows go `strict_clean` TRUE → FALSE.
+  `canivt_note_unnamed` (a footnote nothing names) and
+  `canivt_geo_label_unnamed` (a geography with no name records) are 0
+  corpus-wide.
 - **The dimension name records are a declared read (2026-12-04).**
   Master-directory entry 8 holds, per dimension, the entry number of its
   86-byte name records in its own directory (834 of 834; 3 on 822 of them).
@@ -341,13 +361,18 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
     1 of 17 before.
   - The other 104 existing descriptions are unchanged; no warning class
     changed on any table.
-- [ ] **Two content rules left standing, measured.** The French-run gate in
-  `ivt_f2_inline_table()` (a content score deciding whether a second text
-  run is French) meets a differing second run on 2 files
-  (cro0172986_ct7 / ct8_2006) and rejects it on both — it never accepts
-  anywhere. `ivt_f2_split_bilingual()` (`"EN | FR"` inside one label) splits
-  a label whose grammar no column declares; like the combined geography
-  label, that stays content-only.
+- [x] **The French-run gate is gone (2026-12-04).** `ivt_f2_inline_table()`
+  took a French name from the dictionary's French label column only when a
+  content score said the text read French. The column carries the language
+  tag (`lang` 2), so the score is removed: a declared French label that
+  differs from the English one is the French name. It met a differing column
+  on 2 files (cro0172986_ct7 / ct8_2006) and had rejected it on both; 6 of
+  581 members on each now report the French column's own text (`"British
+  Columbia"` beside the English `"British Columbia, PR"`, `"Fountain  1,
+  IRI"` with the writer's double space). No other table changes.
+- [ ] **One content rule left standing.** `ivt_f2_split_bilingual()`
+  (`"EN | FR"` inside one label) splits a label whose grammar no column
+  declares; like the combined geography label, that stays content-only.
 - [~] **The saved view** (slot 2, `@572`) — decoded 2026-12-04, not read. An
   18-byte header record (a 100 that looks like a zoom, the periods per year)
   and one 14-byte record per dimension, in descriptor order: placement
@@ -404,8 +429,10 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   they are the **zero-suppression masks** of the `81 01` / `81 02` record blocks,
   one bit per record byte (markers.md §D.0). What stays `[?]` is inside the
   records: the 32-byte table record's fields (above), the dimension record's last
-  u32 and its `class` word (1 on some geographies, 2 on some time dimensions),
-  and the unnamed words of the 86-byte name record. (The 32-byte
+  u32 and its `class` word (1 on some geographies, 2 on some time dimensions).
+  The name record's three words are identified and read (2026-12-04,
+  `ivt-format.md`, "The name records"): label column, note column, dimension
+  text. (The 32-byte
   `81 02 <n> 00 20 00` block is the language table — next section.)
 - [x] What the `b2` trailer / `b3` head bytes *contain* — **answered**
   (2026-07-27): the whole pre-value region is the **index bitmap** of the page's
@@ -1281,8 +1308,9 @@ What changed in output:
   `status-ledger.csv` unchanged; `geo-snapshot.csv` every hash unchanged, only
   the retired warning classes dropped.
 
-An untagged dictionary (every `lang` 0 — the `02` generation's `Description_E` /
-`Description_F`) is read in dictionary order, English first, **only when at most
+(Superseded 2026-12-04: the label column is the one the name record names —
+"The name-record pointers are read" below.) An untagged dictionary (every `lang` 0 — the `02` generation's `Description_E` /
+`Description_F`) was read in dictionary order, English first, **only when at most
 two label columns hold a value for any member**. EDDTAB16's second dimension has
 eight (`Geocode2`, `ProvName`, `CARName` …): that is an attribute table, the
 read declines, and the dimension keeps its old labels.
@@ -1660,7 +1688,7 @@ information-bearing bytes are identified, and the data plus all
 geography/dimension/footnote metadata decode exactly in **both languages**. What
 is left is field MEANING, not unread regions (each listed under `[?]` / `[~]`
 above): the table record's tags, the dimension record's `class` word and last
-u32, and the unnamed words of the 86-byte name record. One block is understood but not read: the saved view (`[~]` above). (The "dense value arrays' per-member bitstream coding" once
+u32. One block is understood but not read: the saved view (`[~]` above). (The "dense value arrays' per-member bitstream coding" once
 listed here was zero-suppressed text chunks, read by slot since 2026-12-03.)
 
 The unified decoder handles arbitrary-dimension tables and spans **1981–2021

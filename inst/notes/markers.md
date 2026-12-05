@@ -243,7 +243,7 @@ the corpus's master directories name fit (313 `81 02`, 477 `81 01`).
 | `81 01 04 03` (772 bytes) | **title block**: `[char sig 7 = "FACET0<digit>"][char title 255][char source 255][char series 255]` — one per language; the language table says which | `ivt_f2_title_blocks()` |
 | `81 01 c3 00` (195 bytes) | the `02`-generation title block: `[sig 7][title 60][source 64][series 64]` | `ivt_f2_title_blocks()` |
 | `81 01 20 00` | **the 32-byte table record**, master-directory entry 2 on 192 / 192: `[u16 0][u16 ∈ {0,1,3}][u16 ∈ {0,1,2}][u16 periods/yr][u32 first date][u32 last date][u32 20][u32 periods/yr][u32 ∈ {0,1}][4 zero]` — dates in days since 0000-03-01, `0x7fffffff` = none; set on 19 time-series tables. Field meanings observed, not declared. The old "descriptor signature" `f0 .. .. 80 03` is its mask and first stored byte | `ivt_f2_table_record()`; `metadata$table_record` reports the words verbatim by offset |
-| `81 02 02 00 56 00` | **86-byte name record**, one per language (EN, then FR where the table has it), in the directory entry master-directory entry 8 names (§D.0a): `[char short name 18][u16 ? (NOT a language code)][2×u16 ?][8 ?][u16 50][char description 50][2 ?]` | `ivt_f2_namerec()` |
+| `81 02 02 00 56 00` | **86-byte name record**, one per language (EN, then FR where the table has it), in the directory entry master-directory entry 8 names (§D.0a): `[char short name 18][u16 label column][u16 note column][u16 dimension-text entry][8 × 00][u16 50][char description 50][2 × 00]` — the three u16 are per-language pointers: the 0-based dictionary field number of the label column and of the note column (`_Description` EN / `_ItemNotes2` FR), and the directory entry of the dimension's own `01 01` text; a label word of 0 is the `Code` / `Time` column itself, 0 in the other two is none. Read since 2026-12-04: gate — label word field 0 or a type-8 column, note word a type-12 column, text word a written `01 01` entry (1,610 / 1,610 records) | `ivt_f2_namerec()`, `ivt_f2_name_pointers()` |
 | `81 02 <n> 00 20 00` | **the language table**, master-directory entry 7 on 193 / 193: one 32-byte record per language, `[u32 language 1 / 2][u32 master entry of the title block][u32 master entry of the notes / identity text][u32 master entry of a second text (0 = none)][16 zero]`. Two records on 185 files, one (English only) on 8. A title block no record names has no declared language (§D.0a) | `ivt_f2_languages()`; `ivt_f2_language_texts()`, `ivt_f2_declared_title()` |
 
 The text walk of §D reads the same dimension records *without* the mask, which
@@ -456,9 +456,10 @@ numbers**, one per chunk of the column; 0 is a chunk that was never written
 - **text (type 8)**: each chunk covers 256 slots (§F). The value of a member is
   the column's value **at the member's slot**, so labels need no alignment step
   (`ivt_f2_field_text()`, `ivt_f2_dim_field_labels()`). The label columns are
-  the text fields not prefixed `_` (`ivt_f2_label_fields()`), English/French
-  by the language tag; where a file tags none, dictionary order, and only when
-  at most two of them hold a value for any member (`ivt_f2_label_pick()`).
+  the ones the dimension's name records name, one per language (§D.0,
+  `ivt_f2_name_pointers()`, `ivt_f2_label_pick()`); the language tag is the
+  fallback for a dimension with no name records, and an untagged dictionary
+  is then not read (the dictionary-order rule was removed 2026-12-04).
 - **numeric (type 13; type 12 where it holds plain numbers)**: one unsigned
   word per slot — `02 01 <u16 n>` + `n` u16, or `04 01 <u16 n>` + `n` u32
   (the chunk index's own framing). `82 01` / `84 01` are the same array
@@ -841,7 +842,7 @@ layout.
 - **2026-12-02** — **The master directory is 16 fixed slots** (§I), read
   relaxed; the sentinel read truncated it on 77 of 192 tables (#9). **The
   `81 02 02 00 56 00` doubled-name block is two 86-byte records, EN then FR**
-  (§D.0), read by `ivt_f2_namerec()`; bytes 18–19 are not a language code.
+  (§D.0), read by `ivt_f2_namerec()`; bytes 18–19 are the label column's field number, not a language code.
 - **2026-11-10** — **The `81 01` / `81 02` blocks are zero-suppressed
   fixed-width records** (§D.0). A mask of one bit per record byte, then the
   non-zero bytes. The dimension descriptor is an 82-byte record per dimension

@@ -211,10 +211,12 @@ The index entry is a directory entry number; that entry is `04 01 <u16 n>` and
   and one `[len][text][00]` record per slot (`00 00` for none), stored plain
   (`01 01`) or zero-suppressed (`81 01`). The value for a member is the value at
   its slot, so a deleted slot or a member list spread over chunks shifts
-  nothing. The label columns are the text columns not prefixed `_`; `lang` says
-  which is English (1) and which French (2). Where a file tags neither,
-  dictionary order decides — but only when at most two label columns hold a
-  value for any member; more is an attribute table, and the read declines.
+  nothing. Which text column holds a language's labels is named by that
+  language's **name record** (below, "The name records"); the dictionary's
+  `lang` tag (1 English, 2 French) agrees wherever it is set and is only the
+  fallback for a dimension with no name records (none in the corpus). The
+  old rule for an untagged dictionary — dictionary order, English first, if
+  at most two columns hold values — was removed 2026-12-04.
 - A **numeric** column (type 13, or 12 where it holds plain numbers) is one
   unsigned word per slot: `02 01 <u16 n>` + `n` u16, `04 01 <u16 n>` + `n` u32,
   or the same zero-suppressed BY THE WORD (`82 01` / `84 01`): a mask of one
@@ -1040,13 +1042,73 @@ dimensions, one on the 58 dimensions of the eight single-language extracts):
 
 ```
 bytes  0-17   char  short name, NUL-terminated
-bytes 18-19   u16   unidentified -- NOT a language code (1/2 on most blocks,
-                    but 0/0, 2/1, 1/3, 2/2, 2/3, 8/8 on the rest; read as one,
-                    the accs "Fiscal year / L'année" pair swaps languages)
-bytes 20-23   2×u16 unidentified
+bytes 18-19   u16   LABEL column of this language: its field number in the
+                    dimension's dictionary, 0-based (0 is the `Code` /
+                    `Time` column: the codes are the labels)
+bytes 20-21   u16   NOTE column of this language, the same way; 0 = none
+bytes 22-23   u16   entry number, in the dimension's directory, of the
+                    dimension's own TEXT in this language; 0 = none
+bytes 24-31         zero
 bytes 32-33   u16   50, the description field's width
 bytes 34-83   char  description, NUL-terminated
+bytes 84-85         zero
 ```
+
+**The three words are pointers, one set per language**, and the package
+reads all three (`ivt_f2_name_pointers()`, records.R; measured 2026-12-04
+over all 1,610 records). Each is gated on what it must be to mean that: the
+label word names field 0 or a text column, the note word a u32 column, the
+text word a written `01 01` entry; a block that fails declines as a whole.
+
+- **Label column.** Field 0 of every dictionary is `Code` (or `Time` /
+  `Timeseries`), so 0 says "the code is the label" (70 records, both
+  languages of 35 dimensions: the time dimensions and the code-only ones,
+  reported with their dates or codes as labels). Every other value names a
+  text column (1,540 of 1,540), and where the dictionary tags its columns'
+  language the tag is the record's language (745 English, 687 French, no
+  exception). The old reading of this word as "1 = English, 2 = French" was
+  the usual dictionary `Code | English | French` seen without the
+  dictionary. Data dimensions and geography both take their label column
+  from it (`ivt_f2_label_pick()`, `ivt_f2_geo_dict()`); two records naming
+  the same column declare ONE label, so there is no French copy of it.
+  Against the rules it replaced (language tag, else dictionary order; for
+  geography, else the column whose name reads as a name) every data
+  dimension's labels are unchanged and so are 131 of 134 geographies. The
+  three that moved had untagged dictionaries: the two 1986 EA profiles name
+  `Geography code` in both languages, so `geo_label` is the EA code (the
+  `Geography desc.` column stays `geo_name`: where both records name a
+  column the dictionary calls a code, the name is the column it calls a
+  name), and EDDTAB16's regional dimension names `CompleteName`
+  (`"Nfld. - T.-N./Agr. Reg. 1 - Rég. Agr. 1"`) among eight untagged text
+  columns, where the name-vocabulary pick had taken `ProvName` — 11
+  distinct values over 2,315 members.
+- **Note column.** `_Description` on the English record (293) and
+  `_ItemNotes2` on the French one (260), never the other way round.
+  `ivt_f2_dim_notes()` takes each language's column from its record. A
+  language whose record names none keeps the column the FIELD NAME says is
+  its own, loudly once that column names a text
+  (`canivt_note_column_unnamed`): the French notes of three English-only
+  extracts, which have no French record at all (CMHC2016_movers_T1 / _T2,
+  EO2654_2011_Van — real `Renvoi` texts), and 00060221 dimension 1, whose
+  French record leaves the word 0 although `_ItemNotes2` names a French
+  member description.
+- **Dimension text.** The entry is always a `01 01` text block (931 of 931;
+  493 English, 438 French), framed `[01 01][u16 len - 4]` + text + NUL (a
+  member's text entry has one more `01` before its text). It is the
+  dimension's own text in that language:
+  - framed `Footnote N` / `Renvoi N` (276 entries) it is the
+    **dimension-scope footnote**, in the record's language. This replaces
+    "a footnote entry no note column names is a dimension note": the same
+    276 entries, now by declaration. A footnote entry that neither a note
+    column nor a record names is reported with `scope = NA`
+    (`canivt_note_unnamed`; none in the corpus).
+  - unframed (655 entries: 355 English, 300 French, on 122 tables) it is
+    the dimension's **definition** ("Sex (3) -- DEFINITION: ..."), surfaced
+    verbatim as `metadata$dimensions[[k]]$text` / `$text_fr`
+    (`ivt_f2_dim_text()`), which no reader reported before.
+  The word never names an entry a note column names. English and French
+  entries are not always adjacent (17 dimensions), and four dimensions have
+  a text in one language only.
 
 **Which directory entry holds them is declared.** Master-directory entry 8 is
 `04 01 <ndim>` followed by one u32 per dimension: the entry number, in that

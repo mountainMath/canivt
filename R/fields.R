@@ -28,6 +28,7 @@
 
 IVT_FIELD_REC  <- 34L
 IVT_FIELD_CODE <- 10L
+IVT_FIELD_TEXT <- 8L
 
 # The field dictionary of dimension `k`: a data frame (name, flags, type, lang,
 # index, width), with the positional directory as `attr(, "dir")`. NULL when
@@ -392,22 +393,32 @@ ivt_field_slug <- function(name) {
 # not `_`-prefixed system columns (`_Description`, `_ItemNotes2`).
 ivt_f2_label_fields <- function(f) which(f$type == 8L & !startsWith(f$name, "_"))
 
-# Which two label columns are the English and the French one, `c(en, fr)` (NA
-# where there is none). The dictionary tags a column's language (1 English, 2
-# French) and that tag decides. A dictionary that tags none of its columns
-# (the `02 00 20 00` generation's `Description_E` / `Description_F`) is read in
-# dictionary order, English first -- but only when that is unambiguous: `has`
-# says which label columns hold a value for some member, and more than two of
-# those is a table of attributes, not a label pair (EDDTAB16's
-# Geocode2 / ProvName / CARName ...), which this declines.
-ivt_f2_label_pick <- function(f, lf, has = rep(TRUE, length(lf))) {
+# Which label column is the English and which the French one, `c(en, fr)` as
+# rows of the dictionary `f` (NA where there is none).
+#
+# The dimension's NAME RECORDS say so (`ivt_f2_name_pointers()`, records.R):
+# each language's record names the dictionary row holding its labels. Row 1 --
+# the `Code` / time column -- means the dimension has no label column (NA
+# here: its codes or dates are the labels). Where both records name the same
+# column there is one label, not two copies of it, and the French is NA.
+#
+# `ptr = NULL` (no name records, or a word that is not a pointer) leaves the
+# dictionary's own language tags (1 English, 2 French): the first column of
+# each. A dictionary that tags none is then not read at all -- the order of
+# untagged columns says nothing about their language (that rule, "dictionary
+# order, English first, if at most two hold values", was removed 2026-12-04:
+# every corpus dimension has name records).
+ivt_f2_label_pick <- function(f, lf, ptr = NULL) {
   none <- c(NA_integer_, NA_integer_)
-  if (!length(lf)) return(none)
-  if (any(f$lang[lf] > 0L))
-    return(c(lf[f$lang[lf] == 1L][1L], lf[f$lang[lf] == 2L][1L]))
-  lf <- lf[has]
-  if (!length(lf) || length(lf) > 2L) return(none)
-  c(lf[1L], lf[2L])
+  if (!is.null(ptr)) {
+    en <- ptr$label[match("en", ptr$language)]
+    fr <- ptr$label[match("fr", ptr$language)]
+    if (!is.na(en) && en == 1L) en <- NA_integer_
+    if (!is.na(fr) && (fr == 1L || identical(fr, en))) fr <- NA_integer_
+    return(c(en, fr))
+  }
+  if (!length(lf) || !any(f$lang[lf] > 0L)) return(none)
+  c(lf[f$lang[lf] == 1L][1L], lf[f$lang[lf] == 2L][1L])
 }
 
 # English and French member labels of data dimension `k`, read through its
@@ -431,13 +442,10 @@ ivt_f2_dim_field_labels <- function(raw, k, dim, dir = NULL) {
     if (is.null(v) || length(v) < max(pos)) return(NULL)
     sub("[\r\n]+$", "", v[pos])
   }
-  lf <- ivt_f2_label_fields(f)
-  cols <- lapply(lf, rd)
-  has <- vapply(cols, function(v) !is.null(v) && !all(is.na(v)), logical(1))
-  pk <- match(ivt_f2_label_pick(f, lf, has), lf)
-  en <- if (is.na(pk[1L])) NULL else cols[[pk[1L]]]
+  pk <- ivt_f2_label_pick(f, ivt_f2_label_fields(f), ivt_f2_name_pointers(raw, k))
+  en <- rd(pk[1L])
   if (is.null(en) || anyNA(en)) return(NULL)
-  fr <- if (is.na(pk[2L])) NULL else cols[[pk[2L]]]
+  fr <- rd(pk[2L])
   name_fr <- if (!is.null(fr)) ivt_f2_total_name(fr) else NA_character_
   if ((is.null(name_fr) || is.na(name_fr)) && !is.null(dir) && !is.null(dim$name) &&
       !is.na(dim$name))
@@ -517,10 +525,17 @@ ivt_f2_dim_notes_impl <- function(raw, k) {
     FALSE
   }
   out <- list()
+  ptr <- ivt_f2_name_pointers(raw, k)
   for (l in names(IVT_NOTE_FIELDS)) {
-    i <- which(f$name == IVT_NOTE_FIELDS[[l]] & f$type == IVT_FIELD_U32)
-    if (!length(i)) next
-    if (length(i) > 1L) return(decline("the column is declared twice"))
+    # the language's name record names its note column; a record that names
+    # none leaves the column the field name says is this language's
+    i <- if (is.null(ptr)) NA_integer_ else ptr$note[match(l, ptr$language)]
+    if (is.na(i)) {
+      i <- which(f$name == IVT_NOTE_FIELDS[[l]] & f$type == IVT_FIELD_U32)
+      if (!length(i)) next
+      if (length(i) > 1L) return(decline("the column is declared twice"))
+      unnamed <- l
+    } else unnamed <- NULL
     ch <- ivt_f2_field_chunks(raw, f, i)
     if (is.null(ch)) return(decline("the column's index is not a chunk list"))
     parts <- lapply(ch, function(e) if (e == 0L) NA else ivt_f2_note_chunk(raw, dir, e))
@@ -538,9 +553,18 @@ ivt_f2_dim_notes_impl <- function(raw, k) {
       if (length(x$entry) && (anyNA(x$entry) || any(x$entry < 1L | x$entry >= nrow(dir)) ||
                               any(dir[x$entry + 1L, "off"] < 1L)))
         return(decline("a text entry that is not written"))
-      if (length(x$slot))
+      if (length(x$slot)) {
         out[[length(out) + 1L]] <- data.frame(language = l, slot = base + x$slot,
                                               entry = x$entry, stringsAsFactors = FALSE)
+        if (!is.null(unnamed)) {
+          ivt_fallback(paste0(
+            "Dimension ", k, "'s name record names no ",
+            c(en = "English", fr = "French")[[unnamed]], " note column; its `",
+            IVT_NOTE_FIELDS[[unnamed]], "` column was taken as that language's ",
+            "by its field name."), class = "canivt_note_column_unnamed")
+          unnamed <- NULL
+        }
+      }
       base <- base + x$n
     }
   }

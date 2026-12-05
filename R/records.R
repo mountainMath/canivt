@@ -385,10 +385,12 @@ ivt_zs_name_pick <- function(short, desc) {
 # block of TWO 86-byte records, English then French:
 #
 #     bytes  0-17   char  short name, NUL-terminated
-#     bytes 18-19   u16   unidentified (1/2 on 748 of the corpus's 803 blocks,
-#                         but also 0/0, 2/1, 1/3, 8/8 -- NOT a language code:
-#                         read as one, "Fiscal year / L'année" swaps languages)
-#     bytes 20-23   2 u16 (unidentified; 6/4 EN and 7/5 FR on the accs table)
+#     bytes 18-19   u16   this language's LABEL column: its 0-based field
+#                         number in the dimension's dictionary, 0 = the `Code` column (NOT
+#                         a language code -- 1/2 is `Code | English | French`)
+#     bytes 20-21   u16   this language's NOTE column, the same way
+#     bytes 22-23   u16   directory entry of the dimension's own text, 0 = none
+#                         (all three read by `ivt_f2_name_pointers()` below)
 #     bytes 32-33   u16   50, the description field's width
 #     bytes 34-83   char  description, NUL-terminated
 #
@@ -420,6 +422,57 @@ ivt_f2_namerec <- function(raw, off, end = NULL) {
                short_name = short, description = desc, stringsAsFactors = FALSE)
   })
   do.call(rbind, out)
+}
+
+# The three POINTERS each name record carries (bytes 18-23), for dimension `k`:
+# a data frame with one row per language record --
+#
+#   language  "en" / "fr", the record's language (the language table's order)
+#   label     row of the dimension's dictionary (`ivt_f2_dim_fields()`) that
+#             holds this language's member LABELS. Row 1 is the `Code` / time
+#             column: the codes are the labels and there is no text column
+#   note      row of the dictionary's per-member NOTE column for this
+#             language, NA where the record names none
+#   text      entry number (0-based) of the dimension's own text in this
+#             language -- its definition or footnote -- NA where it has none
+#
+# Gated on what each word must be to mean that: the block is the dimension's
+# declared name-record block and ends with its entry, the label word names
+# row 1 or a text column, the note word a u32 column, the text word a written
+# `01 01` entry. NULL where the block or the dictionary is not there or a word
+# fails its gate (the callers then say what they fall back to).
+ivt_f2_name_pointers <- function(raw, k)
+  ivt_memo(raw, paste0("name_pointers_", k),
+           function() ivt_f2_name_pointers_impl(raw, k))
+
+ivt_f2_name_pointers_impl <- function(raw, k) {
+  ne <- ivt_f2_name_entries(raw)
+  if (is.null(ne) || k < 1L || k > nrow(ne)) return(NULL)
+  b <- ivt_zs_block(raw, ne$off[k])
+  if (is.null(b) || b$recbytes != IVT_NAMEREC_BYTES || !b$nrec %in% 1:2 ||
+      b$end != ne$off[k] + ne$len[k]) return(NULL)
+  f <- ivt_f2_dim_fields(raw, k)
+  if (is.null(f)) return(NULL)
+  dir <- attr(f, "dir", exact = TRUE)
+  u16 <- function(o) as.integer(b$m[o + 1L, ] + 256L * b$m[o + 2L, ])
+  label <- u16(18L); note <- u16(20L); text <- u16(22L)
+  nf <- nrow(f)
+  if (any(label >= nf) || any(label > 0L & f$type[pmin(label, nf - 1L) + 1L] != IVT_FIELD_TEXT))
+    return(NULL)
+  if (any(note >= nf) || any(note > 0L & f$type[pmin(note, nf - 1L) + 1L] != IVT_FIELD_U32))
+    return(NULL)
+  for (e in text[text > 0L]) {
+    if (e >= nrow(dir)) return(NULL)
+    o <- dir[e + 1L, "off"]
+    if (o < 1 || o + 2 > length(raw) ||
+        raw[o + 1L] != as.raw(0x01) || raw[o + 2L] != as.raw(0x01)) return(NULL)
+  }
+  lt <- ivt_f2_languages(raw)
+  lang <- if (!is.null(lt) && nrow(lt) == b$nrec && !anyNA(lt$language))
+    as.character(lt$language) else c("en", "fr")[seq_len(b$nrec)]
+  data.frame(language = lang, label = label + 1L,
+             note = ifelse(note > 0L, note + 1L, NA_integer_),
+             text = ifelse(text > 0L, text, NA_integer_), stringsAsFactors = FALSE)
 }
 
 # The dimensions as the records block declares them: a list of

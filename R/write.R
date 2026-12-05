@@ -160,6 +160,8 @@ ivt_write_csv <- function(x, path = NULL, labels = TRUE, missing = TRUE,
 #' municipal status, data-quality flag + note, total non-response rate),
 #' the member groups the file declares (`dimension_groups.csv`, when it
 #' declares any: one row per group member and member it is made of),
+#' the dimensions' own texts (`dimension_texts.csv`, when any dimension
+#' carries a definition: one row per dimension, English and French),
 #' the footnotes (`footnotes.csv`), the data-quality-flag legend
 #' (`dqf_legend.csv`, when the table carries one), the table record
 #' (`table_record.csv`) and the table identity
@@ -225,6 +227,15 @@ ivt_write_metadata <- function(x, dir = NULL) {
     cbind(data.frame(dimension = d$name), d$groups)
   }))
   if (!is.null(grp)) wr(grp, "dimension_groups.csv")
+
+  # the dimensions' own texts (their definitions), verbatim
+  one <- function(v) if (is.null(v) || !length(v)) NA_character_ else as.character(v)[1L]
+  txt <- do.call(rbind, lapply(meta$dimensions, function(d)
+    data.frame(dimension = one(d$name), dimension_fr = one(d$name_fr),
+               text = one(d$text), text_fr = one(d$text_fr))))
+  if (!is.null(txt) && any(!is.na(txt$text) | !is.na(txt$text_fr)))
+    wr(txt[!is.na(txt$text) | !is.na(txt$text_fr), , drop = FALSE],
+       "dimension_texts.csv")
 
   # every decoded geography column travels: bilingual labels/names, uid, then
   # whatever attributes the vintage stores (aggregation level, geography type /

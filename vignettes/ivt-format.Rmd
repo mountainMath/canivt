@@ -288,8 +288,11 @@ A dimension declares everything the decoder needs about it in two places:
     addresses. A time dimension declares its slots in a date table instead
     (below);
   * text columns hold one value per slot, so a member's label is the label
-    column at the member's slot, English or French by the column's language
-    tag. Other text columns (classification codes, units) are passed through
+    column at the member's slot. Which column is a language's label column
+    is named by the dimension's *name record* for that language (an 86-byte
+    record holding the dimension's name, with three pointers: the label
+    column, the note column, and the block holding the dimension's own
+    text). Other text columns (classification codes, units) are passed through
     as attributes;
   * two numeric columns sit beside them: `_Decimals`, the decimals a member is
     displayed with (on the geography axis of a 2021 table, the precision of
@@ -496,8 +499,10 @@ Footnotes carry a **scope**, and the file declares it:
   per flagged slot, or, dense, one number per slot. A named text that is not
   framed as a footnote is the member's *description*
   (`description` / `description_fr` in `ivt_members()`);
-* a footnote in the dimension's directory that no column names is a
-  **dimension** note.
+* a **dimension** note is the text the dimension's name record names as the
+  dimension's own, in that record's language. Where that text is not framed
+  as a footnote it is the dimension's *definition*, reported as
+  `metadata$dimensions[[k]]$text` / `text_fr`.
 
 The texts are tagged `Footnote N` / `Renvoi N`. Pre-DGUID files instead cite
 notes as `(N)` markers inside member labels, which are linked back to the
@@ -570,7 +575,7 @@ list.
 | **Saved view** | slot 2 (`@572`), 160 of 193 files | Decoded, not read. Per dimension: placement (row / column / other), order, two widths. Presentation only, but it is how the publisher laid the table out |
 | **Table record** | master directory, 32 bytes | Surfaced verbatim as `metadata$table_record`, not interpreted. On the 19 time-series tables it holds a first and last reference date and the periods per year; no field is named by the file |
 | **Group `kind`** | each member-group block | Surfaced verbatim. Observed: `1` = the group's cell is the exact sum of its members', `9` = the group holds its own values. Never used as arithmetic |
-| **Unnamed record words** | the dimension record's `class` word and last u32; some words of the 86-byte name record | Skipped. Meaning unknown; nothing read depends on them |
+| **Unnamed record words** | the dimension record's `class` word and last u32 | Skipped. Meaning unknown; nothing read depends on them |
 | **Combined-label tokens** | older geography labels | The code is checked against a declared identifier; the type and quality-flag tokens are declared by no column on most such tables and are split by content |
 | **Free list, released blocks** | header `@32`; a zeroed 32,768-byte block before most chunked directories | No information; never read |
 

@@ -241,7 +241,10 @@ ivt_f2_dimensions <- function(raw) {
     # (geography's are columns of `metadata$geographies` instead)
     attrs <- if (is_geo || is.null(members)) list() else
       ivt_f2_dim_field_attrs(raw, i, dim, list(members, members_fr))
+    # the dimension's own text (its definition), as its name records name it
+    txt <- ivt_f2_dim_text(raw, i)
     list(name = name, name_fr = name_fr,
+         text = txt$en, text_fr = txt$fr,
          count = dim$count, type = dim$type, is_geography = is_geo,
          members = members, members_fr = members_fr, ordinal = ordinal,
          description = description, description_fr = description_fr,

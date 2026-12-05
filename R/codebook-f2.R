@@ -720,12 +720,12 @@ ivt_f2_flow_sides <- function(label) {
 #                  whitespace trim (what the B2020 viewer shows -- the
 #                  member-order join key for viewer validation);
 #   geo_name(_fr)  its English / French halves (`ivt_f2_split_bilingual()`; the
-#                  same string in both when the member has one name). When a
-#                  DISTINCT French combined run exists AND its differing names
-#                  actually read French, its split French half wins for
-#                  geo_name_fr -- the aggregate-frscore gate keeps the custom
-#                  exports' second run (an alternate ENGLISH display copy, e.g.
-#                  cro's type-suffix-less duplicate) out of the French column;
+#                  same string in both when the member has one name). Where
+#                  the dictionary declares a French label column (`nm_fr`, its
+#                  parsed names), a name differing from the English one is the
+#                  French name -- by the column's language tag, never by how
+#                  French its text reads (the content score that used to gate
+#                  this was removed 2026-12-04);
 #   geouid / dqf_code / geo_type_abbr / tnr_short_form  as parsed (the last two
 #                  all-NA on vintages that store neither).
 ivt_f2_inline_table <- function(nm, nm_fr, codes, fl, ty, tnr) {
@@ -734,7 +734,7 @@ ivt_f2_inline_table <- function(nm, nm_fr, codes, fl, ty, tnr) {
   name_fr <- sp$fr
   lab_fr <- trimws(nm_fr)
   d <- which(!is.na(lab_fr) & !is.na(label) & lab_fr != label)
-  if (length(d) && ivt_f2_frscore(lab_fr[d]) > ivt_f2_frscore(label[d]))
+  if (length(d))
     name_fr[d] <- ivt_f2_split_bilingual(lab_fr[d])$fr
   tibble::tibble(member_id = seq_along(label), geo_label = label,
                  geo_name = sp$en, geo_name_fr = name_fr, geouid = codes,

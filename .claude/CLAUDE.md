@@ -207,9 +207,12 @@ and [`coverage.md`](../inst/notes/coverage.md).
 - **Member labels are read BY SLOT from the dictionary's text columns**
   (`ivt_f2_dim_field_labels()`): a text chunk is `[u16 n_slots]` + one
   `[len][text][00]` record per slot, plain (`01 01`) or zero-suppressed
-  (`81 01` — the old "bit-headed dense array"); label columns are the
-  non-`_` text fields, EN/FR by the `lang` tag; untagged → dictionary order, and
-  only when at most two hold values (else decline). Needs `dim$declared`.
+  (`81 01` — the old "bit-headed dense array"); the label column of each
+  language is the one its NAME RECORD names (`ivt_f2_name_pointers()`,
+  records.R — bytes 18–19, a dictionary field number; 0 = the `Code` column,
+  no label column; both languages naming one column = one label). The `lang`
+  tag is only the fallback without name records; the untagged
+  "dictionary order" rule was removed 2026-12-04. Needs `dim$declared`.
   The positional member-array read (`ivt_f2_dim_dir_label1()`) is the fallback,
   for a dimension whose label read declines; geography has its own dictionary
   read (`geography.R`).
@@ -295,12 +298,16 @@ and [`coverage.md`](../inst/notes/coverage.md).
   entry number of that member's text — a sparse chunk is the `84 01` slot
   bitmap followed by one entry number per set bit, a dense chunk `04 01` with
   one per slot. A named text framed `Footnote N` / `Renvoi N` is a member
-  note, any other the member's description; a footnote entry no column names
-  is a dimension note. Never count notes off against the bitmap, never score
+  note, any other the member's description. Which column is which
+  language's is named by the name record (bytes 20–21; the field name is the
+  loud fallback, `canivt_note_column_unnamed`, 4 tables). The DIMENSION's own
+  text is the entry its name record names (bytes 22–23): footnote-framed →
+  the dimension-scope note in that record's language, unframed → the
+  definition, `metadata$dimensions[[k]]$text` / `text_fr`. A footnote
+  nothing names has `scope = NA` (`canivt_note_unnamed`, 0 corpus-wide). Never count notes off against the bitmap, never score
   a description for its language, never map by directory order (all three
-  removed 2026-12-04 — each was wrong on some tables). The language pairing
-  rests on the field name (no tag). Unparsable columns → `canivt_notes_declined`,
-  notes with `scope = NA`, no descriptions.
+  removed 2026-12-04 — each was wrong on some tables). Unparsable columns → `canivt_notes_declined`,
+  the notes no name record names with `scope = NA`, no descriptions.
 - **A dimension is geography only where its own directory declares it**
   (`ivt_f2_geo_dim_index()`, `ivt_f2_dim_geo_declared()`): a geography-only
   dictionary column (identifier, level, geocode, quality flag, non-response

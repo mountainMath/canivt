@@ -79,6 +79,11 @@ dimension declares beside its labels (a classification code, a unit of
 measure) is \code{metadata$dimensions[[k]]$attributes}, a named list of
 per-member character vectors.
 
+A dimension's own text -- its definition, where the file carries one --
+is \code{metadata$dimensions[[k]]$text} / \verb{$text_fr}, verbatim (\code{NA} where
+the dimension has none; a text framed as a footnote is a dimension-scope
+entry of \code{metadata$footnotes} instead).
+
 Where the file declares which members a member is made of,
 \code{metadata$dimensions[[k]]$groups} holds it (geography included): a data
 frame with one row per \code{member_id} and \code{child_id} it lists, and the

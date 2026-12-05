@@ -81,9 +81,29 @@ test_that("note columns that do not parse decline loudly and guess no member", {
     expect_false(nt)
     fn <- suppressWarnings(ivt_f2_dir_footnotes(bad))
     dn <- d$dims[[k]]$name
-    sc <- vapply(Filter(function(x) x$dimension == dn, fn), function(x) x$scope, "")
-    expect_true(length(sc) > 0L && all(is.na(sc)))
+    fk <- Filter(function(x) x$dimension == dn, fn)
+    sc <- vapply(fk, function(x) x$scope, "")
+    # no member is guessed: a note is the dimension's where its name record
+    # says so (that declaration does not rest on the note columns), and has
+    # no scope otherwise
+    expect_true(length(sc) > 0L && anyNA(sc))
+    expect_true(all(is.na(sc) | sc == "dimension"))
+    expect_true(all(is.na(vapply(fk, function(x) x$member_id, 0L))))
     return(invisible())
   }
   skip("bundled sample declares no note column")
+})
+
+test_that("a dimension's own text is written with the metadata, only where there is one", {
+  p <- system.file("extdata", "98100044.ivt", package = "canivt")
+  skip_if(p == "", "bundled sample not installed")
+  m <- suppressWarnings(ivt_metadata(p))
+  out <- ivt_write_metadata(m, file.path(withr::local_tempdir(), "a"))
+  expect_false(file.exists(file.path(out, "dimension_texts.csv")))
+  m$dimensions[[2]]$text <- "Type (16)\nDEFINITION: ..."
+  out <- ivt_write_metadata(m, file.path(withr::local_tempdir(), "b"))
+  x <- utils::read.csv(file.path(out, "dimension_texts.csv"))
+  expect_equal(x$dimension, m$dimensions[[2]]$name)
+  expect_equal(x$text, "Type (16)\nDEFINITION: ...")
+  expect_true(is.na(x$text_fr))
 })

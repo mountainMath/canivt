@@ -775,9 +775,11 @@ ivt_f2_footnote_bitmap <- function(win) {
 # included). The linkage is DECLARED: the dimension's note columns
 # (`ivt_f2_dim_notes()`, fields.R) name, per slot and language, the entry holding
 # that member's text. A footnote entry a column names is that member's note, in
-# that column's language; one no column names is a dimension note. Nothing is
-# counted off against the bitmap. Where the columns do not parse the notes are
-# reported with `scope = NA` (`canivt_notes_declined`). Validated against
+# that column's language; one the dimension's name record names as its own text
+# (`ivt_f2_name_pointers()`) is a dimension note in that record's language; one
+# nothing names has no scope (`canivt_note_unnamed`). Nothing is counted off
+# against the bitmap. Where the columns do not parse, the notes the name record
+# does not name are reported with `scope = NA` (`canivt_notes_declined`). Validated against
 # StatCan's own WDS footnote links (dimensionPositionId / memberId) on
 # 98-10-0241/0023/0129/0077 -- every (dimension, member) target exact.
 # Each record carries `scope` ("member"/"dimension"), `dimension` (the full display
@@ -807,6 +809,11 @@ ivt_f2_dir_footnotes <- function(raw, dim_names = NULL) {
     nt <- ivt_f2_dim_notes(raw, k)
     declined <- identical(nt, FALSE)
     if (!is.data.frame(nt)) nt <- NULL
+    # ... and the dimension's OWN text, per language, by its name records
+    # (`ivt_f2_name_pointers()`): a footnote entry a record names is a note on
+    # the dimension, in that record's language
+    ptr <- ivt_f2_name_pointers(raw, k)
+    unnamed <- 0L
     slots <- d$dims[[k]]$slots
     dim_name <- if (k <= length(dim_names)) dim_names[[k]] else NA_character_
     for (r in seq_len(nrow(dir))) {
@@ -825,23 +832,59 @@ ivt_f2_dir_footnotes <- function(raw, dim_names = NULL) {
       fns <- ivt_footnote_texts(raw, off, off + len)
       if (!length(fns)) next
       hit <- if (is.null(nt)) integer(0) else which(nt$entry == r - 1L)
+      own <- if (is.null(ptr)) integer(0) else which(ptr$text == r - 1L)
       for (f in fns) {
-        lang <- f$language; scope <- "dimension"; mid <- NA_integer_
-        if (declined) {
-          scope <- NA_character_
-        } else if (length(hit)) {
+        # an entry nothing names is reported with no scope and the language
+        # its own framing ("Footnote" / "Renvoi") states
+        lang <- f$language; scope <- NA_character_; mid <- NA_integer_
+        if (length(hit) && !declined) {
           scope <- "member"; lang <- nt$language[hit[1L]]
           mid <- nt$slot[hit[1L]]
           if (!is.null(slots)) mid <- match(mid, as.integer(slots))
-        }
+        } else if (length(own)) {
+          scope <- "dimension"; lang <- ptr$language[own[1L]]
+        } else if (!declined) unnamed <- unnamed + 1L
         counts[lang] <- counts[lang] + 1L
         out[[length(out) + 1L]] <- list(
           language = lang, number = counts[[lang]], text = f$text,
           scope = scope, dimension = dim_name, member_id = as.integer(mid))
       }
     }
+    if (unnamed)
+      ivt_fallback(paste0(
+        unnamed, " footnote(s) of dimension ", k, " are named neither by a ",
+        "note column nor by the dimension's name records; they are reported ",
+        "with no scope."), class = "canivt_note_unnamed")
   }
   if (!resolved) return(NULL)
+  out
+}
+
+# The dimension's OWN text -- its definition -- in each language: the `01 01`
+# entry its name record names (`ivt_f2_name_pointers()`), verbatim, as
+# list(en, fr) (NA where the record names none). A text framed as a footnote
+# ("Footnote N" / "Renvoi N") is not repeated here: it is the dimension-scope
+# note `ivt_f2_dir_footnotes()` reports.
+ivt_f2_dim_text <- function(raw, k) {
+  out <- list(en = NA_character_, fr = NA_character_)
+  ptr <- ivt_f2_name_pointers(raw, k)
+  if (is.null(ptr)) return(out)
+  dir <- attr(ivt_f2_dim_fields(raw, k), "dir", exact = TRUE)
+  for (i in which(!is.na(ptr$text) & ptr$language %in% names(out))) {
+    # `[01 01][u16 len - 4]` then the text, NUL-terminated (a member's text
+    # entry has one more `01` before its text; this one does not)
+    off <- as.integer(dir[ptr$text[i] + 1L, "off"])
+    len <- as.integer(dir[ptr$text[i] + 1L, "len"])
+    if (len < 6L || off + len > length(raw) ||
+        !isTRUE(rd_u16(raw, off + 2L) == len - 4L)) next
+    b <- raw[(off + 5L):(off + len)]
+    z <- which(b == as.raw(0x00))
+    if (length(z)) b <- b[seq_len(z[1L] - 1L)]
+    v <- trimws(raw_to_latin1(b))
+    if (!nzchar(v) ||
+        grepl("^(Footnote|Renvoi|FOOTNOTE|RENVOI)\\b", v)) next
+    out[[ptr$language[i]]] <- v
+  }
   out
 }
 

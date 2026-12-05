@@ -70,24 +70,51 @@ test_that("a text chunk reads one value per slot, plain or zero-suppressed", {
   expect_equal(ivt_f2_text_chunk(raw3, 16L, length(zs)), c("ab", NA, "cde", NA))
 })
 
-test_that("label columns are chosen by declared language, else dictionary order", {
+test_that("label columns are the ones the name records name", {
   f <- data.frame(name = c("Code", "English Desc", "Desc Francais", "_Description"),
                   type = c(10L, 8L, 8L, 8L), lang = c(0L, 1L, 2L, 0L))
   lf <- ivt_f2_label_fields(f)
   expect_equal(lf, 2:3)                          # not Code, not the system column
-  expect_equal(ivt_f2_label_pick(f, lf), c(2L, 3L))
+  ptr <- function(en, fr) data.frame(language = c("en", "fr"), label = c(en, fr))
+  expect_equal(ivt_f2_label_pick(f, lf, ptr(2L, 3L)), c(2L, 3L))
+  expect_equal(ivt_f2_label_pick(f, lf, ptr(3L, 2L)), c(3L, 2L))
+  # the records win over the dictionary's language tags
   f$lang <- c(0L, 2L, 1L, 0L)
+  expect_equal(ivt_f2_label_pick(f, lf, ptr(2L, 3L)), c(2L, 3L))
+  # row 1 is the Code column: no label column; one column named twice is one label
+  expect_equal(ivt_f2_label_pick(f, lf, ptr(1L, 1L)), c(NA_integer_, NA_integer_))
+  expect_equal(ivt_f2_label_pick(f, lf, ptr(2L, 2L)), c(2L, NA_integer_))
+  expect_equal(ivt_f2_label_pick(f, lf, data.frame(language = "en", label = 2L)),
+               c(2L, NA_integer_))
+  # no name records: the language tags, and nothing where there are none
   expect_equal(ivt_f2_label_pick(f, lf), c(3L, 2L))
   f$lang <- 0L
-  expect_equal(ivt_f2_label_pick(f, lf), c(2L, 3L))
+  expect_equal(ivt_f2_label_pick(f, lf), c(NA_integer_, NA_integer_))
   expect_equal(ivt_f2_label_pick(f, integer(0)), c(NA_integer_, NA_integer_))
-  # untagged: empty duplicates do not count, but three live columns is a table
-  # of attributes, not a label pair
-  g <- data.frame(name = c("Code", "D_E", "D_F", "D_E", "D_F"),
-                  type = c(10L, 8L, 8L, 8L, 8L), lang = 0L)
-  expect_equal(ivt_f2_label_pick(g, 2:5, c(TRUE, TRUE, FALSE, FALSE)), c(2L, 3L))
-  expect_equal(ivt_f2_label_pick(g, 2:5, c(TRUE, TRUE, TRUE, FALSE)),
-               c(NA_integer_, NA_integer_))
+})
+
+test_that("the bundled table's name records point at its columns and texts", {
+  p <- system.file("extdata", "98100044.ivt", package = "canivt")
+  skip_if(p == "", "no bundled sample")
+  raw <- readBin(p, "raw", file.size(p))
+  for (k in seq_along(ivt_f2_descriptor(raw)$dims)) {
+    ptr <- ivt_f2_name_pointers(raw, k)
+    f <- ivt_f2_dim_fields(raw, k)
+    expect_equal(ptr$language, c("en", "fr"))
+    expect_true(all(f$type[ptr$label] == IVT_FIELD_TEXT))
+    expect_equal(f$lang[ptr$label], 1:2)
+    nt <- !is.na(ptr$note)
+    expect_equal(f$name[ptr$note[nt]], unname(IVT_NOTE_FIELDS[ptr$language[nt]]))
+  }
+  # dimension 2's own text is framed as a footnote in each language: it is the
+  # dimension-scope note, in the record's language
+  ptr <- ivt_f2_name_pointers(raw, 2L)
+  expect_false(anyNA(ptr$text))
+  m <- ivt_metadata(p)
+  fn <- Filter(function(x) identical(x$scope, "dimension") &&
+                 identical(x$dimension, m$dimensions[[2]]$name), m$footnotes)
+  expect_setequal(vapply(fn, `[[`, "", "language"), c("en", "fr"))
+  expect_true(all(c("text", "text_fr") %in% names(m$dimensions[[2]])))
 })
 
 test_that("the bundled table declares its geometry, members and labels", {

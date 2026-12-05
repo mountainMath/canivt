@@ -24,6 +24,8 @@ whatever attributes the vintage stores: aggregation level, geography type /
 municipal status, data-quality flag + note, total non-response rate),
 the member groups the file declares (\code{dimension_groups.csv}, when it
 declares any: one row per group member and member it is made of),
+the dimensions' own texts (\code{dimension_texts.csv}, when any dimension
+carries a definition: one row per dimension, English and French),
 the footnotes (\code{footnotes.csv}), the data-quality-flag legend
 (\code{dqf_legend.csv}, when the table carries one), the table record
 (\code{table_record.csv}) and the table identity
