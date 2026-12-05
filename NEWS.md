@@ -1,4 +1,4 @@
-# canivt (development version)
+# canivt 0.6.0
 
 * **The fallback count recoveries and label scans are removed.** Member
   counts, slot positions and labels are read from each dimension's own
@@ -18,6 +18,11 @@
   untagged label runs read positionally are reported in directory order with
   a `canivt_label_lang_undeclared` warning, not ordered by a content score.
   Neither occurs on any corpus table.
+* Internal only: the geography has one entry point (`ivt_f2_geo_read()`; the
+  internal full-table twin `ivt_f2_geographies()` and the unused member-notes
+  reader are gone), and the header's free list is no longer read by the
+  package at all. No output changes — metadata is identical on all 193
+  corpus tables.
 * **`geo_attributes` is removed** from `read_ivt()` and `get_statcan_ivt()`
   (breaking). Every table has carried its full geography attribute set on the
   default path since geography moved to the field dictionary; the argument
@@ -37,7 +42,6 @@
   label is reported whole there (e.g. the Census of Agriculture tables) and
   this recovers the identifier in one line. It is text matching, checked
   against nothing in the file; `matched` says where a pattern applied.
-
 * **A dimension is geography only where the file declares it.** The geography
   role used to fall to a dimension whose header name looked geographic
   (`canivt_geo_by_name`, three tables) and otherwise, silently, to dimension 1
