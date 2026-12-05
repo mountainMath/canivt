@@ -675,13 +675,27 @@ HTML blob (`action=loc; form.submit();}">Mandatory reading`) instead of
 
 | bytes / text | meaning | recognizer |
 |--------------|---------|-----------|
-| `84 01 [u16 nbits][bitstream u16-padded]` | **member bitmap** opening a dimension's member-footnote region (EN + identical FR); set bit p → member p+1 carries a note. Pair-swapped, MSB-first | `ivt_f2_footnote_bitmap()` |
+| `84 01 [u16 n slots][bitstream u16-padded][u32 entry]…` | **sparse chunk of a note column** (`_Description` = English, `_ItemNotes2` = French; type 12): set bit p → slot p+1 has a text, and the u32s after the bitmap are those texts' ENTRY NUMBERS, one per set bit. Pair-swapped, MSB-first. Chunks follow in slot order (4,096 slots each on the two chunked geographies). Gate: entry length is exactly `4 + bitmap + 4·popcount` | `ivt_f2_note_chunk()` (`ivt_f2_footnote_bitmap()` reads the bits) |
+| `04 01 [u16 n slots][u32 entry]…` (as a note column's chunk) | **dense chunk of a note column**: one entry number per slot, 0 = none | `ivt_f2_note_chunk()` |
 | `Footnote N` (EN) / `Renvoi N` (FR) prefix; `FOOTNOTE:` / `RENVOI:` framing | footnote text lead-in (the `N` is always `1` and is not a member ref) | `ivt_footnote_texts()` |
 
 ## H. DQF legend record (`@712` directory)
 
 `[82 01][u16][flag bytes][02][code char][00][u16 text_len][text]` — one per
-data-quality-flag code A–E / R / P, EN then FR. Recognizer `ivt_f2_dqf_legend()`.
+data-quality-flag code A–E / R / P and language. Recognizer `ivt_f2_dqf_legend()`.
+
+**Which record is which code's, in which language, is declared by the
+directory's entry 0** — the legend index, `04 02 <u16 n codes> <u16 n
+languages>` then `n codes × n languages` u32 entry numbers, code-major,
+column 1 English, column 2 French, 0 = no record (`ivt_legend_index()`, the
+same block that opens the cell-status legend, §H.1). Gate: the block is
+exactly `6 + 4·codes·languages` bytes, every named entry is a written record
+that parses, and the two records of a row carry the same code; anything else
+declines the legend loudly (`canivt_dqf_legend_declined`, 0 corpus-wide).
+58 of 193 files carry a legend (7, 8 or 9 codes × 2 languages; entry 1 is
+blank on all of them, so entry numbers must index the POSITIONAL directory);
+96 carry a 2-entry stub and 39 no directory. No language is ever scored from
+the text.
 
 ## H.1. Cell-status legend (`@698` entry array)
 
@@ -740,6 +754,21 @@ layout.
 
 ## Change log
 
+- **2026-12-04** — **Per-member notes and descriptions are read from their
+  columns** (§G): the `84 01` "member bitmap" is one chunk of a dictionary
+  column and carries the entry numbers of its texts after the bits; a dense
+  `04 01` form exists beside it. `ivt_f2_dim_notes()` reads both;
+  `ivt_f2_dir_footnotes()` takes each note's member and language from it, and
+  `ivt_f2_dim_descriptions()` replaces the content-scored, positional
+  `ivt_f2_dim_prose_texts()` (deleted).
+- **2026-12-04** — **The DQF legend is paired by its index** (§H): entry 0 of
+  the `@712` directory (`04 02`, the block the cell-status legend already
+  opens with) names each code's English and French record, so
+  `ivt_f2_dqf_legend()` no longer walks the records and scores their text for
+  French; `ivt_f2_pick_en()` is deleted. Output identical on 193 files. The
+  footnote tail scan (`ivt_footnotes()`: `Footnote N` / `Renvoi N` runs in the
+  last 200 KB) is deleted — reached on 87 files, supplied nothing on any. The
+  `Variable List:` lines are read from the language table's declared texts.
 - **2026-12-04** — **No recognizer change; the recoveries behind the
   declarations are deleted.** Measured over 193 files, the chunk-run counts
   (`ivt_f2_slot_chunked_count()`, `ivt_f2_slot_chunk_multiset()`), the

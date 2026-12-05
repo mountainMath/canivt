@@ -14,15 +14,11 @@
 #   - DENSE columns (Code / English Desc / Desc Francais): one slot per member,
 #     power-of-two padded, NA for absent -- always present when declared. "Code" is
 #     the member ordinal (a distinct framing, not one of the two label runs).
-#   - SPARSE, bitmap-gated columns (_Description / _ItemNotes, the member notes): a
-#     `84 01` member bitmap (`ivt_f2_footnote_bitmap()`) selects which members carry a
-#     value, then ONLY those texts are stored (popcount = record count). When no member
-#     carries one, the bitmap AND the text block vanish entirely -- so the column
-#     physically disappears though the dictionary still names it. Measured 1:1 across
-#     the corpus: a `_Description`/`_ItemNotes` field in the dictionary <=> exactly the
-#     EN+FR `84 01` bitmaps in the directory; no such field <=> no bitmap. (These
-#     member notes are what `ivt_f2_dir_footnotes()` already decodes; a fuller reader
-#     could scatter them into a per-member column here.)
+#   - The NOTE columns (_Description / _ItemNotes2, type 12): not text runs at
+#     all but, per slot, the ENTRY NUMBER of that member's text -- a `84 01` slot
+#     bitmap + one entry number per set bit, or a dense `04 01` array. When no
+#     member carries a text the column has no chunk, though the dictionary still
+#     names it. Read by `ivt_f2_dim_notes()` (fields.R), not here.
 # So the run -> column mapping is NOT positional against the dictionary; each clean
 # DENSE run's ROLE is inferred (ordinal vs label vs uid), the dictionary supplying the
 # vocabulary; two untagged label runs are reported in directory order.
@@ -219,54 +215,6 @@ ivt_f2_dim_members_from_dir <- function(raw, dim, dir) {
   if (!is.null(uid))      out$uid <- uid
   attr(out, "fields") <- fields
   finish(out, label_fr)
-}
-
-# Per-member DESCRIPTION prose -- the `_Description` field of the dimension's field
-# dictionary, as stored by the older `02 00 20 00` survey tables: a FULL-LENGTH text
-# block rather than the modern `84 01`-bitmap member note. Each block reuses the
-# plain-array header `[01 01][u16 len-4][01]` but its payload is a single latin1 prose
-# string (the indicator definition, e.g. the TFR's "... the number of children born
-# per 1,000 women during their reproductive period."), often NUL-padded to the block
-# length. Told from a member LABEL block (`[01 01][u16][01][00][strlen]<text>`) by its
-# first payload byte being printable text -- not the `0x00` of the label's nested
-# Pascal length -- and required to be prose (>= 20 chars with whitespace). EN vs FR by
-# content score; each language's blocks map to members in directory (member) order.
-# Returns list(en, fr), each length `cnt` (NA where absent), or NULL.
-ivt_f2_dim_prose_texts <- function(raw, dir, cnt) {
-  n <- length(raw); texts <- character(0)
-  for (r in seq_len(nrow(dir))) {
-    off <- dir[r, "off"]; len <- dir[r, "len"]
-    if (len < 16L || off < 0L || off + len > n) next
-    if (raw[off + 1L] != as.raw(0x01L) || raw[off + 2L] != as.raw(0x01L)) next
-    if (isTRUE(rd_u16(raw, off + 2L) != len - 4L)) next   # plain-array payload len
-    if (raw[off + 5L] != as.raw(0x01L)) next              # single-record marker
-    if (as.integer(raw[off + 6L]) < 32L) next             # a LABEL's 0x00 Pascal length
-    payload <- raw[(off + 6L):(off + len)]
-    z <- which(payload == as.raw(0x00L))                  # stop at trailing NUL padding
-    if (length(z)) payload <- payload[seq_len(z[1L] - 1L)]
-    txt <- trimws(raw_to_latin1(payload))
-    # FOOTNOTE prose ("Footnote N ..." / "Renvoi N ...") is excluded -- those are the
-    # member footnotes, already surfaced as scoped footnote records.
-    if (nchar(txt) >= 20L && grepl("[[:space:]]", txt) &&
-        !grepl("^(Footnote|Renvoi|FOOTNOTE|RENVOI)\\b", txt))
-      texts <- c(texts, txt)
-  }
-  if (!length(texts)) return(NULL)
-  sc <- vapply(texts, ivt_f2_frscore, 0)
-  # POSITIONAL member mapping, but only when unambiguous: member 1 for a singleton
-  # dimension (the facet/quantity indicator's definition, the common case) or exactly
-  # one text per member (dense). A sparser multi-member set carries no in-block member
-  # index, so it is dropped rather than mis-aligned onto the wrong member.
-  map1 <- function(v) {
-    if (!length(v)) return(rep(NA_character_, cnt))
-    if (cnt == 1L) return(v[1L])
-    if (length(v) == cnt) return(v)
-    NULL
-  }
-  en <- map1(texts[sc <= 0]); fr <- map1(texts[sc > 0])
-  if (is.null(en) || is.null(fr)) return(NULL)
-  if (all(is.na(en)) && all(is.na(fr))) return(NULL)
-  list(en = en, fr = fr)
 }
 
 # The member-array screen: accept a run of member records, or NULL to reject it.

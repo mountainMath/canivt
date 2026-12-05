@@ -81,17 +81,9 @@ ivt_f2_dim_dir_label1 <- function(raw, dim, dir) {
   # the historical `list(en, fr, name_fr)` the label consumers expect.
   m <- ivt_f2_dim_members_from_dir(raw, dim, dir)
   if (is.null(m) || is.null(m[["label_en"]])) return(NULL)
-  # the per-member `_Description` prose (the indicator definition on the facet /
-  # quantity dimension of the 02-gen survey tables); NULL on dimensions that carry none.
-  sk <- ivt_f2_dim_slot_keep(dim, as.integer(dim$count))
-  desc <- ivt_f2_dim_prose_texts(raw, dir, sk$n)
-  if (!is.null(desc) && !is.null(sk$keep) && length(desc$en) == sk$n)
-    desc <- list(en = desc$en[sk$keep], fr = desc$fr[sk$keep])
   list(en = m[["label_en"]],
        fr = m[["label_fr"]],                         # NULL when the column is absent
-       name_fr = attr(m, "name_fr", exact = TRUE),
-       desc_en = if (!is.null(desc)) desc$en else NULL,
-       desc_fr = if (!is.null(desc)) desc$fr else NULL)
+       name_fr = attr(m, "name_fr", exact = TRUE))
 }
 
 # Walk a dimension slot directory's entries for candidate member arrays of
@@ -649,6 +641,11 @@ ivt_f2_dim_dir_labels <- function(raw) {
     # the positional member-array read below is for a dimension without one
     lab <- ivt_f2_dim_field_labels(raw, k, d$dims[[k]], dir)
     if (is.null(lab)) lab <- ivt_f2_dim_dir_label1(raw, d$dims[[k]], dir)
+    # per-member descriptions: the dictionary's own note columns (fields.R)
+    if (!is.null(lab)) {
+      ds <- ivt_f2_dim_descriptions(raw, k, d$dims[[k]])
+      if (!is.null(ds)) { lab$desc_en <- ds$en; lab$desc_fr <- ds$fr }
+    }
     # A dimension whose member ARRAYS do not resolve can still declare its French
     # NAME in the doubled-name marker entry of that same directory (the Business
     # Patterns / sub-A code-named dimensions, 801's profile dimensions). Keep that
@@ -667,16 +664,14 @@ ivt_f2_dim_dir_labels <- function(raw) {
 #
 # Two more slots of the header slot table (`slots.R`) are read here:
 #
-# slot 0 -> the MASTER directory. Its ~10 entries
-# cover whole-file sections in a stable order: [1] the EN title block, [2] the
-# descriptor's dimension RECORDS block (`81 02 <ndim> 52 00`, 82-byte records),
-# [3] the 32-byte TABLE record (`81 01 20 00`, one zero-suppressed record --
-# `ivt_f2_table_record()`; the old "descriptor head"),
-# [4] the EN identity text (modern: the inline "Product ID: ... Title:
-# ..." block; legacy/2016: the title + notes blob), [5] the product-id string, [6-8] small framing
-# blocks, [9] the FR title block, [10/11] the FR identity/notes blob. Decoded
-# on 98-10-0241/0023 (10 entries), 1003011 and 98-400-X2016387 (11). Every
-# `81 01` / `81 02` block among them is a zero-suppressed fixed-width record
+# slot 0 -> the MASTER directory, a fixed table of 16 entry slots: the title
+# blocks, the descriptor's dimension RECORDS block (`81 02 <ndim> 52 00`,
+# 82-byte records), the 32-byte TABLE record (`81 01 20 00`,
+# `ivt_f2_table_record()`), the notes / identity texts, and -- entry 7 -- the
+# LANGUAGE TABLE (`ivt_f2_languages()`, records.R), which says which title
+# block and which text is which language's. Titles and texts are read only
+# through that table, never by their position in this directory. Every
+# `81 01` / `81 02` block here is a zero-suppressed fixed-width record
 # (records.R).
 #
 # slot 12 -> the DATA-QUALITY-FLAG LEGEND directory (2021 tables: 15 entries; the
@@ -686,9 +681,10 @@ ivt_f2_dim_dir_labels <- function(raw) {
 #     [82 01][u16][flag bytes][02][code char][00][u16 text_len][text]
 #
 # (the FR records carry one extra flag dword; `text_len` counts a trailing NUL the
-# entry length may drop). Records come in EN/FR pairs per code letter (A..E
-# quality classes, R revised, P preliminary, ...), language per pair by
-# `ivt_f2_frscore()`.
+# entry length may drop). Which record is which code's in which language is
+# declared by the directory's index entry -- `04 02 <n codes> <n languages>` +
+# one u32 entry number per code and language, the same index the cell-status
+# legend has (`ivt_legend_index()`, status.R). Column 1 is English, 2 French.
 
 # The master directory's (off, len) entries -- slot 0 of the header slot table --
 # or NULL.
@@ -701,8 +697,9 @@ ivt_f2_master_dir <- function(raw) {
 # The data-quality-flag legend: tibble(code, text_en, text_fr), or NULL when the
 # table carries none (the pre-DGUID stub) or the slot does not decode.
 ivt_f2_dqf_legend <- function(raw) {
-  d <- ivt_slot_blocks(raw, IVT_SLOT_DQF)
-  if (is.null(d) || nrow(d) < 3L) return(NULL)         # the 1-entry stub
+  # positional: the index names entries by number, unwritten ones counted
+  d <- ivt_slot_dir(raw, IVT_SLOT_DQF)
+  if (is.null(d) || nrow(d) < 3L) return(NULL)         # the 2-entry stub
   parse1 <- function(off, len) {
     if (off + len > length(raw) || as.integer(raw[off + 1L]) != 0x82L) return(NULL)
     v <- as.integer(raw[(off + 1L):(off + len)])
@@ -718,40 +715,41 @@ ivt_f2_dqf_legend <- function(raw) {
     }
     NULL
   }
-  recs <- list()
-  for (r in seq_len(nrow(d))) {
-    p <- parse1(d[r, "off"], d[r, "len"])
-    if (!is.null(p)) recs[[length(recs) + 1L]] <- p
+  # Entry 0 is the legend's INDEX (`ivt_legend_index()`, status.R): one row per
+  # code, one column per language, each cell the directory entry of that code's
+  # record in that language. Column 1 is English and column 2 French -- the
+  # language numbering of the language table -- so no text is scored.
+  decline <- function(why) {
+    ivt_fallback(sprintf(paste(
+      "The data-quality-flag legend %s -- no legend is reported."), why),
+      class = "canivt_dqf_legend_declined")
+    NULL
   }
-  if (length(recs) < 2L) return(NULL)
-  code <- vapply(recs, `[[`, "", "code")
-  text <- vapply(recs, `[[`, "", "text")
-  out_code <- character(0); out_en <- character(0); out_fr <- character(0)
-  i <- 1L
-  while (i <= length(code)) {
-    if (i < length(code) && code[i + 1L] == code[i]) {
-      a <- text[i]; b <- text[i + 1L]
-      en_first <- ivt_f2_pick_en(a, b)$en_first
-      out_code <- c(out_code, code[i])
-      out_en <- c(out_en, if (en_first) a else b)
-      out_fr <- c(out_fr, if (en_first) b else a)
-      i <- i + 2L
-    } else {
-      out_code <- c(out_code, code[i]); out_en <- c(out_en, text[i])
-      out_fr <- c(out_fr, NA_character_)
-      i <- i + 1L
-    }
-  }
-  tibble::tibble(code = out_code, text_en = out_en, text_fr = out_fr)
+  ix <- ivt_legend_index(raw[(d[1L, "off"] + 1L):(d[1L, "off"] + d[1L, "len"])])
+  if (is.null(ix)) return(decline("has no index entry that parses"))
+  if (ncol(ix) > 2L || any(ix >= nrow(d)))
+    return(decline("index names more than two languages or an entry outside its directory"))
+  rec <- function(e) if (e == 0) NULL else parse1(d[e + 1L, "off"], d[e + 1L, "len"])
+  en <- lapply(ix[, 1L], rec)
+  fr <- if (ncol(ix) >= 2L) lapply(ix[, 2L], rec) else vector("list", nrow(ix))
+  if (any(vapply(en, is.null, NA)) ||
+      any(vapply(fr, is.null, NA) & (if (ncol(ix) >= 2L) ix[, 2L] != 0 else FALSE)))
+    return(decline("index names a record that does not parse"))
+  fr_code <- vapply(fr, function(r) if (is.null(r)) NA_character_ else r$code, "")
+  code <- vapply(en, `[[`, "", "code")
+  if (any(!is.na(fr_code) & fr_code != code))
+    return(decline("pairs records of different codes"))
+  tibble::tibble(code = code, text_en = vapply(en, `[[`, "", "text"),
+                 text_fr = vapply(fr, function(r)
+                   if (is.null(r)) NA_character_ else r$text, ""))
 }
 
-# Decode a footnote member bitmap (the `84 01`-framed dense record that precedes a
-# dimension's MEMBER footnotes) into the 1-based member positions it flags. Format
-# is the standard dense value block: `[84 01][u16 nbits][ceil(nbits/16)*2-byte
-# bitstream][int32 values]`. The bitstream is read with the presence convention --
-# byte-pair-swapped, then MSB-first -- so a set bit at 0-based position p means
-# member p+1 carries a footnote (the trailing int32s are block-index framing, not
-# used). Returns integer(0) for a non-bitmap window.
+# The slot bitmap of a sparse note-column chunk (`[84 01][u16 nbits]
+# [ceil(nbits/16)*2-byte bitstream][u32 entry numbers]`) as the 1-based slots it
+# flags. The bitstream is read with the presence convention -- byte-pair-swapped,
+# then MSB-first. The u32s after it are the entry numbers of the flagged slots'
+# texts; `ivt_f2_note_chunk()` (fields.R) reads those. Returns integer(0) for a
+# non-bitmap window.
 ivt_f2_footnote_bitmap <- function(win) {
   if (length(win) < 6L ||
       win[1] != as.raw(0x84L) || win[2] != as.raw(0x01L)) return(integer(0))
@@ -765,18 +763,19 @@ ivt_f2_footnote_bitmap <- function(win) {
 # Footnotes read from the per-dimension slot directories, each attributed to its
 # owning dimension AND, within the dimension, to a scope: a MEMBER note (annotates
 # one member) or a DIMENSION note (annotates the whole dimension -- geography
-# included). The linkage is structural: each dimension's footnote region opens with
-# a `84 01` member bitmap (an EN copy and an identical FR copy) listing which
-# members carry a member note, in member order; the footnote text entries then
-# follow in that same order -- the first `popcount(bitmap)` per language are the
-# member notes (assigned to the bitmapped members in order), the rest are dimension
-# notes. Validated against StatCan's own WDS footnote links (dimensionPositionId /
-# memberId) on 98-10-0241/0023/0129/0077 -- every (dimension, member) target exact.
+# included). The linkage is DECLARED: the dimension's note columns
+# (`ivt_f2_dim_notes()`, fields.R) name, per slot and language, the entry holding
+# that member's text. A footnote entry a column names is that member's note, in
+# that column's language; one no column names is a dimension note. Nothing is
+# counted off against the bitmap. Where the columns do not parse the notes are
+# reported with `scope = NA` (`canivt_notes_declined`). Validated against
+# StatCan's own WDS footnote links (dimensionPositionId / memberId) on
+# 98-10-0241/0023/0129/0077 -- every (dimension, member) target exact.
 # Each record carries `scope` ("member"/"dimension"), `dimension` (the full display
 # name when `dim_names` is given, else the descriptor name) and `member_id` (the
 # 1-based member id for member notes, NA otherwise). `number` keeps the established
 # semantics (position within its language, in slot/directory order). Returns NULL
-# when the slot table is absent (caller falls back to the tail scan); an empty list
+# when the slot table is absent; an empty list
 # when the directories resolve but carry no footnotes.
 ivt_f2_dir_footnotes <- function(raw, dim_names = NULL) {
   d <- ivt_f2_descriptor(raw)
@@ -787,23 +786,26 @@ ivt_f2_dir_footnotes <- function(raw, dim_names = NULL) {
   out <- list()
   resolved <- FALSE
   for (k in seq_len(m)) {
-    dir <- ivt_f2_dim_dir(raw, k)
-    if (is.null(dir)) next
+    # the POSITIONAL directory: the note columns name entries by number
+    dir <- ivt_slot_dir(raw, IVT_SLOT_DIM0 + k - 1L)
+    if (is.null(dir) || !any(dir[, "off"] > 0)) next
     resolved <- TRUE
-    members <- integer(0); seen_bitmap <- FALSE
-    seq_lang <- c(en = 0L, fr = 0L)                  # member-notes seen, per language
+    # which member a note belongs to, and in which language, is DECLARED by the
+    # dictionary's note columns (`ivt_f2_dim_notes()`): a footnote entry one of
+    # them names is that member's; an entry none names is the dimension's. A
+    # dimension whose columns do not parse (FALSE, loud) reports its notes
+    # with no scope rather than a guessed one.
+    nt <- ivt_f2_dim_notes(raw, k)
+    declined <- identical(nt, FALSE)
+    if (!is.data.frame(nt)) nt <- NULL
+    slots <- d$dims[[k]]$slots
     dim_name <- if (k <= length(dim_names)) dim_names[[k]] else NA_character_
     for (r in seq_len(nrow(dir))) {
       len <- dir[r, "len"]
       off <- dir[r, "off"]
+      if (len < 24L || off < 1L) next                # blank, or too short to frame a footnote
       win <- raw[(off + 1L):min(length(raw), off + len)]
-      # the member bitmap opens the footnote region (EN then an identical FR copy);
-      # take the member set from the first one encountered.
-      if (length(win) >= 6L && win[1] == as.raw(0x84L) && win[2] == as.raw(0x01L)) {
-        if (!seen_bitmap) { members <- ivt_f2_footnote_bitmap(win); seen_bitmap <- TRUE }
-        next
-      }
-      if (len < 24L) next                            # too short to frame a footnote
+      if (win[1] == as.raw(0x84L) && win[2] == as.raw(0x01L)) next   # a note column's bitmap
       # cheap byte prefilter: the text-run isolation is too slow to run over every
       # entry of a 6,000-block geography directory. Both footnote framings: the
       # modern "Footnote N"/"Renvoi N" and the 1981 profile "FOOTNOTE:"/"RENVOI :".
@@ -812,16 +814,21 @@ ivt_f2_dir_footnotes <- function(raw, dim_names = NULL) {
           !length(grepRaw("FOOTNOTE", win, fixed = TRUE)) &&
           !length(grepRaw("RENVOI", win, fixed = TRUE))) next
       fns <- ivt_footnote_texts(raw, off, off + len)
+      if (!length(fns)) next
+      hit <- if (is.null(nt)) integer(0) else which(nt$entry == r - 1L)
       for (f in fns) {
-        counts[f$language] <- counts[f$language] + 1L
-        seq_lang[f$language] <- seq_lang[f$language] + 1L
-        i <- seq_lang[[f$language]]
-        is_member <- i <= length(members)
+        lang <- f$language; scope <- "dimension"; mid <- NA_integer_
+        if (declined) {
+          scope <- NA_character_
+        } else if (length(hit)) {
+          scope <- "member"; lang <- nt$language[hit[1L]]
+          mid <- nt$slot[hit[1L]]
+          if (!is.null(slots)) mid <- match(mid, as.integer(slots))
+        }
+        counts[lang] <- counts[lang] + 1L
         out[[length(out) + 1L]] <- list(
-          language = f$language, number = counts[[f$language]], text = f$text,
-          scope = if (is_member) "member" else "dimension",
-          dimension = dim_name,
-          member_id = if (is_member) members[[i]] else NA_integer_)
+          language = lang, number = counts[[lang]], text = f$text,
+          scope = scope, dimension = dim_name, member_id = as.integer(mid))
       }
     }
   }

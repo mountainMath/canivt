@@ -12,6 +12,27 @@
   `table_info.csv`); two extracts gain their `title_en` / `universe` from an
   identity text lying deeper in the file; and one extract's title is corrected
   (the old read picked up a superseded copy). Footnotes are unchanged.
+* **Member notes and descriptions are read from the dimension's own note
+  columns.** Which member a footnote belongs to, and in which language, was
+  inferred by counting notes off against a bitmap; the file states it, per
+  member, and the readers now follow that. Changes on 50 of the 193 corpus
+  tables: 601 footnotes that were reported with `scope = "dimension"` are now
+  member notes with their `member_id` (most on the two largest 2021
+  geographies, past member 4,096); member notes on three custom extracts
+  move to the member they describe; 454 per-member descriptions that were
+  dropped now appear in `description` / `description_fr`; and one dimension's
+  descriptions, previously in file order, are on the right members. No
+  footnote is lost. A dimension whose note columns do not parse is reported
+  with a `canivt_notes_declined` warning.
+* **Three more reads follow the file's declarations**, with no change in
+  output on any of the 193 corpus tables. The data-quality-flag legend pairs each code's
+  English and French text through the legend's own index instead of scoring
+  the text for French (a legend whose index does not parse is now declined
+  with a `canivt_dqf_legend_declined` warning). The full dimension names are
+  taken from the `Variable List` line of each language's declared text rather
+  than from the first 64 KB of the file. And the footnote scan of the file's
+  last 200 KB is removed: it was reached on 87 tables and supplied a footnote
+  on none.
 
 # canivt 0.6.0
 

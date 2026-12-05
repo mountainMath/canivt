@@ -63,8 +63,7 @@ is_text_byte <- function(v) {
 # prefix's high byte can be a whitespace text byte (\t \n \r), so it may prepend
 # a stray space to the run -- hence the leading-whitespace tolerance. Returns a
 # list of list(language, text) in window order; numbering is the caller's
-# concern (the tail scan and the per-dimension directory read number
-# differently).
+# concern.
 ivt_footnote_texts <- function(raw, from, to = length(raw)) {
   search_start <- from
   to <- min(to, length(raw))
@@ -100,22 +99,6 @@ ivt_footnote_texts <- function(raw, from, to = length(raw)) {
     body <- gsub("[[:space:]]+", " ", body)
     if (!nzchar(body)) next
     out[[length(out) + 1L]] <- list(language = lang, text = body)
-  }
-  out
-}
-
-# Extract footnotes from the codebook tail (fallback for files without a header
-# dimension slot table; the primary path is `ivt_f2_dir_footnotes()`, which also
-# attributes each footnote to its owning dimension). `number` is the footnote's
-# position within its language in file order (not the StatCan Note ID, which the
-# IVT does not record per footnote).
-ivt_footnotes <- function(raw, search_start) {
-  counts <- c(en = 0L, fr = 0L)
-  out <- list()
-  for (f in ivt_footnote_texts(raw, search_start)) {
-    counts[f$language] <- counts[[f$language]] + 1L
-    out[[length(out) + 1L]] <- list(language = f$language,
-                                    number = counts[[f$language]], text = f$text)
   }
   out
 }

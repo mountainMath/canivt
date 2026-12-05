@@ -57,9 +57,11 @@ byte range                 size     contents
                                      (FR labels, EN labels, "1..n" ordinal), then EOF.
 ```
 
-The footnote legend (EN "Footnote N" / FR "Renvoi N") is embedded near the start of
-the codebook region rather than in a separate block; `ivt_footnotes()` recovers it
-from the last 200 KB.
+The footnotes (EN "Footnote N" / FR "Renvoi N") are entries of the dimension
+directories they annotate, and of the text entries the language table names
+for table-scope notes; nothing scans the codebook region for them (the
+200 KB tail scan supplied nothing on any corpus table and was removed
+2026-12-04).
 
 ### Header layout map
 
@@ -173,9 +175,9 @@ flag; the decoder reads `dir_ptr` + `n_entries`, and cross-checks with `alloc`):
   remains a fallback and every candidate is gated by the `n_entries` check — a
   mis-flag reorders attempts but cannot mis-read. This is the one residual fragment.
 
-So the codebook, the notes and the legends are located **from the header**, with
-the bounded tail scans surviving only as fallbacks for layouts whose directories
-do not resolve.
+So the codebook, the notes and the legends are located **from the header**. No
+tail scan stands behind them: a directory that does not resolve yields no
+notes, not a scan of the file's last bytes.
 
 **What the slot table gives, precisely — and what it does NOT.** The slot's
 `dir_ptr` + `n_entries` locate a **block directory** of `n_entries` records
@@ -190,7 +192,8 @@ exhaustive: a dimension's codebook *is* exactly this enumerated set of blocks, a
   label array — each a single directory entry holding all members), alongside many
   member-count-independent blocks: the field dictionary (`81 02 <nfields> 00`), the
   doubled-name marker (`81 02 02 00`), the ordinal array (`02 01 …`), `81 01 …` note
-  blocks, a `84 01` member-note bitmap, `01 01` note-text blobs, and `04 01 …`
+  blocks, the `84 01` note-column chunks (a slot bitmap + the entry numbers of
+  the flagged members' texts — `ivt_f2_dim_notes()`), `01 01` note-text blobs, and `04 01 …`
   id/reference separators. So there is **no relation** between `n_entries` and the
   member count: ucr2.2_3-2006 has Offence = **24 entries / 30 members**, Geography =
   **12 entries / 1 member**, Year = **4 entries / 1 member**. The member count comes
@@ -950,6 +953,34 @@ definition, twelve immigrant-status notes on 95F0223XDB96001).
 `ivt_footnote_texts()` accepts both markers (case-sensitively, so the two
 shapes cannot cross-match); numbering remains the caller's job.
 
+#### Which member a note belongs to: the note columns
+
+A dimension's field dictionary can declare two type-12 (u32) columns,
+`_Description` and `_ItemNotes2`. They are the same kind of column in two
+languages — the first holds the ENGLISH per-member text, the second the
+FRENCH one — and each value is the ENTRY NUMBER of a text in the dimension's
+own directory. Neither carries a language tag; the pairing is by field name
+(4,111 / 4,029 texts over 146 tables bear it out). A column's chunks are
+stored one of two ways:
+
+```
+84 01 <u16 n slots> <bitmap, pair-swapped, MSB-first, u16-padded> <u32 entry>…
+      sparse: one bit per slot, then one entry number per SET bit
+04 01 <u16 n slots> <u32 entry>…
+      dense: one entry number per slot, 0 = none
+```
+
+Chunks follow in slot order (4,096 slots each on the two geographies large
+enough to need a second). The entry named is one `01 01` text: the member's
+NOTE where it is framed `Footnote N` / `Renvoi N`, the member's DESCRIPTION
+otherwise (`metadata$dimensions[[k]]$description` / `description_fr`).
+`ivt_f2_dim_notes()` reads the columns; `ivt_f2_dir_footnotes()` takes each
+note's member and language from them, and a footnote entry no column names is
+a dimension-scope note. Until 2026-12-04 the `84 01` block was read as a bare
+"member bitmap opening the footnote region", with notes counted off against
+it positionally — wrong wherever the bitmap also flagged a description, a
+second chunk existed, or the column was dense (`coverage.md`).
+
 ### Chunked member-label blocks (data dimensions > 256 members)
 
 A data dimension with more than 256 members stores its label blocks **chunked
@@ -1146,7 +1177,9 @@ not decode, loudly (`canivt_name_fr_text`, which no corpus table raises).
 ### The Variable List: the full dimension names
 
 Where the writer cuts the record names, the identity text states them whole,
-on two lines: `Variable List: ` and `Liste de variables : ` (Windows-1252; the
+on two lines — `Variable List: ` in the English record's declared texts,
+`Liste de variables : ` in the French record's (`ivt_f2_vl_lines()` reads
+each from its own language's texts, not from a window of the file head) (Windows-1252; the
 apostrophe is `0x92`; a line can end in spaces). 51 of the 192 corpus tables
 carry them, all 2016/2021-era census tables. Each entry is a name followed by
 the member-count suffix StatCan's CSV column names carry (`Statistics (3C)`,
@@ -1524,8 +1557,8 @@ geography count. Both were readings of the free list (see "Header layout
 map"): they held on the reference tables because a file written once frees
 those blocks first. The geography count is the geography dimension's record
 (`ivt_f2_geo_count()`); the geography itself is read from its field dictionary
-whatever the vintage; identity comes from the inline text or the
-master-directory blobs.
+whatever the vintage; identity comes from the texts the language table names
+(master-directory entry 7), never from text found at a fixed position.
 
 #### The dimension descriptor (`ivt_f2_descriptor()`) — all dimensions
 

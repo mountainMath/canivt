@@ -40,20 +40,29 @@ IVT_VL_SUFFIX <- "\\(([0-9]+)[A-Za-z]*\\)$"
 IVT_VL_CUT <- 15L
 
 # The two list lines, decoded as Windows-1252 (the writer's code page: its
-# apostrophe is 0x92). NULL entries when absent.
+# apostrophe is 0x92). Each is read from the text entries the language table
+# names for its language (`ivt_f2_language_texts()`, records.R) -- the English
+# line from the English record's texts, the French from the French record's --
+# never from a byte window over the file head, where a released block can hold
+# a superseded copy. NULL entries when absent.
 ivt_f2_vl_lines <- function(raw) {
-  b <- raw[seq_len(min(length(raw), 65536L))]
-  b[b == as.raw(0L)] <- as.raw(0x20)
-  txt <- rawToChar(b); Encoding(txt) <- "bytes"
-  grab <- function(lab) {
-    m <- regmatches(txt, regexpr(paste0(lab, "[^\r\n]*"), txt, useBytes = TRUE))
-    if (!length(m)) return(NULL)
-    s <- iconv(sub(paste0("^", lab), "", m, useBytes = TRUE), "CP1252", "UTF-8")
-    if (is.na(s)) return(NULL)
-    s <- trimws(s)
-    if (nzchar(s)) s else NULL
+  lt <- ivt_f2_language_texts(raw)
+  out <- list(en = NULL, fr = NULL)
+  if (is.null(lt)) return(out)
+  lab <- c(en = "Variable List:[ \t]*", fr = "Liste de variables[ \t]*:[ \t]*")
+  for (i in seq_len(nrow(lt))) {
+    l <- lt$language[i]
+    if (!is.null(out[[l]]) || lt$len[i] < 5 || lt$off[i] + lt$len[i] > length(raw)) next
+    b <- raw[(lt$off[i] + 5L):(lt$off[i] + lt$len[i])]
+    b[b == as.raw(0L)] <- as.raw(0x20)
+    txt <- rawToChar(b); Encoding(txt) <- "bytes"
+    m <- regmatches(txt, regexpr(paste0(lab[[l]], "[^\r\n]*"), txt, useBytes = TRUE))
+    if (!length(m)) next
+    v <- iconv(sub(paste0("^", lab[[l]]), "", m, useBytes = TRUE), "CP1252", "UTF-8")
+    if (is.na(v) || !nzchar(trimws(v))) next
+    out[[l]] <- trimws(v)
   }
-  list(en = grab("Variable List:[ \t]*"), fr = grab("Liste de variables[ \t]*:[ \t]*"))
+  out
 }
 
 # Split a list line into entries. A name may itself contain ", " ("Highest
@@ -377,10 +386,10 @@ ivt_f2_note_refs <- function(dims, geo_names, n_notes) {
 # cited by members becomes scope = "member" (with `dimension`, `member_refs` = the
 # cited member ids, and `member_id` when a single member cites it); a note no member
 # cites stays scope = "table" (a general table note). Only records still carrying an
-# unresolved scope (NA -- the legacy path) are touched, so modern bitmap-attributed
+# unresolved scope (NA -- the legacy path) are touched, so modern column-attributed
 # notes are never overwritten. This is QUIET (not an `ivt_fallback()`): the "(N)"
 # marker is the file's OWN footnote-reference notation (the pre-DGUID analogue of the
-# modern member bitmap -- Beyond 20/20 renders it as the superscript link), so
+# modern note columns -- Beyond 20/20 renders it as the superscript link), so
 # reading it is the PRIMARY linkage read, not a heuristic fallback for a failed
 # positional one, and it self-validates (every ref resolves to an existing note
 # 1..n_notes) -- exactly like the quiet label-indentation `parent_id`/`depth`
@@ -582,9 +591,9 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
 # Ensure every footnote record carries the uniform field set (language, number,
 # text, scope, dimension, member_id) and renumber `number` per language over the
 # final ordered list. Keeps the output rectangular across every producing path
-# (dir / table / tail-scan / legacy), so write.R and `as_tibble()` never see a
-# ragged list. `default_scope` tags records a path cannot attribute (the tail
-# scan, the legacy "(N)" list) -- NA there rather than a guessed scope.
+# (dir / table / legacy), so write.R and `as_tibble()` never see a
+# ragged list. `default_scope` tags records a path cannot attribute (the
+# legacy "(N)" list) -- NA there rather than a guessed scope.
 ivt_f2_footnote_finalize <- function(fns, default_scope = NA_character_) {
   if (!length(fns)) return(fns)
   counts <- c(en = 0L, fr = 0L)
@@ -605,28 +614,18 @@ ivt_f2_footnote_finalize <- function(fns, default_scope = NA_character_) {
 }
 
 # Footnotes for the modern (framed "Footnote N"/"Renvoi N") format, attributed to a
-# scope. Table-level (cube) notes come from the master-directory identity blob
-# (`ivt_f2_table_footnotes()`); dimension- and member-level notes from the
+# scope. Table-level (cube) notes come from the text entries the language table
+# names (`ivt_f2_table_footnotes()`); dimension- and member-level notes from the
 # per-dimension slot directories (`ivt_f2_dir_footnotes()`, dimdir.R), which list
 # each footnote as an entry of the dimension it annotates and split member vs
-# dimension scope via the member bitmap. Every record carries `scope`
-# ("table"/"dimension"/"member"), `dimension` and `member_id`. Falls back to the
-# tail text-scan when the slot table is absent, or when the directories resolve but
-# list no footnotes while the scan finds some (an unknown layout storing them
-# elsewhere degrades gracefully rather than silently losing footnotes).
+# dimension scope by the dimension's note columns. Every record carries `scope`
+# ("table"/"dimension"/"member"), `dimension` and `member_id`. There is no text
+# scan behind the two: the tail scan that used to stand here supplied nothing on
+# any of the 193 corpus tables and was removed 2026-12-04.
 ivt_f2_footnotes <- function(raw, dims = NULL) {
   dim_names <- if (length(dims)) vapply(dims, `[[`, "", "name") else NULL
-  tbl <- ivt_f2_table_footnotes(raw)
-  fn <- ivt_f2_dir_footnotes(raw, dim_names = dim_names)
-  if (length(fn)) return(ivt_f2_footnote_finalize(c(tbl, fn)))
-  sc <- ivt_footnotes(raw, max(0L, length(raw) - 200000L))
-  if (length(sc)) {
-    ivt_fallback(paste(
-      "The per-dimension slot directories list no footnotes but the tail text",
-      "scan found {length(sc)}; using the scanned footnotes (no dimension",
-      "attribution)."))
-  }
-  ivt_f2_footnote_finalize(c(tbl, sc))
+  ivt_f2_footnote_finalize(c(ivt_f2_table_footnotes(raw),
+                             ivt_f2_dir_footnotes(raw, dim_names = dim_names)))
 }
 
 # Output column name per data dimension. `datacols` is the cells' data-column

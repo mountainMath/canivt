@@ -2197,6 +2197,59 @@ that does is refused or reported, and the declaration is what to look for.
 Metadata before/after is identical on 192 of 193 files (the 193rd loses the
 `"P"`); ledgers unchanged.
 
+### Languages and legends, declared (2026-12-04)
+
+Three rules decided which text was English: position ("the first title block
+is the English one"), a French-content score over text blobs, and a regex
+over the first 8,000 bytes of the file. All three were right on the census
+tables and wrong on custom extracts in different ways — a single-language
+extract's second title block was reported as its French title; an identity
+text lying past byte 8,000 was missed; a superseded title in a released
+block was preferred to the live one.
+
+The file says it outright. Master-directory entry 7 is a table of 32-byte
+records, one per language, each naming that language's title block and its
+notes / identity texts by entry number (193 / 193 files; 185 with two
+records, 8 English only). Reading titles, identity and table footnotes
+through it changed six tables' identity, each for the better, and no
+footnote.
+
+The same shape then turned up one level down: a legend directory opens with
+an index, `04 02 <codes> <languages>` and one entry number per code and
+language. The cell-status legend had been read that way since 2026-07-27;
+the DQF legend, found a year earlier, was still walking its records and
+scoring their text for French (`ivt_f2_pick_en()`). It now reads the index,
+with identical output on all 58 legend-bearing tables. The first cut
+declined on every one of them, usefully: entry 1 of that directory is blank,
+and the reader had used the blank-dropping directory read, so every entry
+number was off by one. Entry numbers index the POSITIONAL directory.
+
+Two things went with it. The `Variable List` lines are read from the
+declared texts rather than a window of the file head, and the footnote tail
+scan — the oldest reader in the package, kept as a fallback since the slot
+directories were found — was measured (reached on 87 files, supplying none)
+and deleted.
+
+**The member bitmap was a column.** The same sweep asked where per-member
+description prose is declared, and the answer rewrote the footnote read. The
+`84 01` block "opening the footnote region" had been read since 2026-07-09 as
+a bare bitmap of the members carrying a note, with the note texts counted off
+against it in directory order. It is one chunk of a dictionary column: the
+bytes after the bitmap, never read, are the entry numbers of the flagged
+members' texts. There are two such columns, `_Description` (English) and
+`_ItemNotes2` (French), and a dense `04 01` form beside the sparse one.
+
+Reading them changed 50 tables, and every change went the declaration's way
+when checked against the member's own label or text: notes past the first
+4,096-slot chunk and all dense-form notes had been reported as dimension
+notes (601); on three custom extracts the bitmap also flagged unframed
+descriptions, so the count-off landed notes on the wrong member (a mobility
+definition on `Women+`); 454 unframed member texts had been dropped; and one
+dimension's 17 descriptions were in directory order, not member order. The
+original validation against WDS (98-10-0241 / 0077 / 0023 / 0129) still
+holds — those tables have one chunk, sparse, and no descriptions, which is
+exactly why the positional read looked exact.
+
 ### The sub-A outer stride is a TILING, not a progression (2026-07-26)
 
 > Superseded 2026-12-03 — see "The declared container" above.

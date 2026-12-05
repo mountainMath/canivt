@@ -262,6 +262,60 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   there is no second reader.
   Master-directory entry 6 (`04 01`, always `7, 8`) indexes it; entry 8 (one
   u32 per dimension, 3 on 822 of 834) is unexplained. markers.md §D.0a.
+- [x] **Three smaller reads moved onto declarations the same day**
+  (2026-12-04), output identical on 193 / 193 files (full metadata, status
+  legend and warning classes compared against the previous commit). The DQF
+  legend pairs code, English and French through its index entry (above); the
+  `Variable List:` / `Liste de variables :` lines are read from each
+  language's declared texts instead of the file's first 65,536 bytes; and the
+  footnote tail scan (`ivt_footnotes()`, the last 200 KB) is deleted — reached
+  on 87 files, it supplied a footnote on none.
+- [x] **Per-member notes and descriptions are read from the dictionary's
+  note columns** (2026-12-04; `ivt_f2_dim_notes()`, fields.R). A dimension's
+  dictionary can carry two type-12 columns, `_Description` and `_ItemNotes2`
+  (293 / 268 dimensions, 146 tables). Each chunk is either sparse — `84 01
+  <u16 n slots> <slot bitmap> <u32 entry number per set bit>` — or dense —
+  `04 01 <n> <u32 entry number per slot>` — and the entry named is that
+  slot's text: 4,111 through `_Description` (English; 27 score French, texts
+  left untranslated), 4,029 through `_ItemNotes2` (French; none scores
+  English). Neither column carries a language tag (`lang = 0`): the pairing
+  rests on the field NAME, borne out by the texts. A text framed `Footnote N`
+  / `Renvoi N` is the member's note, any other the member's description; a
+  footnote entry no column names is the dimension's (302 entries, 142
+  dimensions — positional still, by exclusion). Columns that do not parse
+  decline the dimension loudly (`canivt_notes_declined`, 0 corpus-wide): its
+  notes are reported with no scope, its descriptions not at all.
+  **This changed output on 50 of 193 tables, each change checked against the
+  member's own label or text:**
+  - *601 notes move from dimension to member scope* (dimension 877 → 276,
+    member 7,162 → 7,763; none lost). The old read took the member set from
+    the first bitmap only and did not know the dense form: every note past
+    slot 4,096 of the two chunked geographies (98-10-0002: 516, 98-10-0013:
+    58) and every dense-form note (the 2021 `98-10-05xx/06xx` tables,
+    97-563-XCB2006058, CMHC2016_movers_T2) was reported as a dimension note.
+  - *Member notes on three custom extracts were on the wrong member*
+    (cro0172986_ct7 / ct8_2006, ord-08035_ct1_2021): the old read counted
+    notes off positionally against a bitmap that also flags the unframed
+    descriptions. "Refers to the status of a person with regard to the place
+    of residence …" was on `Women+`; it is on `Total - Mobility status 1 year
+    ago`.
+  - *454 member descriptions appear* on 45 tables — unframed per-member
+    texts the old prose reader dropped whenever a dimension had neither one
+    member nor one text per member (custom extracts' notes such as
+    "Band-owned households excluded.", the survey tables' definitions).
+  - *One dimension's descriptions were in the wrong order* (accs,
+    `Jurisdiction`, 17 members): directory order is not member order. The
+    member's name occurs in its own text on 8 of 17 with the declared read,
+    1 of 17 before.
+  - The other 104 existing descriptions are unchanged; no warning class
+    changed on any table.
+- [ ] **Two content rules left standing, measured.** The French-run gate in
+  `ivt_f2_inline_table()` (a content score deciding whether a second text
+  run is French) meets a differing second run on 2 files
+  (cro0172986_ct7 / ct8_2006) and rejects it on both — it never accepts
+  anywhere. `ivt_f2_split_bilingual()` (`"EN | FR"` inside one label) splits
+  a label whose grammar no column declares; like the combined geography
+  label, that stays content-only.
 - [~] **The saved view** (slot 2, `@572`) — decoded 2026-12-04, not read. An
   18-byte header record (a 100 that looks like a zoom, the periods per year)
   and one 14-byte record per dimension, in descriptor order: placement
@@ -565,7 +619,7 @@ empty/tiny rather than quality-suppressed; 1991 has no 9-convention.
 The "variable section-pointer table" (~header bytes 690–1080) is the **primary
 anchor** for member labels, footnotes and the geography block directory
 (`ivt_slot_dir()` / `ivt_f2_dim_dir()` / `ivt_f2_dim_dir_labels()` /
-`ivt_f2_dir_footnotes()`; marker / tail-scan paths survive as fallbacks). Wiring
+`ivt_f2_dir_footnotes()`; the footnote tail scan is gone, 2026-12-04). Wiring
 validated byte-identical on all five reference tables, with footnotes now
 dimension-attributed and small family-1 metadata ~5× faster.
 
@@ -581,7 +635,7 @@ dimension-attributed and small family-1 metadata ~5× faster.
   doubled-name marker, **row 6 = EN member block, row 8 = FR member block**
   (consistent across all 17 data dimensions of the three reference files), then
   that dimension's footnotes (EN/FR pairs preceded by the member bitmap) — i.e.
-  the footnote → dimension attribution the tail scan cannot provide.
+  the footnote → dimension attribution no scan of the text could provide.
 - **The 1991 legacy file has the same table** (`@824` → 1,097-entry geography
   directory; `@838` Age; `@852` Sex). Its geography directory exposes, per group
   of `G` 256-member chunks (the same `1,1,2,4,…` group sizes as the modern chunked
@@ -595,19 +649,23 @@ dimension-attributed and small family-1 metadata ~5× faster.
   matches the viewer's member list **41,859/41,859**. The same reader covers
   2006/2011/2016, each viewer-validated.
 - **`@712` — the DQF legend directory** (`ivt_f2_dqf_legend()`): 15 entries on
-  every 2021 table — a u32 index entry then 14 legend records framed
-  `[82 01][u16][flags][02][code char][00][u16 text_len][text]` (FR records carry an
-  extra flag dword) in EN/FR pairs per code A…E, R Revised, P Preliminary. Exposed
-  as `dqf_legend` (`code/text_en/text_fr`); pre-DGUID tables carry a 1-entry
-  6-byte stub → NULL. A nearby symbol legend directory is not yet slot-identified.
+  every 2021 table — the legend INDEX (entry 0, `04 02 <codes> <languages>` +
+  u32 entry numbers) then the legend records it names, framed
+  `[82 01][u16][flags][02][code char][00][u16 text_len][text]`, one per code
+  A…E, R Revised, P Preliminary and language. The index says which record is
+  which code's English and French text (since 2026-12-04; the read used to
+  score the text for French — identical output on all 58 legend-bearing
+  tables, 7–9 codes each). Exposed as `dqf_legend` (`code/text_en/text_fr`);
+  96 tables carry a stub directory and 39 none → NULL. A legend whose index
+  does not parse is declined loudly (`canivt_dqf_legend_declined`, 0). A nearby symbol legend directory is not yet slot-identified.
 - **`@544` → the master directory at offset 992** (`ivt_f2_master_dir()`; also
   reachable via `@992`/`@1000` and `@12` with one indirection). A fixed table of
-  16 slots (null slots `(0,0)`, entries `[used][allocated]`, read relaxed — #9), in a
-  stable order covering the whole file: FACET04 + EN title block, the dimension
-  descriptor records, the 32-byte table record, a 15-byte EOF
-  trailer, the EN identity/notes blob, the product-id string, small framing blocks,
-  then FACET04 + FR title and the FR blob. `ivt_f2_legacy_footnotes()` bounds the
-  legacy `(N)` parse to exactly the EN blob entry (no tail-window fallback).
+  16 slots (null slots `(0,0)`, entries `[used][allocated]`, read relaxed — #9), holding
+  the title blocks, the dimension descriptor records, the 32-byte table
+  record, the notes / identity texts and — entry 7 — the language table that
+  says which title block and which text belongs to which language.
+  `ivt_f2_legacy_footnotes()` parses the legacy `(N)` list from exactly the
+  English record's texts (no tail-window fallback).
 
 ## [x] Footnote linkage — decoded and WDS-validated
 
@@ -616,11 +674,13 @@ Every footnote carries a `scope` (`table`/`dimension`/`member`), the owning
 StatCan's WDS footnote links (`dimensionPositionId` 0 = table, `memberId` 0 =
 dimension). Geography is a dimension here too.
 
-- **Member notes** — each dimension's footnote region opens with a `84 01`-framed
-  **member bitmap** (identical EN and FR copies) read with the presence convention
-  (byte-pair-swapped, MSB-first); `ivt_f2_footnote_bitmap()` → 1-based positions,
-  and the first `popcount` text entries per language are those members' notes.
-- **Dimension notes** — the remaining entries (`memberId 0`). Where StatCan splits
+- **Member notes** — the texts the dimension's note columns name
+  (`_Description` English, `_ItemNotes2` French; `ivt_f2_dim_notes()`): a
+  sparse chunk is the `84 01` slot bitmap followed by one entry number per set
+  bit, a dense chunk one entry number per slot. Member and language come from
+  the column, never from counting entries off against the bitmap (since
+  2026-12-04; see above for what that corrected).
+- **Dimension notes** — the footnote entries no column names (`memberId 0`). Where StatCan splits
   a target's note into several Note IDs the IVT concatenates them into one entry,
   so scope/member attribution is exact but the per-Note-ID split is not always
   recoverable.

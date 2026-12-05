@@ -232,7 +232,7 @@ applicable" and the file says so cell by cell.
 | **Cell-status mask** (`0x8` pages) | the page tail, once the index is undone | grid cell — 1 = absent *and a genuine zero* | MSB-first, **not** pair-swapped |
 | **Cell-status codes** (`0xa` pages) | the page tail, once the index is undone | grid cell, `W` bits each — a reason code, `0` = value or zero | MSB-first, not pair-swapped |
 | **Slot table** | each dimension's codebook block (`81 02 <alloc> 16 00`) | allocated member slot, 22 bits each — live / retained, code length, group pointer mask | pair-swapped, MSB-first |
-| **Footnote member bitmap** | each dimension's footnote region (`84 01`) | member — 1 = this member carries a note | member order |
+| **Note-column bitmap** | a chunk of a dimension's note column (`84 01`) | slot — 1 = this member has a text; its entry number follows the bitmap | slot order |
 
 The presence and index bitmaps are read on every page of every read; the tail
 bitmaps only under `read_ivt(complete = TRUE)` (the default) or
@@ -262,11 +262,12 @@ formats), as byte offsets:
 
 A further **section-pointer region** (`≈ @544..1080`) is read the same way, each
 pointer resolving to a block directory of the identical 8-byte entry shape: `@544`
-→ the master directory (titles, the dimension descriptor, identity/notes blobs,
-product id), `@712` → the data-quality-flag legend, and `@824 + 14·(k−1)` → the
+→ the master directory (titles, the dimension descriptor, identity/notes texts,
+and the language table that says which title and which text is which
+language's), `@712` → the data-quality-flag legend, and `@824 + 14·(k−1)` → the
 per-dimension codebook block directory (member labels, ordinals, footnotes) for
 dimension `k`. So the codebook, notes and legends are all located **from the
-header**, with bounded tail scans surviving only as fallbacks.
+header**; no scan of the file's tail stands behind them.
 
 The page directory itself is a contiguous run of `[u32 offset][u16 size][u16 size]`
 records (the two sizes agree; the size is the page's *allocated* length), in
@@ -567,7 +568,8 @@ always comes with the caveats attached rather than hidden.
 
 Whole-geography suppression is surfaced regardless, via
 `metadata$geographies$has_data`. See `inst/notes/ivt-format.md` for the byte
-layout, the legend's own encoding, and the second (undecoded) tail block.
+layout, the legend's own encoding, and the words past the mask (a stale copy
+of it, counted and never used).
 
 ## The codebook: labels, geographic ids, footnotes
 
@@ -591,12 +593,16 @@ Footnotes are read **from the header**, not by scanning. Table-level (cube) note
 come from the master directory; each dimension's notes come from its per-dimension
 slot directory (the `@824 + 14·(k−1)` table above). Within a dimension each note
 carries a **scope** — a *member* note (annotating one geography or data member) or
-a whole-*dimension* note — resolved structurally: a `84 01` member bitmap opens the
-footnote region and lists, in member order, which members carry a note, so each
-note surfaces with its `scope`, owning `dimension` and `member_id`/`member_refs`.
-The text itself is tagged `Footnote N` (EN) / `Renvoi N` (FR); a bounded tail scan
-of those markers survives only as a loud fallback when the slot directories list
-none. (Those same `Renvoi N` texts also appear per-member in the geography
+a whole-*dimension* note — and the file declares which: the dimension's field
+dictionary has two note columns (`_Description` for English, `_ItemNotes2` for
+French) whose values are the entry numbers of each member's text, stored as a
+`84 01` slot bitmap followed by one entry number per flagged member (or, dense,
+one per slot). A text a column names is that member's note — or, where it is
+not framed as a footnote, that member's *description* — and a footnote no
+column names is the dimension's. Each note surfaces with its `scope`, owning
+`dimension` and `member_id`/`member_refs`.
+The text itself is tagged `Footnote N` (EN) / `Renvoi N` (FR); a table whose
+directories list none has none — nothing scans the file for the markers. (Those same `Renvoi N` texts also appear per-member in the geography
 directory's tail as `[01 01][u16 len-4][01]` text blobs — told apart from member
 arrays by their NUL-free payload so they are not miscounted as attributes; see
 `markers.md` §F.) The legacy pre-DGUID files instead cite notes as `(N)` markers

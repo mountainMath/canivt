@@ -195,6 +195,22 @@ IVT_HDR_STATUS_LEGEND <- 698L
 #
 # Returns a tibble with `code` / `symbol` / `text_en` / `text_fr`, or NULL where
 # the slot addresses no index array (the pre-legend generations write 0 there).
+# A legend directory's INDEX entry: `04 02 <u16 n codes> <u16 n languages>` then
+# one u32 directory-entry number per code and language (0 = no such record).
+# Shared by the cell-status legend (slot 11) and the data-quality-flag legend
+# (slot 12). `b` is the entry's bytes; returns the codes x languages matrix, or
+# NULL unless the array fills the entry exactly.
+ivt_legend_index <- function(b) {
+  v <- as.integer(b)
+  if (length(v) < 6L || v[1] != 0x04L || v[2] != 0x02L) return(NULL)
+  nc <- v[3] + 256L * v[4]; per <- v[5] + 256L * v[6]
+  if (nc < 1L || nc > 64L || per < 1L || per > 4L) return(NULL)
+  u <- v[-(1:6)]
+  if (length(u) != 4L * per * nc) return(NULL)       # length gate: the whole array
+  matrix(colSums(matrix(u, nrow = 4L) * c(1, 256, 65536, 16777216)),
+         nrow = nc, ncol = per, byrow = TRUE)
+}
+
 ivt_f2_status_legend <- function(raw) {
   n <- length(raw)
   base <- rd_u32(raw, IVT_HDR_STATUS_LEGEND)
@@ -206,14 +222,11 @@ ivt_f2_status_legend <- function(raw) {
     list(off = o, len = l, v = as.integer(raw[(o + 1L):(o + l)]))
   }
   ix <- ent(0L)
-  if (is.null(ix) || ix$v[1] != 0x04L || ix$v[2] != 0x02L) return(NULL)
-  nc <- ix$v[3] + 256L * ix$v[4]
-  per <- ix$v[5] + 256L * ix$v[6]
-  if (nc < 1L || nc > 64L || per < 1L || per > 4L) return(NULL)
-  u <- ix$v[-(1:6)]
-  if (length(u) != 4L * per * nc) return(NULL)      # length gate: the whole array
-  idx <- vapply(seq_len(per * nc), function(i)
-    sum(u[(4L * i - 3L):(4L * i)] * c(1, 256, 65536, 16777216)), 0)
+  if (is.null(ix)) return(NULL)
+  im <- ivt_legend_index(raw[(ix$off + 1L):(ix$off + ix$len)])
+  if (is.null(im)) return(NULL)
+  nc <- nrow(im); per <- ncol(im)
+  idx <- as.vector(t(im))                            # code-major, language within
 
   # One legend record -> symbol + text, or NULL.
   rec <- function(k) {

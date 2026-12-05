@@ -414,7 +414,7 @@ ivt_f2_label_pick <- function(f, lf, has = rep(TRUE, length(lf))) {
 # field dictionary and addressed BY SLOT: the label of a member is the label
 # column's value at the member's slot, so a deleted slot, a hole or a member
 # list spread over several chunks needs no alignment step. Returns
-# `list(en, fr, name_fr, desc_en, desc_fr)` like `ivt_f2_dim_dir_label1()`, or
+# `list(en, fr, name_fr)` like `ivt_f2_dim_dir_label1()`, or
 # NULL when the dimension's slots are not declared, it has no dictionary or no
 # English label column, or that column is empty at one of its members.
 ivt_f2_dim_field_labels <- function(raw, k, dim, dir = NULL) {
@@ -443,16 +443,146 @@ ivt_f2_dim_field_labels <- function(raw, k, dim, dir = NULL) {
       !is.na(dim$name))
     name_fr <- tryCatch(ivt_f2_dim_name_fr_dir(raw, dim$name, dir),
                         error = function(e) NA_character_)
-  # per-member `_Description` prose, read as before (`ivt_f2_dim_prose_texts()`)
-  desc <- NULL
-  if (!is.null(dir)) {
-    sk <- ivt_f2_dim_slot_keep(dim, cnt)
-    desc <- tryCatch(ivt_f2_dim_prose_texts(raw, dir, sk$n), error = function(e) NULL)
-    if (!is.null(desc) && !is.null(sk$keep) && length(desc$en) == sk$n)
-      desc <- list(en = desc$en[sk$keep], fr = desc$fr[sk$keep])
-  }
   list(en = en, fr = fr,
-       name_fr = if (is.null(name_fr)) NA_character_ else name_fr,
-       desc_en = if (!is.null(desc)) desc$en else NULL,
-       desc_fr = if (!is.null(desc)) desc$fr else NULL)
+       name_fr = if (is.null(name_fr)) NA_character_ else name_fr)
+}
+
+
+# --- Per-member notes and descriptions ---------------------------------------
+#
+# A dimension's dictionary can carry two type-12 (u32) columns that hold, per
+# member, the ENTRY NUMBER of a text in the same directory: `_Description` for
+# the English text and `_ItemNotes2` for the French one. Neither carries a
+# language tag (`lang` is 0 on both); the pairing is by field name, and over the
+# corpus the texts bear it out (4,111 / 4,029 texts, the first never French but
+# for 27 untranslated ones, the second never English).
+#
+# A chunk of such a column is stored one of two ways:
+#
+#   84 01 <u16 n slots> <bitmap> <u32 entry>...   sparse: one bit per slot
+#       (pair-swapped, MSB-first, padded to a u16), then one entry number per
+#       set bit -- the "member bitmap" of the footnote region
+#   04 01 <u16 n slots> <u32 entry>...            dense: one entry number per
+#       slot, 0 for none
+#
+# and chunks follow one another in slot order. The text an entry names is a
+# member NOTE where it is framed `Footnote N` / `Renvoi N`, and the member's
+# DESCRIPTION otherwise. Dimension-scope notes are named by no field.
+
+IVT_FIELD_U32 <- 12L
+IVT_NOTE_FIELDS <- c(en = "_Description", fr = "_ItemNotes2")
+
+# One chunk: list(n = slots covered, slot = 1-based slots holding a text,
+# entry = their entry numbers), or NULL when the entry is neither form or does
+# not fit its length exactly.
+ivt_f2_note_chunk <- function(raw, dir, e) {
+  off <- as.integer(dir[e + 1L, "off"]); len <- as.integer(dir[e + 1L, "len"])
+  if (off < 1L || len < 4L || off + len > length(raw)) return(NULL)
+  n <- rd_u16(raw, off + 2L)
+  if (raw[off + 1L] == as.raw(0x04) && raw[off + 2L] == as.raw(0x01)) {
+    if (len != 4L + 4L * n) return(NULL)
+    ent <- if (n) rd_int_run(raw, off + 4L, n, 4L) else integer(0)
+    slot <- which(ent != 0L)
+    return(list(n = n, slot = slot, entry = as.integer(ent[slot])))
+  }
+  if (raw[off + 1L] != as.raw(0x84) || raw[off + 2L] != as.raw(0x01) || n < 1L)
+    return(NULL)
+  nby <- as.integer(ceiling(n / 16) * 2L)
+  if (4L + nby > len) return(NULL)
+  slot <- ivt_f2_footnote_bitmap(raw[(off + 1L):(off + 4L + nby)])
+  if (len != 4L + nby + 4L * length(slot)) return(NULL)
+  ent <- if (length(slot)) rd_int_run(raw, off + 4L + nby, length(slot), 4L)
+         else integer(0)
+  list(n = n, slot = slot, entry = as.integer(ent))
+}
+
+# The declared per-member texts of dimension `k`: a data frame (language, slot,
+# entry) -- `slot` 1-based, `entry` a row number of the positional directory
+# (0-based) -- with zero rows where the dictionary has no such column. NULL
+# when the dimension has no dictionary; FALSE, loudly, when a column is there
+# and does not parse (the caller must not then guess which member a text
+# belongs to).
+ivt_f2_dim_notes <- function(raw, k)
+  ivt_memo(raw, paste0("dim_notes_", k), function() ivt_f2_dim_notes_impl(raw, k))
+
+ivt_f2_dim_notes_impl <- function(raw, k) {
+  f <- ivt_f2_dim_fields(raw, k)
+  if (is.null(f)) return(NULL)
+  dir <- attr(f, "dir", exact = TRUE)
+  decline <- function(why) {
+    ivt_fallback(c(paste0("Dimension ", k, " declares per-member notes that do ",
+                          "not parse (", why, "); its notes are reported ",
+                          "without a member and its descriptions not at all.")),
+                 class = "canivt_notes_declined")
+    FALSE
+  }
+  out <- list()
+  for (l in names(IVT_NOTE_FIELDS)) {
+    i <- which(f$name == IVT_NOTE_FIELDS[[l]] & f$type == IVT_FIELD_U32)
+    if (!length(i)) next
+    if (length(i) > 1L) return(decline("the column is declared twice"))
+    ch <- ivt_f2_field_chunks(raw, f, i)
+    if (is.null(ch)) return(decline("the column's index is not a chunk list"))
+    parts <- lapply(ch, function(e) if (e == 0L) NA else ivt_f2_note_chunk(raw, dir, e))
+    if (any(vapply(parts, is.null, NA))) return(decline("a chunk is neither a bitmap nor a list"))
+    written <- !vapply(parts, function(x) identical(x, NA), NA)
+    if (!any(written)) next
+    size <- vapply(parts[written], function(x) x$n, 0L)
+    # an unwritten chunk ahead of a written one has to be sized by its peers
+    if (any(!written[seq_len(max(which(written)))]) && length(unique(size)) != 1L)
+      return(decline("an unwritten chunk of unknown size"))
+    base <- 0L
+    for (j in seq_along(parts)) {
+      if (!written[j]) { base <- base + size[1L]; next }
+      x <- parts[[j]]
+      if (length(x$entry) && (anyNA(x$entry) || any(x$entry < 1L | x$entry >= nrow(dir)) ||
+                              any(dir[x$entry + 1L, "off"] < 1L)))
+        return(decline("a text entry that is not written"))
+      if (length(x$slot))
+        out[[length(out) + 1L]] <- data.frame(language = l, slot = base + x$slot,
+                                              entry = x$entry, stringsAsFactors = FALSE)
+      base <- base + x$n
+    }
+  }
+  if (!length(out))
+    return(data.frame(language = character(0), slot = integer(0), entry = integer(0),
+                      stringsAsFactors = FALSE))
+  do.call(rbind, out)
+}
+
+# The text of one `01 01` single-record text entry (`[01 01][u16 len - 4][01]`
+# then Windows-1252 text, NUL-padded), or NA where the entry is not one.
+ivt_f2_note_text <- function(raw, dir, e) {
+  off <- as.integer(dir[e + 1L, "off"]); len <- as.integer(dir[e + 1L, "len"])
+  if (off < 1L || len < 6L || off + len > length(raw) ||
+      raw[off + 1L] != as.raw(0x01) || raw[off + 2L] != as.raw(0x01) ||
+      !isTRUE(rd_u16(raw, off + 2L) == len - 4L) || raw[off + 5L] != as.raw(0x01))
+    return(NA_character_)
+  b <- raw[(off + 6L):(off + len)]
+  z <- which(b == as.raw(0x00))
+  if (length(z)) b <- b[seq_len(z[1L] - 1L)]
+  trimws(raw_to_latin1(b))
+}
+
+# Per-member DESCRIPTIONS of dimension `k` -- the declared texts that are not
+# framed as footnotes -- as list(en, fr), one value per member of `dim` (NA
+# where a member has none), or NULL where the dimension declares none.
+ivt_f2_dim_descriptions <- function(raw, k, dim) {
+  nt <- ivt_f2_dim_notes(raw, k)
+  if (!is.data.frame(nt) || !nrow(nt)) return(NULL)
+  dir <- attr(ivt_f2_dim_fields(raw, k), "dir", exact = TRUE)
+  cnt <- as.integer(dim$count)
+  slots <- if (is.null(dim$slots)) seq_len(cnt) else as.integer(dim$slots)
+  nt$member <- match(nt$slot, slots)
+  nt <- nt[!is.na(nt$member), , drop = FALSE]
+  if (!nrow(nt)) return(NULL)
+  nt$text <- vapply(nt$entry, function(e) ivt_f2_note_text(raw, dir, e), "")
+  nt <- nt[!is.na(nt$text) & nzchar(nt$text) &
+             !grepl("^(Footnote|Renvoi|FOOTNOTE|RENVOI)\\b", nt$text), , drop = FALSE]
+  if (!nrow(nt)) return(NULL)
+  col <- function(l) {
+    v <- rep(NA_character_, cnt); x <- nt[nt$language == l, , drop = FALSE]
+    v[x$member] <- x$text; v
+  }
+  list(en = col("en"), fr = col("fr"))
 }

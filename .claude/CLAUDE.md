@@ -282,9 +282,25 @@ and [`coverage.md`](../inst/notes/coverage.md).
   record per language naming its title block and its notes / identity texts.
   Titles, identity and table-scope footnotes are read only through it — never
   "first block English, second French", never a French-content score, never
-  a regex over the file head (all three removed 2026-12-04). A title block no
+  a regex over the file head (all three removed 2026-12-04). The same holds
+  for a LEGEND: entry 0 of a legend directory (`04 02`, `ivt_legend_index()`)
+  names each code's record per language — cell-status legend and DQF legend
+  alike; a DQF legend whose index does not parse is declined
+  (`canivt_dqf_legend_declined`). A title block no
   record names is reported verbatim as `metadata$title_undeclared`; a
   single-language table has `title_fr = NA`.
+- **Which member a note or description belongs to is DECLARED**
+  (`ivt_f2_dim_notes()`, fields.R): the dictionary's type-12 columns
+  `_Description` (English) and `_ItemNotes2` (French) hold, per slot, the
+  entry number of that member's text — a sparse chunk is the `84 01` slot
+  bitmap followed by one entry number per set bit, a dense chunk `04 01` with
+  one per slot. A named text framed `Footnote N` / `Renvoi N` is a member
+  note, any other the member's description; a footnote entry no column names
+  is a dimension note. Never count notes off against the bitmap, never score
+  a description for its language, never map by directory order (all three
+  removed 2026-12-04 — each was wrong on some tables). The language pairing
+  rests on the field name (no tag). Unparsable columns → `canivt_notes_declined`,
+  notes with `scope = NA`, no descriptions.
 - **A dimension is geography only where its own directory declares it**
   (`ivt_f2_geo_dim_index()`, `ivt_f2_dim_geo_declared()`): a geography-only
   dictionary column (identifier, level, geocode, quality flag, non-response

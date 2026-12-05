@@ -387,26 +387,6 @@ ivt_f2_frscore <- function(v) {
     sum(grepl(IVT_F2_EN_TOK, v, ignore.case = TRUE))
 }
 
-# Assign languages to a pair of parallel member-value runs (the EN and FR
-# copies of one attribute / label block): English is the run with the lower
-# French-ness score over the members where the two DIFFER -- identical members
-# carry no signal, and a tie means the runs are identical (code-only
-# geographies), so either assignment is correct (English first). This is the
-# one shared implementation of the idiom formerly inlined at every
-# language-pair site. Returns list(en, fr, en_first).
-#
-# Content scoring is SILENT by design where it is the read rather than a
-# fallback from one: the quality-flag legend's EN/FR pairs (`ivt_f2_dqf_legend()`)
-# carry no language tag and no fixed order. (The data-dimension label path does
-# not score content: its columns carry `lang` tags, and untagged runs are
-# reported in directory order.)
-ivt_f2_pick_en <- function(a, b) {
-  d <- which(!is.na(a) & !is.na(b) & a != b)
-  en_first <- ivt_f2_frscore(a[d]) <= ivt_f2_frscore(b[d])
-  if (en_first) list(en = a, fr = b, en_first = TRUE)
-  else list(en = b, fr = a, en_first = FALSE)
-}
-
 # Do two stored name copies refer to the same dimension? The descriptor and
 # the codebook markers draw the name from the same doubled-name field, but
 # either copy may be truncated (the first descriptor copy caps at ~14 chars),
