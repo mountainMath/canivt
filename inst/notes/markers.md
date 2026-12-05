@@ -72,7 +72,7 @@ chunk holding 4096 entries. The slots are positional:
 |------|----|-----------|
 | 0 | `@544` | master (whole-file sections) |
 | 1 | `@558` | **the page directory** — `n` is its declared entry count |
-| 2 | `@572` | presentation blocks (display order; no data) |
+| 2 | `@572` | the saved VIEW: two zero-suppressed blocks — an 18-byte header record and one 14-byte record per dimension (row / column / other placement). No data; not read (§D.0a). Absent on 33 of the 34 `02`-generation files |
 | 11 | `@698` | cell-status legend |
 | 12 | `@712` | DQF legend |
 | 20 + (k − 1) | `@824 + 14·(k−1)` | dimension `k` |
@@ -240,11 +240,11 @@ the corpus's master directories name fit (313 `81 02`, 477 `81 01`).
 | block | record | read by |
 |-------|--------|---------|
 | `81 02 <ndim> 52 00` | **82-byte dimension record**: `[u32 count][u16 type][u16 class][u32 flag][char short name 16][char description 50][u32 ?]` — master-directory row [2] | `ivt_f2_dimrec_block()` / `ivt_f2_dimrec_dims()` |
-| `81 01 04 03` (772 bytes) | **title block**: `[char sig 7 = "FACET0<digit>"][char title 255][char source 255][char series 255]` — rows [1] (EN) and [8]/[9] (FR) | `ivt_f2_title_blocks()` |
+| `81 01 04 03` (772 bytes) | **title block**: `[char sig 7 = "FACET0<digit>"][char title 255][char source 255][char series 255]` — one per language; the language table says which | `ivt_f2_title_blocks()` |
 | `81 01 c3 00` (195 bytes) | the `02`-generation title block: `[sig 7][title 60][source 64][series 64]` | `ivt_f2_title_blocks()` |
 | `81 01 20 00` | **the 32-byte table record**, master-directory entry 2 on 192 / 192: `[u16 0][u16 ∈ {0,1,3}][u16 ∈ {0,1,2}][u16 periods/yr][u32 first date][u32 last date][u32 20][u32 periods/yr][u32 ∈ {0,1}][4 zero]` — dates in days since 0000-03-01, `0x7fffffff` = none; set on 19 time-series tables. Field meanings observed, not declared. The old "descriptor signature" `f0 .. .. 80 03` is its mask and first stored byte | `ivt_f2_table_record()`; `metadata$table_record` reports the words verbatim by offset |
 | `81 02 02 00 56 00` | **86-byte doubled-name record**, two per block, EN then FR: `[char short name 18][u16 ? (NOT a language code)][2×u16 ?][8 ?][u16 50][char description 50][2 ?]` | `ivt_f2_namerec()` |
-| `81 02 <n> 00 20 00` | 32-byte records | fit the storage; fields not read |
+| `81 02 <n> 00 20 00` | **the language table**, master-directory entry 7 on 193 / 193: one 32-byte record per language, `[u32 language 1 / 2][u32 master entry of the title block][u32 master entry of the notes / identity text][u32 master entry of a second text (0 = none)][16 zero]`. Two records on 185 files, one (English only) on 8. A title block no record names has no declared language (§D.0a) | `ivt_f2_languages()`; `ivt_f2_language_texts()`, `ivt_f2_declared_title()` |
 
 The text walk of §D reads the same dimension records *without* the mask, which
 is where its special cases came from: a u8-or-u16 count (one u32 whose zero high
@@ -253,6 +253,75 @@ truncated first name copy (a 16-byte field), the double-01 record (count 1,
 type 0, flag 1), and the 2001 "prose bleed" (stale bytes after the name field's
 NUL). `ivt_f2_descriptor()` reads the records first and quietly; §D's walk is
 the loud fallback for a file with no records block.
+
+### D.0a The language table and the saved view (measured 2026-12-04)
+
+**The language table** (master-directory entries 6–8). Entry 6 is
+`04 01 02 00` + two u32, always `7, 8`: an index naming the next two entries.
+Entry 7 is `81 02 <n> 00 20 00`, one 32-byte record per language (all 193
+unpack on an exact fit):
+
+```
+ 0– 3  u32  language: 1 (English), 2 (French)
+ 4– 7  u32  master-directory entry of that language's title block
+ 8–11  u32  master-directory entry of its notes / identity text (`01 01`)
+12–15  u32  master-directory entry of a second text, or 0
+16–31       zero on every record
+```
+
+Record 1 is `1, 0, 3, 4` on all 193 files. Record 2 is `2, 9, 10, 0` (100),
+`2, 9, 11, 10` (42), `2, 9, 10, 11` (36), `2, 9, 0, 0` (5), `2, 9, 0, 10` (1),
+`2, 11, 12, 13` (1, 00060221, whose entries 9 / 10 are a superseded copy).
+Field 2 addresses a title block 378 / 378 times; fields 3 and 4 a `01 01` text
+entry or an unwritten one, never anything else. Eight custom extracts hold one
+record only; four of them (CMHC2016_movers_T1 / T2, CRO0166131_CT1_1,
+EO2654_2011_Van) still list a title block and a text at entries 9 / 10 that
+no language record names.
+
+`ivt_f2_languages()` reads the table (gate: `81 02`, 32-byte records, exact
+fit to the entry, language ids 1 / 2 each at most once, entry numbers inside
+the directory, the title entry written). It is the only source of which block
+or text is which language's: `ivt_f2_declared_title()` takes `en` / `fr` from
+the named title blocks and returns every other title block as `undeclared`
+(`metadata$title_undeclared`); `ivt_f2_language_texts()` lists the named
+`01 01` texts, which the identity and table-footnote readers walk. No
+position rule ("first block English") and no content score stands behind it,
+and a file whose table does not parse reports no declared title or identity.
+The second text is the
+product id on the 1991 exports and a keyword list on the LFHR tables — its
+role is observed, not declared.
+
+Entry 8 is `04 01 <ndim> 00` + one u32 per dimension: 3 on 822 of 834
+dimensions (else 5–27 on three files). Not a member count, a directory length
+or a field count; unexplained.
+
+**The saved view** (slot 2, `@572`): a directory of two zero-suppressed
+blocks, on 160 files (all 159 of the `04` generation, 1 of 34 of the `02`).
+
+```
+block 1  `81 01 12 00`, one 18-byte record
+   0     u8   1 (2 on two LFHR tables)
+   4– 5  u16  100 on 158 files (122, 140 on one each)
+  10     u8   periods per year — equal to the table record's on 160 / 160
+  16     u8   1
+block 2  `81 02 <ndim> 00 0e 00`, one 14-byte record per dimension,
+         in descriptor order (record count == dimension count 160 / 160)
+   4– 5  u16  a width (115 on most)
+   6     u8   0 / 1
+   7     u8   a second width (90 on 681 of 686)
+   9     u8   1 (0 on six)
+  10     u8   placement: 0 = row, 1 = column, 2 = other
+  12–13  u16  order within the placement, from 0
+```
+
+Exactly one row and one column dimension on 158 files, the rest "other" with
+orders a permutation of `0..k-1` (158 / 158); the two `optab` tables nest two
+dimensions on the rows (orders 0, 1) and have no "other". Where a geography is
+declared it is the row on 11 files, the column on 38 and an "other" dimension
+on 82. This is the layout the Beyond 20/20 browser opens the table in — which
+dimension runs down, which across, which are held fixed. The names "row" and
+"column" and the width fields are inferred from the values; nothing in the
+file names them. The order is NOT the Variable List's order (15 of 51).
 
 ## D. Dimension-descriptor signature (9 bytes) — RETIRED 2026-12-03
 

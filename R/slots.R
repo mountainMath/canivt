@@ -36,7 +36,7 @@
 #'   `ptr` addresses a table of u32 chunk offsets, one per 4096 entries.
 #'
 #' The slots have fixed roles (`IVT_SLOT_*` below): the master directory, the
-#' PAGE DIRECTORY, the presentation blocks, the two legends, and one slot per
+#' PAGE DIRECTORY, the saved view, the two legends, and one slot per
 #' dimension. Nothing here is searched for: the page directory is where slot 1
 #' says it is and exactly as long as slot 1 says, and a slot that does not read
 #' as a slot record is an unsupported file, not something to recover by scanning.
@@ -57,7 +57,7 @@ IVT_SLOT_REC       <- 14L    # the slot record size this reader understands
 # Slot roles (0-based slot numbers).
 IVT_SLOT_MASTER  <- 0L       # the master (whole-file section) directory
 IVT_SLOT_PAGES   <- 1L       # the page directory
-IVT_SLOT_VIEW    <- 2L       # presentation blocks (display order; not data)
+IVT_SLOT_VIEW    <- 2L       # the saved view (placement per dimension; not data, not read)
 IVT_SLOT_STATUS  <- 11L      # the cell-status legend
 IVT_SLOT_DQF     <- 12L      # the data-quality-flag legend
 IVT_SLOT_DIM0    <- 20L      # dimension 1; dimension k is slot 19 + k

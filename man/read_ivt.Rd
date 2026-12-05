@@ -48,6 +48,12 @@ the geography type / municipal status (\code{geo_type}, \code{geo_type_abbr}), p
 abbreviation and codes (\code{prov_abbr}, \code{alt_geo_code}, \code{pr_code}), the
 data-quality flag (\code{dqf_code}, with \code{dqf_note} and the table-level
 \code{dqf_legend}), and the total non-response rate (\code{tnr_short_form}).
+\code{metadata$title_en} / \code{title_fr} are the titles of the languages the file
+declares (its language table names each language's title block and notes
+text); a table published in one language has \code{title_fr = NA}.
+\code{metadata$title_undeclared} holds, verbatim, the title of any title block
+the file carries without assigning it a language (\code{character(0)} on almost
+every table).
 \code{metadata$table_record} is the file's 32-byte record about the table as a
 whole, verbatim: one row per stored word (\code{offset}, \code{width} in bytes,
 \code{value}). The file does not name these fields. Over the tables examined,

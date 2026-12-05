@@ -986,13 +986,18 @@ per-caller "re-read relaxed" workaround is gone.
 
 ### Identity via the master directory
 
-The modern tables carry an inline `Product ID: … Title: …` text; the pre-DGUID
-exports store `01 01 <u16 len>`-framed `"<product_id>\r\n<title>"` blobs as
-**master-directory entries** (EN and FR). `ivt_f2_master_identity()`
-(read-f2.R) reads them when the inline text comes up empty (the header
-"title pointers" `@40`/`@48` once used for this are free-list entries, see
-"Header layout map") — this also fills the previously-NA identity on the 1996 and 2016
-`98-400-X` tables. The bare form's first line is taken as a product id only when
+The identity is text: the modern tables write `Product ID: … Title: …
+Universe: …`, the pre-DGUID exports a bare `"<product_id>\r\n<title>"`, both
+as `01 01 <u16 len>`-framed blobs that are **master-directory entries**, one
+set per language. Which entries is declared by the language table (below,
+"Zero-suppressed records"): `ivt_f2_master_identity()` (read-f2.R) reads the
+English record's texts for the id, title and universe and the French record's
+for `title_fr`, in every generation. It used to be a regex over the file's
+first 8,000 bytes with a content-scored scan of the master directory behind
+it; that read a superseded copy of the title out of a released block on one
+extract and missed a text lying past byte 8,000 on two. (The header "title
+pointers" `@40`/`@48` once used for this are free-list entries, see "Header
+layout map".) The bare form's first line is taken as a product id only when
 it is ONE token of at most 40 characters: with the full directory,
 SP3_ZQENRG_EMPLOY1 exposes a `01 01` documentation blob opening
 `"TABLE SUMMARY\r\nQuality of data:"`, a heading, not an identity. Its title
@@ -1073,7 +1078,8 @@ rows [1] and [8]/[9]):
 `sig` is the text `FACET0<digit>`; the digit is a format revision (`FACET04` on
 most files, `01`–`03` on older ones), not a constant to match on.
 `ivt_f2_title_blocks()` reads it; `metadata$title_en` / `title_fr` fall back to
-it where the identity text supplies none.
+the block the language table names for that language where the identity text
+supplies none.
 
 **The table record** — `81 01 20 00`, master-directory entry 2 on all 192
 files: one 32-byte record about the table as a whole (`ivt_f2_table_record()`).
@@ -1099,8 +1105,18 @@ time-series member table. Observed, not declared by name, so
 verbatim — one row per word, keyed by byte offset, no value converted. Nothing
 in the decoder depends on the record.
 
-A fourth shape, `81 02 <n> 00 20 00` (32-byte records, master-directory row
-[6]/[7]), fits the storage rule and is otherwise unread.
+A fourth shape, `81 02 <n> 00 20 00` (master-directory entry 7), is **the
+language table**: one 32-byte record per language, `[u32 language][u32 title
+entry][u32 notes-text entry][u32 second-text entry][16 zero]`, the entry
+numbers indexing the master directory itself (0-based, unwritten entries
+counted). `ivt_f2_languages()` reads it, and it is how the package knows
+which title block is the French one and which text blobs hold which
+language's identity and notes — nothing is paired by position or scored for
+its language. A title block no record names is reported as
+`metadata$title_undeclared`. Fields and corpus counts in `markers.md` §D.0a.
+The slot-2 blocks are records of the same storage: the view the table opens
+in (one 14-byte record per dimension: row, column or other, and its order),
+also §D.0a, not read.
 
 **The doubled-name records** — `81 02 02 00 56 00`: in each dimension's slot
 directory, the dimension's NAME as **two 86-byte records, English then
@@ -1189,7 +1205,7 @@ file it sits at 544. A record describes one block directory:
 `n` 8-byte entries at `ptr` — or, when `chunked` is 1, `ptr` is a table of u32
 chunk offsets and each chunk holds `u32 @20` (4096) entries; the flag is set
 exactly when `n` exceeds the chunk size. Slot 0 is the master directory, slot 1
-**the page directory**, slot 2 presentation blocks, slot 11 the cell-status
+**the page directory**, slot 2 the saved view, slot 11 the cell-status
 legend, slot 12 the DQF legend, slots 20–31 the dimensions. The header offsets
 known individually — `@544`, `@558`, `@572`, `@698`, `@712`, `@824 + 14·(k−1)` —
 are records 0, 1, 2, 11, 12 and 20 + (k − 1) of this one table.

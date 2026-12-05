@@ -47,24 +47,6 @@ ivt_find_member_blocks <- function(raw, search_start, min_records = 3L) {
   blocks
 }
 
-ivt_header_text <- function(raw, n = 8000L) {
-  raw_to_latin1(raw[1:min(n, length(raw))])
-}
-
-ivt_table_info <- function(raw) {
-  head <- ivt_header_text(raw)
-  grab <- function(re) {
-    m <- regmatches(head, regexec(re, head))[[1]]
-    if (length(m) >= 2) trimws(m[2]) else NA_character_
-  }
-  list(
-    product_id = grab("Product ID:\\s*([0-9]+)"),
-    title_en   = grab("Title:\\s*([^\r\n]+)"),
-    title_fr   = grab("Titre\\s*:\\s*([^\r\n]+)"),
-    universe   = grab("Universe:\\s*([^\r\n]+)")
-  )
-}
-
 # A "text byte": printable ASCII, tab/newline/carriage-return, or latin-1
 # accented range. Footnote prose is built only from these; the record framing
 # (`00 01 01 <u16 length>`) always contains a NUL or sub-0x09 control byte, so

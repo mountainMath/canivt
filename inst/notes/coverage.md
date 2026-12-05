@@ -137,8 +137,8 @@ decoded (see below).
 - [x] **Footnotes with scope** (table / dimension / member) — modern framed
   `Footnote N`/`Renvoi N`, legacy `(N) text`, and the numberless all-caps
   `FOOTNOTE:`/`RENVOI :` framing (1981–2016). Identity falls back to the
-  master-directory blobs (`ivt_f2_master_identity()`) when the inline text
-  is absent.
+  master-directory blobs (`ivt_f2_master_identity()`): the texts the language table
+  names, in every generation.
 - [x] **Header layout pointers** (`ivt_f2_header_layout()`), format/version
   indicator, DQF legend, master directory — see the section-pointer table below.
 - [x] **French member labels + French dimension names.** Each dimension's slot
@@ -236,6 +236,41 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   `attributes`: nothing of this bullet remains unsurfaced.) `_Sort`, `_Description`, `_ItemNotes2`, `Order`, `Cansim_sort` — the
   dictionary's system (`_`) and ordering columns.
 
+- [x] **The language table** (master-directory entry 7, `81 02 <n> 00 20 00`)
+  — decoded and READ since 2026-12-04 (`ivt_f2_languages()`, records.R). One
+  32-byte record per language: `[u32 language][u32 title entry][u32 notes-text
+  entry][u32 second-text entry]`, entry numbers into the master directory
+  (193 / 193 fit; field 2 hits a title block 378 / 378). It declares which
+  title block and which text blobs belong to which language, and it is now the
+  ONLY way the package finds them: `title_en` / `title_fr`, the identity text
+  (`ivt_f2_master_identity()`) and the table-scope footnotes
+  (`ivt_f2_table_footnotes()`, `ivt_f2_legacy_footnotes()`, language = the
+  record's) read the entries it names and nothing else. Three rules went with
+  it: "first title block English, second French", the French-content score
+  over the identity blobs, and the regex over the file's first 8,000 bytes
+  (`ivt_table_info()`, deleted). Measured against the previous read over 193
+  files: footnotes and warnings identical on all; identity differs on 6 —
+  `title_fr` is now `NA` on the three single-language extracts where it had
+  been an unnamed second title block (CMHC2016_movers_T2, CRO0166131_CT1_1,
+  EO2654_2011_Van; the block is reported verbatim in
+  `metadata$title_undeclared` instead — French on EO2654, English on the other
+  two); CRO0163850_CT6 / CT7 gain their `Title:` and `Universe:` (the text
+  sits past byte 8,000); and ord-08035_ct1_2021's title is corrected from
+  "(76)" to "(79)" — the old value was a superseded copy in a released block
+  at byte 1,514, and the dimension has 79 members. A file with no parsable
+  language table reports no declared title or identity (none in the corpus);
+  there is no second reader.
+  Master-directory entry 6 (`04 01`, always `7, 8`) indexes it; entry 8 (one
+  u32 per dimension, 3 on 822 of 834) is unexplained. markers.md §D.0a.
+- [~] **The saved view** (slot 2, `@572`) — decoded 2026-12-04, not read. An
+  18-byte header record (a 100 that looks like a zoom, the periods per year)
+  and one 14-byte record per dimension, in descriptor order: placement
+  (0 row / 1 column / 2 other), order within it, two widths. 160 files (not
+  33 of the 34 `02`-generation ones); one row and one column dimension on 158.
+  Presentation only — no cell, label or count depends on it — and the
+  row / column naming is inferred. Not surfaced; `metadata$view` would be the
+  place if it is wanted. markers.md §D.0a.
+
 ## [?] Read structurally but semantics unproven
 
 - [x] Fixed header fields `@4,@8,@12,@16,@20` — **answered** (2026-12-03):
@@ -284,7 +319,8 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   one bit per record byte (markers.md §D.0). What stays `[?]` is inside the
   records: the 32-byte table record's fields (above), the dimension record's last
   u32 and its `class` word (1 on some geographies, 2 on some time dimensions),
-  and the 32- / 86-byte record blocks nothing reads.
+  and the unnamed words of the 86-byte name record. (The 32-byte
+  `81 02 <n> 00 20 00` block is the language table — next section.)
 - [x] What the `b2` trailer / `b3` head bytes *contain* — **answered**
   (2026-07-27): the whole pre-value region is the **index bitmap** of the page's
   trailing cell-status block, one bit per value-width word. It was catalogued
@@ -1529,10 +1565,12 @@ other 21 are the standard storage-order assignment.
 
 For the reference tables (98-10-0241, 98-10-0023, 1003011) ~100 % of
 information-bearing bytes are identified, and the data plus all
-geography/dimension/footnote metadata decode exactly in **both languages**. The
-remaining bit-level gaps are a few small header/marker bytes with inferred
-semantics and the dense value arrays' per-member bitstream coding (whose values
-decode fully via the plain siblings' NA pattern).
+geography/dimension/footnote metadata decode exactly in **both languages**. What
+is left is field MEANING, not unread regions (each listed under `[?]` / `[~]`
+above): the table record's tags, the dimension record's `class` word and last
+u32, the unnamed words of the 86-byte name record, and master-directory
+entry 8. One block is understood but not read: the saved view (`[~]` above). (The "dense value arrays' per-member bitstream coding" once
+listed here was zero-suppressed text chunks, read by slot since 2026-12-03.)
 
 The unified decoder handles arbitrary-dimension tables and spans **1981–2021
 census vintages** plus the non-census survey/Business-Register generations listed

@@ -91,28 +91,30 @@ ivt_zs_u32 <- function(b) sum(b * 256^(0:3))
 #     772 bytes   sig[7]  title[255]  source[255]  series[255]
 #     195 bytes   sig[7]  title[60]   source[64]   series[64]
 #
-# The master directory lists it twice, English first and French second (rows [1]
-# and [8]/[9]).
+# The master directory lists one per language; WHICH entry is which language's
+# is declared by the language table (`ivt_f2_languages()` below), never by the
+# order the blocks come in.
 IVT_TITLE_LAYOUTS <- list(
   `772` = c(7L, 255L, 255L, 255L),
   `195` = c(7L, 60L, 64L, 64L)
 )
 
 # Every title block the master directory lists, in directory order: a list of
-# list(off, signature, title, source, series). Empty when there is no master
+# list(entry, off, signature, title, source, series), `entry` the block's
+# 0-based master-directory entry number. Empty when there is no master
 # directory or it names no title block. Each is accepted only when the block
 # unpacks to end exactly where its directory entry ends.
 ivt_f2_title_blocks <- function(raw)
   ivt_memo(raw, "title_blocks", function() ivt_f2_title_blocks_impl(raw))
 
 ivt_f2_title_blocks_impl <- function(raw) {
-  md <- tryCatch(ivt_f2_master_dir(raw), error = function(e) NULL)
+  md <- tryCatch(ivt_slot_dir(raw, IVT_SLOT_MASTER), error = function(e) NULL)
   out <- list()
   if (is.null(md)) return(out)
   n <- length(raw)
   for (r in seq_len(nrow(md))) {
     off <- as.integer(md[r, "off"]); len <- as.integer(md[r, "len"])
-    if (is.na(off) || is.na(len) || off < 0L || off + 4L > n) next
+    if (is.na(off) || is.na(len) || off < 1L || off + 4L > n) next
     if (raw[off + 1L] != as.raw(0x81) || raw[off + 2L] != as.raw(0x01)) next
     lay <- IVT_TITLE_LAYOUTS[[as.character(rd_u16(raw, off + 2L))]]
     if (is.null(lay)) next
@@ -122,18 +124,109 @@ ivt_f2_title_blocks_impl <- function(raw) {
     f <- vapply(seq_along(lay),
                 function(i) ivt_zs_string(b$m[starts[i]:ends[i], 1L]), "")
     f[!nzchar(f)] <- NA_character_
-    out[[length(out) + 1L]] <- list(off = off, signature = f[1L], title = f[2L],
+    out[[length(out) + 1L]] <- list(entry = r - 1L, off = off,
+                                    signature = f[1L], title = f[2L],
                                     source = f[3L], series = f[4L])
   }
   out
 }
 
-# The table title as the title block declares it: list(en, fr), each NA when the
-# file names no such block. The first block is English, the second French.
+# ---- the language table ------------------------------------------------------
+#
+# Master-directory entry 7 is one `81 02 <n> 20 00` block of 32-byte records,
+# one per LANGUAGE the table is published in (markers.md, D.0a):
+#
+#     bytes  0- 3   u32   language: 1 English, 2 French (the numbering of the
+#                         field dictionary's `lang` tag)
+#     bytes  4- 7   u32   master-directory entry of the language's title block
+#     bytes  8-11   u32   master-directory entry of its notes / identity text
+#     bytes 12-15   u32   master-directory entry of a second text, or 0
+#     bytes 16-31         zero on every corpus record
+#
+# So which title block is the French one, and which text blob carries the
+# French notes, is DECLARED: 193 / 193 corpus files carry the table, 185 with
+# two records and 8 (custom extracts) with the English one only. It replaces
+# "the first title block is English, the second French" and the content score
+# that told the two identity texts apart. A block no record names belongs to no
+# language: four single-language extracts still list a second title block, and
+# one survey file a superseded French copy.
+#
+# A data frame (language = "en" / "fr", title, text, text2 -- 0-based entry
+# numbers, NA for none), one row per record, or NULL when the entry is not such
+# a block, does not unpack on an exact fit, names a language twice or one this
+# reader does not know, or addresses an entry the directory does not hold. There is no second
+# reader behind a NULL: such a file reports no declared title or identity.
+IVT_MASTER_LANGS <- 7L        # 0-based master-directory entry
+IVT_LANGREC_BYTES <- 32L
+IVT_LANG_IDS <- c(en = 1, fr = 2)
+
+ivt_f2_languages <- function(raw)
+  ivt_memo(raw, "languages", function() ivt_f2_languages_impl(raw))
+
+ivt_f2_languages_impl <- function(raw) {
+  md <- tryCatch(ivt_slot_dir(raw, IVT_SLOT_MASTER), error = function(e) NULL)
+  if (is.null(md) || nrow(md) <= IVT_MASTER_LANGS) return(NULL)
+  off <- as.integer(md[IVT_MASTER_LANGS + 1L, "off"])
+  len <- as.integer(md[IVT_MASTER_LANGS + 1L, "len"])
+  if (is.na(off) || off < 1L || off + 6L > length(raw)) return(NULL)
+  if (raw[off + 1L] != as.raw(0x81) || raw[off + 2L] != as.raw(0x02)) return(NULL)
+  b <- ivt_zs_block(raw, off)
+  if (is.null(b) || b$recbytes != IVT_LANGREC_BYTES || b$end != off + len)
+    return(NULL)
+  u32 <- function(i) colSums(b$m[i + 0:3, , drop = FALSE] * 256^(0:3))
+  lang <- u32(1L); title <- u32(5L); text <- u32(9L); text2 <- u32(13L)
+  if (anyDuplicated(lang) || !all(lang %in% IVT_LANG_IDS)) return(NULL)
+  # an entry number must address a WRITTEN entry of this directory, except the
+  # texts, which may name an entry the file left unwritten (no notes)
+  if (any(c(title, text, text2) >= nrow(md)) || any(md[title + 1L, "off"] == 0))
+    return(NULL)
+  none <- function(e) { e[e == 0] <- NA; as.integer(e) }
+  data.frame(language = names(IVT_LANG_IDS)[match(lang, IVT_LANG_IDS)],
+             title = as.integer(title), text = none(text), text2 = none(text2),
+             stringsAsFactors = FALSE)
+}
+
+# The declared text entries of every language, in record order then field order:
+# a data frame (language, entry, off, len) of the WRITTEN `01 01` text blobs the
+# language table names, or NULL. `off` is 0-based, `len` the entry's used length.
+ivt_f2_language_texts <- function(raw) {
+  lt <- ivt_f2_languages(raw)
+  if (is.null(lt)) return(NULL)
+  md <- ivt_slot_dir(raw, IVT_SLOT_MASTER)
+  out <- data.frame(language = rep(lt$language, each = 2L),
+                    entry = as.vector(rbind(lt$text, lt$text2)),
+                    stringsAsFactors = FALSE)
+  out <- out[!is.na(out$entry), , drop = FALSE]
+  out$off <- md[out$entry + 1L, "off"]; out$len <- md[out$entry + 1L, "len"]
+  ok <- out$off > 0 & out$len >= 4 &
+    vapply(seq_len(nrow(out)), function(i) out$off[i] + 2 <= length(raw) &&
+      raw[out$off[i] + 1L] == as.raw(0x01) && raw[out$off[i] + 2L] == as.raw(0x01),
+      NA)
+  out <- out[ok, , drop = FALSE]
+  rownames(out) <- NULL
+  out
+}
+
+# The table title as the title blocks declare it: list(en, fr, undeclared). `en`
+# and `fr` are the titles of the blocks the language table names for English and
+# French (NA where it names none, or there is no language table). `undeclared`
+# holds the title of every title block NO language record names, verbatim --
+# the file states them without saying what language they are in -- less any
+# that only repeats a declared title.
 ivt_f2_declared_title <- function(raw) {
   tb <- ivt_f2_title_blocks(raw)
-  list(en = if (length(tb) >= 1L) tb[[1L]]$title else NA_character_,
-       fr = if (length(tb) >= 2L) tb[[2L]]$title else NA_character_)
+  lt <- ivt_f2_languages(raw)
+  out <- list(en = NA_character_, fr = NA_character_, undeclared = character())
+  if (is.null(lt) || !length(tb)) return(out)
+  entry <- vapply(tb, `[[`, 0L, "entry")
+  title <- vapply(tb, `[[`, "", "title")
+  for (l in c("en", "fr")) {
+    i <- match(lt$title[match(l, lt$language)], entry)
+    if (!is.na(i)) out[[l]] <- title[i]
+  }
+  u <- title[!entry %in% lt$title]
+  out$undeclared <- unique(u[!is.na(u) & !u %in% c(out$en, out$fr)])
+  out
 }
 
 # ---- the dimension records block ---------------------------------------------

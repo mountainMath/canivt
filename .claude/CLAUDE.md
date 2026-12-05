@@ -107,7 +107,7 @@ Key semantics:
 | `decode-f2.R` | presence-bitmap primitives; the grid carries its bit addressing precomputed |
 | `status.R` | the page cell-status tail + the `@698` reason-code legend |
 | `complete.R` | the published table: grid fold, code → `symbol`/`status` factors |
-| `records.R` | zero-suppressed fixed-width records (every `81 01` / `81 02` master-directory block): the title block and the 82-byte dimension records — **the primary descriptor read** |
+| `records.R` | zero-suppressed fixed-width records (every `81 01` / `81 02` master-directory block): the title block, the 82-byte dimension records — **the primary descriptor read** — and **the language table** (`ivt_f2_languages()`), which declares each language's title block and text entries |
 | `fields.R` | **the dimension field dictionary** (a dimension directory is a column store): `ivt_f2_dim_code_slots()` — the `Code` column, **the member declaration** — `ivt_f2_dim_field_labels()` — labels addressed by slot — and `ivt_f2_dim_groups()` — the declared member groups |
 | `dimdir.R` | bilingual labels, dimension names, the `@824` header slot table, count reconcile |
 | `geography.R` | **geography from the dimension's field dictionary**: `ivt_f2_dim_field_table()` (every text column by slot), `ivt_f2_geo_dict()` — the only geography reader |
@@ -277,6 +277,14 @@ and [`coverage.md`](../inst/notes/coverage.md).
 - **The title is the title block's field, not text after a literal**: the
   signature is `FACET0<digit>` (a revision digit), and `metadata$title_en` /
   `title_fr` fall back to the block where the identity text has none.
+- **Which title block and which text is which language's is DECLARED** by the
+  language table (master-directory entry 7, `ivt_f2_languages()`): one 32-byte
+  record per language naming its title block and its notes / identity texts.
+  Titles, identity and table-scope footnotes are read only through it — never
+  "first block English, second French", never a French-content score, never
+  a regex over the file head (all three removed 2026-12-04). A title block no
+  record names is reported verbatim as `metadata$title_undeclared`; a
+  single-language table has `title_fr = NA`.
 - **A dimension is geography only where its own directory declares it**
   (`ivt_f2_geo_dim_index()`, `ivt_f2_dim_geo_declared()`): a geography-only
   dictionary column (identifier, level, geocode, quality flag, non-response

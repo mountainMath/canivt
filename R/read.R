@@ -159,6 +159,12 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   abbreviation and codes (`prov_abbr`, `alt_geo_code`, `pr_code`), the
 #'   data-quality flag (`dqf_code`, with `dqf_note` and the table-level
 #'   `dqf_legend`), and the total non-response rate (`tnr_short_form`).
+#'   `metadata$title_en` / `title_fr` are the titles of the languages the file
+#'   declares (its language table names each language's title block and notes
+#'   text); a table published in one language has `title_fr = NA`.
+#'   `metadata$title_undeclared` holds, verbatim, the title of any title block
+#'   the file carries without assigning it a language (`character(0)` on almost
+#'   every table).
 #'   `metadata$table_record` is the file's 32-byte record about the table as a
 #'   whole, verbatim: one row per stored word (`offset`, `width` in bytes,
 #'   `value`). The file does not name these fields. Over the tables examined,

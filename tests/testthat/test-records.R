@@ -112,3 +112,46 @@ test_that("the bundled table's descriptor and title come from its record blocks"
   expect_identical(d$title, tb[[1L]]$title)
   expect_false(is.na(d$title))
 })
+
+test_that("the language table declares which title block and texts are whose", {
+  f <- system.file("extdata", "98100044.ivt", package = "canivt")
+  skip_if(!nzchar(f))
+  raw <- readBin(f, "raw", file.size(f))
+  lt <- ivt_f2_languages(raw)
+  expect_identical(lt$language, c("en", "fr"))
+  expect_identical(lt$title[1L], 0L)                 # the English record: entry 0
+  tb <- ivt_f2_title_blocks(raw)
+  expect_true(all(lt$title %in% vapply(tb, `[[`, 0L, "entry")))
+  tx <- ivt_f2_language_texts(raw)
+  expect_true(all(c("en", "fr") %in% tx$language))
+  expect_true(all(raw[tx$off + 1L] == as.raw(0x01)))
+  tt <- ivt_f2_declared_title(raw)
+  expect_false(is.na(tt$en)); expect_false(is.na(tt$fr))
+  expect_identical(tt$undeclared, character())
+  m <- ivt_metadata(f)
+  expect_identical(m$product_id, "98100044")
+  expect_false(is.na(m$title_fr))
+  expect_identical(m$title_undeclared, character())
+  fn <- m$footnotes
+  if (length(fn)) expect_true(all(fn$language %in% c("en", "fr")))
+
+  # no language table: nothing is declared, and nothing is guessed
+  md <- ivt_slot_dir(raw, IVT_SLOT_MASTER)
+  bad <- raw
+  bad[md[IVT_MASTER_LANGS + 1L, "off"] + 2L] <- as.raw(0x01)     # not an `81 02` block
+  expect_null(ivt_f2_languages(bad))
+  expect_null(ivt_f2_master_identity(bad))
+  expect_true(is.na(ivt_f2_declared_title(bad)$fr))
+  expect_identical(ivt_f2_table_footnotes(bad), list())
+})
+
+test_that("a title block no language record names is reported undeclared", {
+  f <- locate_sample_ivt("", "EO2654_2011_Van", "EO2654_2011_Van.ivt")
+  skip_if(!nzchar(f) || !grepl("EO2654", f))
+  raw <- readBin(f, "raw", file.size(f))
+  expect_identical(ivt_f2_languages(raw)$language, "en")
+  expect_gte(length(ivt_f2_title_blocks(raw)), 2L)
+  m <- ivt_metadata(f)
+  expect_true(is.na(m$title_fr))
+  expect_length(m$title_undeclared, 1L)
+})

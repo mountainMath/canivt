@@ -1,3 +1,18 @@
+# canivt (development version)
+
+* **Titles, identity and table footnotes are read through the file's language
+  table.** Each table carries one record per language it is published in,
+  naming that language's title block and its notes / identity texts; the
+  readers now follow it instead of assuming "first title block English, second
+  French", scoring the identity texts for French, or searching the first 8,000
+  bytes of the file for `Title:`. Visible changes, over the 193 corpus tables:
+  `title_fr` is `NA` on three single-language custom extracts where it used to
+  hold a second title block the file assigns to no language — that block is
+  reported verbatim in the new `metadata$title_undeclared` (and in
+  `table_info.csv`); two extracts gain their `title_en` / `universe` from an
+  identity text lying deeper in the file; and one extract's title is corrected
+  (the old read picked up a superseded copy). Footnotes are unchanged.
+
 # canivt 0.6.0
 
 * **The fallback count recoveries and label scans are removed.** Member

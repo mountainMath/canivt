@@ -836,21 +836,23 @@ ivt_f2_dir_footnotes <- function(raw, dim_names = NULL) {
 # marker sits mid-blob (after the "Product ID / Title / Footnotes :" preamble), so
 # it is located by a numbered-marker regex (which ignores the bare "Footnotes :"
 # section header that empty-note tables still carry). scope = "table", with no
-# dimension / member. Returns list() when the table carries none.
+# dimension / member. Only the text entries the LANGUAGE TABLE names are read
+# (`ivt_f2_language_texts()`, records.R), and a note's language is its record's.
+# Returns list() when the table carries none.
 ivt_f2_table_footnotes <- function(raw) {
-  md <- ivt_f2_master_dir(raw)
-  if (is.null(md)) return(list())
+  lt <- ivt_f2_language_texts(raw)
+  if (is.null(lt)) return(list())
   marker <- "(Footnote|Renvoi)[[:space:]]*([0-9]+)[[:space:]]*[\r\n]"
   out <- list()
-  for (r in seq_len(nrow(md))) {
-    off <- md[r, "off"]; len <- md[r, "len"]
+  for (r in seq_len(nrow(lt))) {
+    off <- lt$off[r]; len <- lt$len[r]
     if (len < 24L || off + len > length(raw)) next
     txt <- raw_to_latin1(raw[(off + 1L):(off + len)])
     m <- gregexpr(marker, txt, perl = TRUE)[[1]]
     if (m[1] == -1L) next
     starts <- as.integer(m); ml <- attr(m, "match.length")
     for (i in seq_along(starts)) {
-      lang <- if (substr(txt, starts[i], starts[i] + 7L) == "Footnote") "en" else "fr"
+      lang <- lt$language[r]            # the record's language, not the marker word
       body_start <- starts[i] + ml[i]
       body_end <- if (i < length(starts)) starts[i + 1L] - 1L else nchar(txt)
       body <- trimws(gsub("[[:space:]]+", " ",

@@ -265,9 +265,12 @@ ivt_write_metadata <- function(x, dir = NULL) {
   if (!is.null(meta$table_record) && nrow(meta$table_record))
     wr(meta$table_record, "table_record.csv")
 
-  wr(data.frame(field = c("product_id", "title_en", "title_fr", "universe"),
+  # a title block no language record names is written too, one row each
+  und <- as.character(meta$title_undeclared)
+  wr(data.frame(field = c("product_id", "title_en", "title_fr", "universe",
+                          rep("title_undeclared", length(und))),
                 value = c(meta$product_id, meta$title_en, meta$title_fr,
-                          meta$universe)),
+                          meta$universe, und)),
      "table_info.csv")
   invisible(dir)
 }

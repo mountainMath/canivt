@@ -244,52 +244,58 @@ ivt_f2_dimensions <- function(raw) {
   })
 }
 
-# Identity read from the MASTER directory (dimdir.R) when the header carries no
-# inline "Product ID:" text: the pre-DGUID exports store
-# `01 01 <u16 len>`-framed "<product_id>\r\n<title>" blobs as master-directory
-# entries (EN and FR -- entries 4 and 11 on 97-570-X1981004). (These were once
-# read through "title pointers" at header `@40` / `@48`; those are free-list
-# entries -- `slots.R` -- and held a released copy of the same text only on a
-# file never edited after its first write.) Candidates are the multi-line framed text entries whose
-# first line is short (the product id); EN vs FR by `ivt_f2_frscore()` on the
-# title line. Returns list(product_id, title_en, title_fr, universe), or NULL when the
-# master directory is absent or lists no identity blob.
+# The table's identity -- product id, title in both languages, universe -- from
+# the text blobs the LANGUAGE TABLE names (`ivt_f2_languages()`, records.R): the
+# English record's texts give the English fields, the French record's the French
+# title. Nothing is searched for outside those entries and no text is scored for
+# its language. (This replaces a regex over the first 8,000 bytes of the file
+# and, for the older exports, a content score that told the English identity
+# blob from the French one.)
+#
+# Three shapes of text exist, all read here:
+#   * labelled, inline -- "Product ID: <digits>", "Title: <title>",
+#     "Universe: <universe>" (French "Titre : <titre>"); the `02 00 20 00`
+#     survey blob is the same with the value on the next line
+#     ("Title:\r\n<title>\r\nSource:\r\n<source>");
+#   * bare -- "<product_id>\r\n<title>": a first line that is ONE token of at
+#     most 40 characters is the id, the next line the title (the 1981 / 1991
+#     exports). A first line with a space is a heading, not an id
+#     ("TABLE SUMMARY\r\nQuality of data:" on SP3_ZQENRG_EMPLOY1).
+# Returns list(product_id, title_en, title_fr, universe), each NA where the
+# declared texts do not state it; NULL when the file has no language table.
 ivt_f2_master_identity <- function(raw) {
-  md <- ivt_f2_master_dir(raw)
-  if (is.null(md)) return(NULL)
-  cand <- list()
-  for (r in seq_len(nrow(md))) {
-    off <- md[r, "off"]; len <- md[r, "len"]
-    if (len < 12L || off + 4L > length(raw)) next
-    if (as.integer(raw[off + 1L]) != 0x01L ||
-        as.integer(raw[off + 2L]) != 0x01L) next
-    tl <- rd_u16(raw, off + 2L)
-    if (is.na(tl) || tl < 8L || off + 4L + tl > length(raw)) next
-    t <- raw_to_latin1(raw[(off + 5L):(off + 4L + tl)])
+  lt <- ivt_f2_language_texts(raw)
+  if (is.null(lt)) return(NULL)
+  out <- list(product_id = NA_character_, title_en = NA_character_,
+              title_fr = NA_character_, universe = NA_character_)
+  grab <- function(t, re) {
+    m <- regmatches(t, regexec(re, t))[[1]]
+    if (length(m) >= 2L && nzchar(trimws(m[2L]))) trimws(m[2L]) else NA_character_
+  }
+  bare <- function(t) {
     p <- trimws(strsplit(t, "\r\n", fixed = TRUE)[[1]])
     p <- p[nzchar(p)]
-    if (length(p) < 2L) next
-    # Two shapes: the 1981 profile blob is a bare "<product_id>\r\n<title>" (short
-    # first line = the id); the `02 00 20 00` survey blob is LABELLED
-    # "Title:\r\n<title>\r\nSource:\r\n<source>" -- the "Title:"/"Titre:" line is a
-    # label, NOT a product id (there is none), so drop it and keep the next line as
-    # the title.
-    if (grepl("^(Title|Titre)\\s*:?$", p[1L], ignore.case = TRUE)) {
-      cand[[length(cand) + 1L]] <- c(NA_character_, p[2L])
-    } else if (nchar(p[1L]) <= 40L && !grepl("[[:space:]]", p[1L])) {
-      # a product id is ONE token ("97-570-X1981004", "93-337-X"); a first line
-      # with a space is a heading, e.g. the "TABLE SUMMARY\r\nQuality of data:"
-      # documentation blob of SP3_ZQENRG_EMPLOY1, which the title block names
-      cand[[length(cand) + 1L]] <- c(p[1L], p[2L])
+    if (length(p) >= 2L && nchar(p[1L]) <= 40L && !grepl("[[:space:]]", p[1L]) &&
+        !grepl("^(Title|Titre)\\s*:?$", p[1L], ignore.case = TRUE)) p[1:2]
+    else NULL
+  }
+  set <- function(k, v) if (is.na(out[[k]]) && !is.na(v)) out[[k]] <<- v
+  for (i in seq_len(nrow(lt))) {
+    if (lt$len[i] < 5) next
+    t <- raw_to_latin1(raw[(lt$off[i] + 5L):(lt$off[i] + lt$len[i])])
+    if (lt$language[i] == "en") {
+      id <- grab(t, "Product ID:\\s*([0-9]+)")
+      ti <- grab(t, "Title:\\s*([^\r\n]+)")
+      set("universe", grab(t, "Universe:\\s*([^\r\n]+)"))
+      if (is.na(id) && is.na(ti) && !is.null(b <- bare(t))) { id <- b[1L]; ti <- b[2L] }
+      set("product_id", id); set("title_en", ti)
+    } else {
+      ti <- grab(t, "Titre\\s*:\\s*([^\r\n]+)")
+      if (is.na(ti) && !is.null(b <- bare(t))) ti <- b[2L]
+      set("title_fr", ti)
     }
   }
-  if (!length(cand)) return(NULL)
-  sc <- vapply(cand, function(p) ivt_f2_frscore(p[2]), 0)
-  en <- cand[[which.min(sc)]]
-  fr <- if (length(cand) > 1L) cand[[which.max(sc)]] else NULL
-  list(product_id = en[1], title_en = en[2],
-       title_fr = if (!is.null(fr) && !identical(fr, en)) fr[2] else NA_character_,
-       universe = NA_character_)
+  out
 }
 
 # Footnotes for the legacy format. Unlike the modern framed "Footnote N" / "Renvoi
@@ -297,20 +303,23 @@ ivt_f2_master_identity <- function(raw) {
 # with sections; the footnotes are "(N) <text>" lines under a "Footnotes" section
 # header ("Footnote(s)" on the 1991 profile exports), ending at the next section
 # header ("Abbreviations"). The blob is a
-# MASTER-directory entry (dimdir.R), found by its section header among the
-# directory's own text entries, largest first (the two big entries are the EN /
-# FR notes blobs) -- never a raw byte window, and never through the header's
-# first table (the free list, `slots.R`). No such entry: no legacy footnotes.
+# MASTER-directory entry the language table names (`ivt_f2_language_texts()`,
+# records.R), recognised by its section header and tagged with that record's
+# language -- never a raw byte window, never an entry no language names, and
+# never through the header's first table (the free list, `slots.R`). No such
+# entry: no legacy footnotes.
 # Validated against 1003011 (40 footnotes, 1..40).
 ivt_f2_legacy_footnotes <- function(raw) {
-  span <- NULL
-  md <- ivt_f2_master_dir(raw)
-  if (is.null(md)) return(list())
-  for (r in order(md[, "len"], decreasing = TRUE)) {
-    off <- md[r, "off"]; ln <- md[r, "len"]
+  span <- NULL; lang <- NA_character_
+  lt <- ivt_f2_language_texts(raw)
+  if (is.null(lt)) return(list())
+  for (r in seq_len(nrow(lt))) {
+    off <- lt$off[r]; ln <- lt$len[r]
     if (ln < 64L || off + ln > length(raw)) next
     txt <- raw_to_latin1(raw[(off + 1L):(off + ln)])
-    if (grepl("(^|\r\n)Footnote(s|\\(s\\))\r\n", txt)) { span <- c(off + 1L, off + ln); break }
+    if (grepl("(^|\r\n)Footnote(s|\\(s\\))\r\n", txt)) {
+      span <- c(off + 1L, off + ln); lang <- lt$language[r]; break
+    }
   }
   if (is.null(span)) return(list())
   lines <- strsplit(raw_to_latin1(raw[span[1]:span[2]]), "\r\n", fixed = TRUE)[[1]]
@@ -325,7 +334,7 @@ ivt_f2_legacy_footnotes <- function(raw) {
     if (!nzchar(L)) next
     m <- regmatches(L, regexec("^\\(([0-9]+)\\)\\s*(.*)$", L))[[1]]
     if (length(m) != 3L) break             # reached the next section header
-    out[[length(out) + 1L]] <- list(language = "en",
+    out[[length(out) + 1L]] <- list(language = lang,
                                     number = as.integer(m[2]), text = trimws(m[3]))
   }
   out
@@ -419,36 +428,24 @@ ivt_geo_col_order <- function(nms)
 # `geographies` is a uniform list with `member_id`, an optional `geo_name`, and an
 # optional `geo_uid` (the DGUID, or the bare GEOUID for pre-DGUID tables).
 ivt_f2_metadata <- function(raw, dir = NULL) {
-  # The older `02 00 20 00` survey generation carries no reliable inline identity
-  # text (its `ivt_header_text()` scan hits binary and `ivt_table_info()` returns
-  # garbage); identity lives ONLY in the master-directory "Title:" blob, resolved
-  # in the fallback below. Skip the inline readers for it.
-  gen02 <- length(raw) >= 1L && as.integer(raw[1L]) == 2L
-  info <- if (gen02) list(product_id = NA_character_, title_en = NA_character_,
-                          title_fr = NA_character_, universe = NA_character_)
-          else ivt_table_info(raw)
-  if (is.na(info$product_id) && is.na(info$title_en)) {
-    # the 1981 profile vintage AND the 02-gen survey files store identity as
-    # master-directory text blobs; `ivt_f2_master_identity()` handles both the
-    # bare "<product_id>\r\n<title>" (1981) and the labelled
-    # "Title:\r\n<title>\r\nSource:\r\n<source>" (02-gen) shapes.
-    mi <- ivt_f2_master_identity(raw)
-    if (!is.null(mi)) info <- mi
-  }
-  # The title block (records.R) declares the table title in both languages on
-  # every file whose master directory names one; it fills what the identity text
-  # did not supply (custom extracts, Business Patterns, the survey generations).
-  # An identity "title" that is empty or holds control bytes is not a title: the
-  # inline scan ran into binary (a Business-Patterns header has no identity
-  # text at all). Drop it so the declared one can stand.
+  # Identity comes from the text blobs the language table names, in every
+  # generation (`ivt_f2_master_identity()`); a file without one states none.
+  info <- ivt_f2_master_identity(raw)
+  if (is.null(info))
+    info <- list(product_id = NA_character_, title_en = NA_character_,
+                 title_fr = NA_character_, universe = NA_character_)
+  # The title blocks (records.R) declare the table title per language; they fill
+  # what the identity text did not supply (custom extracts, Business Patterns,
+  # the survey generations). An identity "title" that is empty or holds control
+  # bytes is not a title. Drop it so the declared one can stand.
   for (k in c("title_en", "title_fr")) {
     t <- info[[k]]
     if (!is.null(t) && !is.na(t) &&
         (!nzchar(trimws(t)) || grepl("[\001-\010\016-\037]", t, useBytes = TRUE)))
       info[[k]] <- NA_character_
   }
+  tt <- ivt_f2_declared_title(raw)
   if (is.na(info$title_en) || is.na(info$title_fr)) {
-    tt <- ivt_f2_declared_title(raw)
     if (is.na(info$title_en)) info$title_en <- tt$en
     if (is.na(info$title_fr) && !identical(tt$fr, info$title_en))
       info$title_fr <- tt$fr
@@ -550,6 +547,9 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
     title_en          = info$title_en,
     title_fr          = info$title_fr,
     universe          = info$universe,
+    # titles of title blocks no language record names: stated by the file, in a
+    # language it does not declare (character(0) on all but a few extracts)
+    title_undeclared  = setdiff(tt$undeclared, c(info$title_en, info$title_fr)),
     dimensions        = dims,                                  # uniform per-dim model
     dimension_names   = vapply(dims, `[[`, "", "name"),
     dimension_names_fr = vapply(dims, function(d)
