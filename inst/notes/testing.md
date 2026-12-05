@@ -29,7 +29,7 @@ Three ledgers, three different contracts, plus the geography snapshot:
 | `fixtures/corpus-ledger.csv` | `test-corpus.R` | per table: the `ivt_is_supported()` verdict, strict-mode cleanliness, the exact non-zero cell count | — |
 | `fixtures/status-ledger.csv` | `test-status.R` | the cell-status tail per table; `unreadable` / `contradictory` are the two columns that must never move | `dev/msweep.R` |
 | `fixtures/complete-ledger.csv` | `test-complete.R`, `test-stream.R` | the **fold**: grid size `prod(counts)` for all 193 tables (read off the layout, so it is checked even where the table is too big to complete under the sweep budget) and, for the 143 under it, `rows`/`stored`/`zeros`/`flagged`/`symbolled`/`vsum` | `dev/csweep.R` |
-| `fixtures/geo-snapshot.csv` | `test-geo-snapshot.R` | per table: an md5 of a canonical text dump of the geography frame (`metadata$geographies`' read), plus the distinct `canivt_*` warning classes it raises. Not `rlang::hash()`: R's serialization is only reproducible within one R version, and the 4.6.2 upgrade moved every hash with no change to the read (#8) | `geo_snapshot_regen()` (foot of the test file), only after reviewing the change |
+| `fixtures/geo-snapshot.csv` | `test-geo-snapshot.R` | per table: an md5 of a canonical text dump of the geography frame (`ivt_f2_geo_read()`, what `metadata$geographies` is packed from) in `hash`, plus the distinct `canivt_*` warning classes it raises in `warnings`. Not `rlang::hash()`: R's serialization is only reproducible within one R version, and the 4.6.2 upgrade moved every hash with no change to the read (#8) | `geo_snapshot_regen()` (foot of the test file), only after reviewing the change |
 
 Notes on what each contract is protecting:
 

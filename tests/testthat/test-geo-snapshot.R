@@ -57,8 +57,8 @@ for (i in seq_len(nrow(geo_snap_fixture))) {
       expect_null(p$error)
       got <- p$digest
 
-      expect_identical(got$light_hash, row$light_hash)
-      expect_identical(geo_snap_nastr(got$light_warnings), geo_snap_nastr(row$light_warnings))
+      expect_identical(got$hash, row$hash)
+      expect_identical(geo_snap_nastr(got$warnings), geo_snap_nastr(row$warnings))
     })
   })
 }
@@ -88,7 +88,7 @@ geo_snapshot_regen <- function(
     d <- geo_snap_digest(geo_snap_one(raw))
     rm(raw); gc(verbose = FALSE)
     data.frame(key = key, n_geo = d$n_geo,
-               light_hash = d$light_hash, light_warnings = d$light_warnings,
+               hash = d$hash, warnings = d$warnings,
                stringsAsFactors = FALSE)
   }
   rows <- ivt_test_pmap(ledger$key, one)

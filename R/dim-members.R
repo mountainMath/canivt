@@ -1,4 +1,5 @@
-# Unified per-dimension member reader (PROTOTYPE, refactor-plan.md section 8 exploration).
+# Positional per-dimension member reader: the fallback behind the slot-addressed
+# dictionary read (`fields.R`), for a dimension whose label read declines.
 #
 # The insight behind this file: EVERY dimension -- geography AND data -- stores its
 # codebook the same way (dimdir.R): a `81 02 <nfields> 00` field dictionary naming

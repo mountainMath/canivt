@@ -1599,16 +1599,17 @@ pow-2-padded window count). Viewer-validated: all 5,989 geography members in
 order, 1,264/1,264 sampled cells exact (incl. the 2048/2049 and 4096/4097
 window boundaries and member 5,989), absent cells render 0.
 
-#### Metadata-driven geography parser (`ivt_f2_geographies()`)
+#### The geography read is checked against the declared count
 
-Because the dimension record declares the geography **count**
-(`ivt_f2_geo_count()`), the two codebook parsers are consolidated
-behind one entry point: `ivt_f2_geographies()` dispatches to the DGUID attribute
-parser or the inline parser, returns a uniform table led by `member_id`,
-`geo_name`, `geo_uid` (DGUID or GEOUID), and validates the decoded row count
-against the header via `ivt_f2_check_geo_count()` — so a dropped/duplicated codebook
-chunk is caught against the file's own declared count rather than trusted blindly.
-`ivt_tidy()` and the metadata both key geography on the unified `geo_uid`.
+The dimension record declares the geography **count** (`ivt_f2_geo_count()`),
+and there is one geography reader for every vintage: `ivt_f2_geo_read()`
+returns the dimension's field-dictionary columns (`ivt_f2_geo_dict()`, see
+"Geography is a dimension" above) only when their row count equals it, and
+`ivt_f2_check_geo_count()` reports a mismatch — so a dropped or duplicated
+codebook chunk is caught against the file's own count rather than trusted.
+`ivt_tidy()` and the metadata both key geography on `geo_uid`. (Until
+2026-12-03 a DGUID attribute parser and an inline parser were dispatched here
+behind `ivt_f2_geographies()`; both are gone.)
 
 #### How much of the 2021 code carries over (geography)
 

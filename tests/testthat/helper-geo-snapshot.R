@@ -1,7 +1,7 @@
 # Geo snapshot harness -- shared capture logic.
 #
-# Captures a stable digest of the geography read (`ivt_f2_geo_light()`, the
-# default `metadata$geographies` path) plus the exact set + order of canivt_*
+# Captures a stable digest of the geography read (`ivt_f2_geo_read()`, the
+# `metadata$geographies` path) plus the exact set + order of canivt_*
 # warnings it emits, so `test-geo-snapshot.R` (opt-in, like the corpus ledger)
 # can assert the read never drifts. It is also the source of truth for
 # regenerating the fixture (the regen block at the foot of the test file).
@@ -42,7 +42,7 @@ geo_snap_one <- function(raw) {
   # the memoized descriptor compute REPLAYS them inside the read below.
   n_geo <- suppressWarnings(
     tryCatch(ivt_f2_geo_count(raw), error = function(e) NA_integer_))
-  list(n_geo = n_geo, light = geo_snap_capture(ivt_f2_geo_light(raw, n_geo)))
+  list(n_geo = n_geo, read = geo_snap_capture(ivt_f2_geo_read(raw)))
 }
 
 # A canonical TEXT form of a read's returned value, hashed with md5. Not
@@ -86,7 +86,7 @@ geo_snap_hash <- function(x) {
 # of the read's returned value + the DISTINCT warning classes (first-appearance
 # order).
 #
-# Warnings are deduplicated deliberately: a memoized compute (§3) REPLAYS its
+# Warnings are deduplicated deliberately: a memoized compute (`memo.R`) REPLAYS its
 # recorded warnings on every cache hit, so the raw multiset counts how many times
 # a path touched the memo -- an implementation artifact that shifts with benign
 # structural refactors. The invariant the harness pins is WHICH fallback classes
@@ -95,7 +95,7 @@ geo_snap_hash <- function(x) {
 geo_snap_digest <- function(one) {
   list(
     n_geo          = one$n_geo,
-    light_hash     = geo_snap_hash(one$light$value),
-    light_warnings = paste(unique(one$light$warnings), collapse = "|")
+    hash     = geo_snap_hash(one$read$value),
+    warnings = paste(unique(one$read$warnings), collapse = "|")
   )
 }

@@ -462,7 +462,7 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
   if (!is.na(n_geo) && n_geo == 0L) {
     g <- list()
   } else {
-    g <- ivt_f2_geo_light(raw, n_geo)
+    g <- ivt_f2_geo_read(raw)
     g <- ivt_f2_geo_fill_label(g)
     g <- ivt_f2_flag_dqf_note_truncation(g)
     ivt_f2_check_geo_count(raw, length(g$geo_uid))

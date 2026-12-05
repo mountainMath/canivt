@@ -135,7 +135,7 @@ ivt_f2_dim_name_fr_marker <- function(raw, en_name) {
 #       popcount == the records-region byte length + 1, i.e. it is a per-BYTE map
 #       of the packed records region, not a per-member one -- so it cannot supply
 #       member positions and the sibling NA pattern is the right alignment (see
-#       refactor-plan.md section 6.1). The one-byte marker before the records is
+#       decode-history.md, "The 2026-07 consolidation plan", section 6.1). The one-byte marker before the records is
 #       0x80/0x01 (modern chunked tables), 0x10 (the `02 00 20 00` survey
 #       generation) or 0x20 (the `04`-gen long-time-series survey lineage);
 #       semantics unknown, all observed.
@@ -199,6 +199,8 @@ ivt_f2_dir_entry_members <- function(raw, off, len) {
   list(values = vals[seq_len(k)], dense = TRUE)
 }
 
+# The geography members as a list of per-member columns (no `member_id`;
+# all-NA columns are dropped when packed into `metadata$geographies`), or NULL.
 ivt_f2_geo_read <- function(raw) {
   n_geo <- ivt_f2_geo_count(raw)
   # 0. THE DECLARED READ: the geography dimension's field dictionary names every
@@ -206,7 +208,8 @@ ivt_f2_geo_read <- function(raw) {
   #    (`ivt_f2_geo_dict()`, geography.R). Everything below is the loud report
   #    for a file whose dictionary does not parse.
   g <- ivt_f2_geo_dict(raw)
-  if (!is.null(g) && (is.na(n_geo) || nrow(g) == n_geo)) return(g)
+  if (!is.null(g) && (is.na(n_geo) || nrow(g) == n_geo))
+    return(as.list(g[setdiff(names(g), "member_id")]))
   # No geography dimension: nothing to read, and nothing to report.
   if (isTRUE(n_geo == 0L)) return(NULL)
   # A dictionary that does not parse leaves the members unlabelled, loudly. It
@@ -241,14 +244,6 @@ ivt_f2_geo_field_role <- function(field) {
     else if (grepl("GNR|TGN|TNR", u)) "tnr_short_form"
     else NA_character_
   }, character(1), USE.NAMES = FALSE)
-}
-
-ivt_f2_geo_light <- function(raw, n_geo) {
-  g <- ivt_f2_geo_read(raw)
-  # the metadata contract: a list of per-member columns (all-NA columns dropped
-  # downstream when packed into metadata$geographies), without `member_id`.
-  if (is.data.frame(g)) g <- as.list(g[setdiff(names(g), "member_id")])
-  g
 }
 
 # Extract the contiguous run of `[len][ascii-digits]` Pascal records that a
@@ -400,14 +395,11 @@ ivt_f2_frscore <- function(v) {
 # one shared implementation of the idiom formerly inlined at every
 # language-pair site. Returns list(en, fr, en_first).
 #
-# LOUDNESS PHILOSOPHY (refactor-plan.md section 5.3). Content scoring is the PRIMARY,
-# correct language decider for the geography per-group paths (`geo_attrs_dir`,
-# `geo_names`, `geo_root_dir`, `dqf_legend`) and is SILENT there by design: the
-# physical block language order is not fixed per file -- most groups are EN-first
-# but the geography root group is FR-first -- so there is no schema-declared order
-# to prefer and nothing to warn about; frscore is the read, not a fallback from
-# one. (The data-dimension label path does not score content: its columns
-# carry `lang` tags, and untagged runs are reported in directory order.)
+# Content scoring is SILENT by design where it is the read rather than a
+# fallback from one: the quality-flag legend's EN/FR pairs (`ivt_f2_dqf_legend()`)
+# carry no language tag and no fixed order. (The data-dimension label path does
+# not score content: its columns carry `lang` tags, and untagged runs are
+# reported in directory order.)
 ivt_f2_pick_en <- function(a, b) {
   d <- which(!is.na(a) & !is.na(b) & a != b)
   en_first <- ivt_f2_frscore(a[d]) <= ivt_f2_frscore(b[d])

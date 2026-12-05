@@ -537,8 +537,8 @@ dimension-attributed and small family-1 metadata ~5× faster.
   `[u32 dir_ptr][u32 ?][u32 n_entries][2B]`. `dir_ptr` points at that dimension's
   block directory (`[u32 off][u16 len][u16 len]` entries), directly or — for the
   big chunked geography directories (98-10-0023: 6,244 entries) — via a small
-  struct whose first u32 is the directory (the two indirection depths
-  `ivt_f2_geo_block_dir()` implements). `n_entries` matches the decoded count (up
+  struct whose first u32 is the directory (the chunked form `ivt_slot_dir()`
+  reads). `n_entries` matches the decoded count (up
   to 2 null slots).
 - Each **dimension directory lists that dimension's complete codebook in logical
   order**: dictionary/schema block, member-id table, ordinals, the `81 02 02 00`
@@ -906,6 +906,10 @@ since been onboarded (2026-07-26) and the refusal ledger is now empty — see
 
 ## [x] The 256-geography cap — the descriptor record is a count oracle (2026-07-25)
 
+> Superseded 2026-12-03 / 12-04: the functions named in this section are
+> gone — the page directory, the member counts and the slots are declared reads
+> ("The declared container", below). Kept as the record of the measurement.
+
 The header-harvest sweep flagged two 2001 census tables reporting **exactly 256
 geographies** — a suspicious number, and it was: 256 is the codebook's
 **chunk size**, not a count.
@@ -948,6 +952,10 @@ chunks.
 | `pid59227` | 53,483 geo × 4 tenure × 9 period of construction × 4 condition | 2,334,008 | Canada == Σ 13 provinces: **all 144** dimension combinations residual ≡ 0 mod 5, range ±20, mean −0.4; over the 288 CDs all 144 likewise ≡ 0 mod 5, range ±85. Each dimension's Total == Σ its members with max deviation 25/40/20 — random rounding across the whole 4-dimensional nesting, which an incorrect layout cannot produce |
 
 ## [x] Sparse directories, and the container as the THIRD count witness (2026-07-26)
+
+> Superseded 2026-12-03 / 12-04: the functions named in this section are
+> gone — the page directory, the member counts and the slots are declared reads
+> ("The declared container", below). Kept as the record of the measurement.
 
 The Business-Register cluster that had been ledgered "sparse / over-walked
 directory" is not sparse in any new sense. The page directory allocates
@@ -1029,6 +1037,10 @@ metadata-driven:
   columns.
 
 ## [x] A directory base may open with UNWRITTEN entries (2026-07-26)
+
+> Superseded 2026-12-03 / 12-04: the functions named in this section are
+> gone — the page directory, the member counts and the slots are declared reads
+> ("The declared container", below). Kept as the record of the measurement.
 
 The `@558` header pointer was blamed for two LFHR tables that would not decode
 (`SP3_C2YSID_Table-080`, `SP3_NAZQV2_Table-210`, ledgered guards since
@@ -1429,6 +1441,10 @@ empty-geography tolerance, ragged residues, the blank-page stubs and the
 single-outer-member decline.
 
 ## [x] Blank pages and SPARSE industry slots — the last guard closed (2026-07-26)
+
+> Superseded 2026-12-03 / 12-04: the functions named in this section are
+> gone — the page directory, the member counts and the slots are declared reads
+> ("The declared container", below). Kept as the record of the measurement.
 
 `SP_FPBMMO_PRVNAIC1dec1998` (Business Register, provincial NAICS-1, December 1998)
 was the corpus's last `supported = FALSE` row. **Onboarded at 2,814 cells**; the

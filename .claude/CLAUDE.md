@@ -20,7 +20,7 @@ test suite has not seen, and warn loudly on every fallback.
 | [`decode-history.md`](../inst/notes/decode-history.md) | narrative changelog: how each table was cracked, per-table validation records, invariant derivations. Consult for the *why*. |
 | [`testing.md`](../inst/notes/testing.md) | dev workflow: sample files, the three corpus ledgers, the parallel suite. |
 | [`unsupported-formats.md`](../inst/notes/unsupported-formats.md) | the UNSUPPORTED ledger: what the gate refuses and why. |
-| [`refactor-plan.md`](../inst/notes/refactor-plan.md) | consolidation backlog (open items only). |
+| [`refactor-plan.md`](../inst/notes/refactor-plan.md) | what the consolidation removed and kept (nothing open; the 2026-07 plan is archived in `decode-history.md`). |
 | [`onboarding-backlog.md`](../inst/notes/onboarding-backlog.md) | the repeatable per-table onboarding recipe. |
 
 ## What works today
