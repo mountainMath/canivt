@@ -26,7 +26,8 @@ own `[~]` / `[?]` / `[ ]` bullet below. **Keep this table in step with them.**
 | **Saved view** | slot 2 (`@572`), 160 files | Decoded 2026-12-04, not read. 18-byte header + one 14-byte record per dimension: placement (0 row / 1 column / 2 other), order, two widths | **Some** — the publisher's own row / column layout, e.g. for a default pivot. Presentation only; row / column naming is inferred. `metadata$view` would be the place |
 | **Group `kind`** | member-group blocks (99 dimensions / 42 tables) | Surfaced verbatim. Observed: 1 = exact sum of members (33 dimensions, 8.2 M cells), 9 = group holds its own values. Never used as arithmetic | **Some** — a validation identity. Observed, not declared |
 | **Dimension record `class` word** | 82-byte dimension record | Identified 2026-12-05, not read: the dimension's kind — 2 on exactly the 19 time dimensions, 1 on 14 regional dimensions of survey extracts, 0 otherwise | No — the `Time` column already declares a time dimension; 1 is set on 2 of 134 geographies |
-| **Dimension record flag** | 82-byte dimension record, bytes 8–11 | Not read. 1 on 785 records, 0 on 35 (all 19 time dimensions among them), 2 on 7, 8 on 1, 65537 on 6 | Unknown; nothing depends on it |
+| **Dimension record label field** | 82-byte dimension record, bytes 8–9 (the old "flag") | Identified 2026-12-05, not read: the dictionary field number of the label column, a copy of the English name record's bytes 18–19 (834 / 834) | No — the name records give it per language |
+| **Dimension record bytes 10–11** | 82-byte dimension record | Not read. 0; 1 on six dimensions of LFHR Table-024 and Table-051 (not file-wide, no correlate found among fields, groups, holes, notes) | Unknown; nothing depends on it |
 | **Dimension record's last u32** | 82-byte dimension record, bytes 78–81 | Identified 2026-12-05, not read: the directory entry of the dimension's own text — a copy of the English name record's bytes 22–23 (834 / 834 dimensions; 493 set) | No — the name records give the same entry, per language |
 | **Combined-label tokens** | geography labels `"name (code) type flag"` | Code verified against the declared identifier (63 tables); type / flag tokens declared by no column on 57 of 61 census tables — split by content | A limit of the files, not an unread field |
 | **`ivt_f2_split_bilingual()`** | `"EN \| FR"` inside one label | Content rule; no column declares the grammar | Same |
@@ -429,9 +430,9 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   "display masks" `f3 ff f0 ff` / `c0 ff c0 ff`) — **answered** (2026-11-10):
   they are the **zero-suppression masks** of the `81 01` / `81 02` record blocks,
   one bit per record byte (markers.md §D.0). What stays `[?]` is inside the
-  records: the 32-byte table record's fields (above), the dimension record's flag
-  word. (Its last u32 and `class` word were identified 2026-12-05: the
-  dimension's text entry, and its kind — 2 = time.)
+  records: the 32-byte table record's fields (above), the dimension record's bytes
+  10–11. (Its other words were identified 2026-12-05: the label field
+  number, the dimension's text entry, and its kind — 2 = time.)
   The name record's three words are identified and read (2026-12-04,
   `ivt-format.md`, "The name records"): label column, note column, dimension
   text. (The 32-byte
@@ -1692,7 +1693,7 @@ For the reference tables (98-10-0241, 98-10-0023, 1003011) ~100 % of
 information-bearing bytes are identified, and the data plus all
 geography/dimension/footnote metadata decode exactly in **both languages**. What
 is left is field MEANING, not unread regions (each listed under `[?]` / `[~]`
-above): the table record's tags and the dimension record's flag word. One block is understood but not read: the saved view (`[~]` above). (The "dense value arrays' per-member bitstream coding" once
+above): the table record's tags and the dimension record's bytes 10–11. One block is understood but not read: the saved view (`[~]` above). (The "dense value arrays' per-member bitstream coding" once
 listed here was zero-suppressed text chunks, read by slot since 2026-12-03.)
 
 The unified decoder handles arbitrary-dimension tables and spans **1981–2021

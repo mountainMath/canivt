@@ -947,7 +947,7 @@ suppression:
 |---|---|
 | a dimension name "stored twice", first copy cut at ~14 characters | two fields: a 16-byte short name (NUL-terminated, so ≤ 15 characters) and a 50-byte description |
 | a count that is u8 or u16 "depending on the type byte" | one u32; its zero high bytes are not stored |
-| a geography record with no `01` separator | the flag field is 0, so no byte is stored for it |
+| a geography record with no `01` separator | the label-field number is 0 (the codes are the labels), so no byte is stored for it |
 | a `[type][count] 01 01` record whose count sits elsewhere | the same three u32s with different bytes zero |
 | French prose "bleeding" between the two name copies (2001) | stale bytes left in the name field after its NUL terminator; the string ends at the NUL |
 | title, source and series text run together | three fixed text fields whose NUL padding is suppressed |
@@ -965,8 +965,11 @@ descriptor order (master-directory row [2]):
              1 on 14 regional dimensions of survey extracts, 0 otherwise —
              carried as `class`, not read: the `Time` column already says
              2, and most geographies leave it 0
- 8-11  u32   flag (1; 0 on 35 records, every time dimension among them; 2, 8
-             and 65537 on 14 — not understood)
+ 8- 9  u16   dictionary field number of the label column (0 = the `Code` /
+             `Time` column) — equal to the English name record's bytes
+             18–19 on all 834 corpus dimensions; not read, the name records
+             give it per language. Long read as a "flag" that is 1
+10-11  u16   0; 1 on six dimensions of two LFHR tables — not understood
 12-27  char  short name, NUL-terminated
 28-77  char  description, NUL-terminated
 78-81  u32   directory entry of the dimension's own text (0 = none) — equal

@@ -264,7 +264,7 @@ and [`coverage.md`](../inst/notes/coverage.md).
   u16 counts" and "a missing `01` separator" were all this storage seen without
   its mask.
 - **`ivt_f2_descriptor()` reads the 82-byte dimension RECORDS block first**
-  (`[u32 count][u32 type][u32 flag][short name 16][description 50][u32]`),
+  (`[u32 count][u16 bits][u16 class][u16 label field][u16][short name 16][description 50][u32 text entry]`),
   quietly, on an exact fit. `name` is the description when the short name is a
   leading copy of it, otherwise the short name. On the `02` generation the
   record count can exceed the member count, so the codebook stays the count
@@ -422,8 +422,9 @@ chain and the descriptor byte walk are gone.
 - **The dimension record's `class` word is its kind, not read**: 2 on exactly
   the 19 time dimensions, 1 on 14 regional dimensions of survey extracts
   (2 of 134 geographies), 0 otherwise. Its last u32 is a copy of the English
-  name record's dimension-text entry (834 / 834). The flag word (bytes 8–11;
-  0 / 1 / 2 / 8 / 65537) is the one word there not understood.
+  name record's dimension-text entry (834 / 834), and bytes 8–9 — long called
+  a "flag" — a copy of its label field number (834 / 834). Bytes 10–11 (1 on
+  six LFHR dimensions) are the one word there not understood.
 - **Group `kind` is observed, not declared.** Over all 99 group dimensions
   (markers.md §E.1b): `kind` 1 = the group cell is the exact sum of its
   members' cells (33 dimensions, 8.2 M cells, none failing); `kind` 9 = the

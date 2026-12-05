@@ -20,7 +20,8 @@
 # without its mask: a title block's three strings run together because the NULs
 # between them are suppressed; a dimension record's "doubled name" is two
 # separate fixed fields; a u16-looking count is a u32 whose high bytes are zero;
-# the "missing `01` separator" of a geography record is a flag field that is 0.
+# the "missing `01` separator" of a geography record is a label-field number that is 0
+# (the codes are the labels).
 
 # Unpack `nbytes` zero-suppressed bytes whose mask starts at 0-based `off`.
 # Returns list(bytes = <integer nbytes>, end = <0-based offset past the stored
@@ -285,8 +286,15 @@ ivt_f2_declared_title <- function(raw) {
 #                         survey extracts, 0 otherwise. Carried as `class`, read
 #                         by nothing: the dictionary's `Time` column already says
 #                         2, and most geographies leave it 0.
-#     bytes  8-11   u32   flag (1 on most records; 0 on 35, every time dimension
-#                         among them; 2, 8 and 65537 on 14 -- not understood)
+#     bytes  8- 9   u16   the dictionary field number of the dimension's label
+#                         column, 0 = the `Code` / `Time` column: the same
+#                         number the English name record carries in bytes 18-19
+#                         (834 / 834 corpus dimensions). Not read here -- the
+#                         name records give it per language. (This was the
+#                         "flag": 1 on most records because the label is
+#                         usually field 1.)
+#     bytes 10-11   u16   0; 1 on six dimensions of two LFHR tables (Table-024,
+#                         Table-051) -- not understood
 #     bytes 12-27   char  short name, NUL-terminated (so at most 15 characters)
 #     bytes 28-77   char  description, NUL-terminated
 #     bytes 78-81   u32   directory entry of the dimension's own text, 0 = none:

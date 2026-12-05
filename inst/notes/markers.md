@@ -239,7 +239,7 @@ the corpus's master directories name fit (313 `81 02`, 477 `81 01`).
 
 | block | record | read by |
 |-------|--------|---------|
-| `81 02 <ndim> 52 00` | **82-byte dimension record**: `[u32 count][u16 type][u16 class][u32 flag][char short name 16][char description 50][u32 text entry]` (the dimension's own text; a copy of the English name record's bytes 22–23, 834 / 834, not read) — master-directory row [2] | `ivt_f2_dimrec_block()` / `ivt_f2_dimrec_dims()` |
+| `81 02 <ndim> 52 00` | **82-byte dimension record**: `[u32 count][u16 bits][u16 class][u16 label field][u16 ?][char short name 16][char description 50][u32 text entry]` (the dimension's own text; a copy of the English name record's bytes 22–23, 834 / 834, not read) — master-directory row [2] | `ivt_f2_dimrec_block()` / `ivt_f2_dimrec_dims()` |
 | `81 01 04 03` (772 bytes) | **title block**: `[char sig 7 = "FACET0<digit>"][char title 255][char source 255][char series 255]` — one per language; the language table says which | `ivt_f2_title_blocks()` |
 | `81 01 c3 00` (195 bytes) | the `02`-generation title block: `[sig 7][title 60][source 64][series 64]` | `ivt_f2_title_blocks()` |
 | `81 01 20 00` | **the 32-byte table record**, master-directory entry 2 on 192 / 192: `[u16 0][u16 ∈ {0,1,3}][u16 ∈ {0,1,2}][u16 periods/yr][u32 first date][u32 last date][u32 20][u32 periods/yr][u32 ∈ {0,1}][4 zero]` — dates in days since 0000-03-01, `0x7fffffff` = none; set on 19 time-series tables. Field meanings observed, not declared. The old "descriptor signature" `f0 .. .. 80 03` is its mask and first stored byte | `ivt_f2_table_record()`; `metadata$table_record` reports the words verbatim by offset |
@@ -248,7 +248,7 @@ the corpus's master directories name fit (313 `81 02`, 477 `81 01`).
 
 The text walk of §D reads the same dimension records *without* the mask, which
 is where its special cases came from: a u8-or-u16 count (one u32 whose zero high
-bytes are not stored), a missing `01` separator (the flag field is 0), a
+bytes are not stored), a missing `01` separator (the label-field number is 0), a
 truncated first name copy (a 16-byte field), the double-01 record (count 1,
 type 0, flag 1), and the 2001 "prose bleed" (stale bytes after the name field's
 NUL). `ivt_f2_descriptor()` reads the records first and quietly; §D's walk is
