@@ -26,13 +26,13 @@ test suite has not seen, and warn loudly on every fallback.
 ## What works today
 
 **Every `.ivt` in the corpus decodes**, and **the refusal ledger is empty**
-(2026-07-26) — all 193 rows `supported = TRUE`, with no gate relaxed to get
+(2026-07-26) — all 194 rows `supported = TRUE`, with no gate relaxed to get
 there. One descriptor-driven, name/type-agnostic decoder (`decode.R`) plus one
 shared metadata path (`ivt_f2_metadata()`) handle every vintage: 1981–2021
 census and profiles, 2001/2006 F-series, 2016 `98-400-X` crosstabs, custom
 cro/ord extracts, Canadian Business Patterns, and the `02 00 20 00` survey
 generation (byte 0 == `0x02`). **A table has a geography only where a
-dimension declares one** — 59 of 193 do not (`ivt_f2_geo_dim_index()` returns
+dimension declares one** — 59 of 194 do not (`ivt_f2_geo_dim_index()` returns
 0, no `geo` column, the regional dimension is a data dimension). Whole-file pure-R decode
 of the 7.5 M-cell reference table: ~3 s (~6.5 s completed to its 39.2 M
 published rows). Per-table validation records: `decode-history.md`; what is and
@@ -70,7 +70,7 @@ Key semantics:
 - **Geography is a dimension like any other, read from its field dictionary**
   (`geography.R`, `ivt_f2_geo_dict()`): the dictionary names every attribute
   column, the `Code` column says which record is which member. One reader for
-  all 134 geography-bearing tables; `metadata$geographies` packs every declared
+  all 135 geography-bearing tables; `metadata$geographies` packs every declared
   per-member column (bilingual labels, `geo_uid`, level/type, geocodes,
   `dqf_code`, `dqf_note`, `tnr_short_form`, and `geo_label_unof` — the
   "unofficial language" label, verbatim, content varies by product; all-NA

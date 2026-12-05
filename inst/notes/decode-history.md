@@ -339,8 +339,9 @@ their REGION/GEOGRAPHY dims carry no geographic identifiers, so
 
 Establishment counts by geography × NAICS/SIC × employment size. Descriptor signature
 ends `80 ff`; the geography record has NO `01` separator and varies position by year;
-bare-numeric-code geography codebook. 8 of 9 corpus files onboarded (`Dec09DA` is a
-corrupted source download).
+bare-numeric-code geography codebook. 8 of 9 corpus files onboarded at the time (`Dec09DA` was then recorded as a
+corrupted source download; it reads cleanly on the declared path and was
+ledgered as `CBP2009DA` on 2026-12-05 -- see `coverage.md`).
 
 - **`CDNAIC3_LOC-1`** (Dec 2010; Geo(314) × SUB-SECTORS(26628) × EMP.SIZE(11)) —
   flagged for **20,523 `canivt_skipped_pages`**, which was a **false alarm**. The

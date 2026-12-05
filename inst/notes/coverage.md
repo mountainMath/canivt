@@ -599,7 +599,7 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   declares its members and slots, and its label columns are read at those slots
   (`fields.R`). `R/suba.R` and `canivt_suba` / `canivt_suba_labels` are gone;
   all eight files are strict-clean.
-- [x] The remaining **UNSUPPORTED** files — none: all 193 ledger rows are
+- [x] The remaining **UNSUPPORTED** files — none: all 194 ledger rows are
   `supported = TRUE` ([`unsupported-formats.md`](unsupported-formats.md) keeps
   the history of what the gate refused).
 
@@ -1707,3 +1707,26 @@ census vintages** plus the non-census survey/Business-Register generations liste
 above. Footnote scope is complete across the corpus; geography names are complete
 (every member of every supported table gets a non-NA `geo_name`, including the
 17,163 flow members of 99-012-X2011032).
+
+## CBP2009DA (2026-12-05)
+
+Canadian Business Patterns, December 2009 (`Dec09DA.ivt`): Geography (45,272
+dissemination areas) x employment size range (11) x 6-digit NAICS (929), int
+counts, 4,031,474 stored cells, strict-clean, no fallback. Long listed as a
+corrupt download; nothing in the parser was changed to read it. No published
+CSV exists for this product, so the validation is the file's own identities
+and its neighbours:
+
+- size `Total (A)` == `Indeterminate (B)` + `Subtotal (A - B)`, and `Subtotal`
+  == the sum of the eight size classes: 1,397,934 geography x industry groups,
+  0 failing;
+- industry `Total` == the sum of the 928 industries: 281,744 geography x size
+  groups, 0 failing;
+- Canada, all industries: 2,336,808 establishments, between December 2008
+  (2,314,563) and December 2010 (2,385,996), every size class likewise;
+- dissemination-area totals correlate 0.990 with December 2010 over the 44,893
+  areas the two share (0.910 with 2008, which is on the previous census's
+  areas); national industry totals 0.999 / 0.991.
+
+Ledger rows: corpus, status (159,306 pages without a tail, like its
+neighbours), complete (grid 462,634,568) and the geography snapshot.

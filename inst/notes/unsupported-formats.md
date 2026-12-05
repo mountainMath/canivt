@@ -175,10 +175,14 @@ never received its `$slots`. See [`coverage.md`](coverage.md) for the validation
   via the under-declared-count work, as did the `103` formerly listed under anchor
   failure.
 
-**Corrupted source**
+**Corrupted source — CLOSED 2026-12-05**
 
-- `Dec09DA` (Canadian Business Patterns) — the downloaded file itself is corrupt,
-  not a format gap.
+- `Dec09DA` (Canadian Business Patterns, December 2009) was recorded here as a
+  corrupt download. The copy now on disk (54,602,559 bytes) reads on the
+  ordinary declared path, strict-clean, and is ledgered as `CBP2009DA`
+  (4,031,474 cells). Whether the earlier copy was a different, damaged file or
+  the verdict was a misread descriptor of that day's parser is not recorded.
+  Validation: [`coverage.md`](coverage.md), "CBP2009DA".
 
 ## Closed: the "known limitation" on `CDNAIC3_LOC-1` (2026-07-26)
 
