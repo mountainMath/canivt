@@ -1,5 +1,18 @@
 # canivt (development version)
 
+* **A note whose language the file does not declare has `language = NA`.**
+  Three English-only custom extracts carry the French notes of their bilingual
+  source in a column no name record names; they were labelled `"fr"` on the
+  column's field name, with a warning. They are now reported with the language
+  left `NA`, quietly. Where a file declares a second language and leaves
+  exactly one note column unnamed, the column is that language's.
+* Two geography reads the file's own columns back are no longer fallbacks: an
+  aggregate geography that declares a label and nothing else takes the label
+  as its `geo_name`, and a label with its code mid-name is split quietly where
+  the code and quality flag removed equal the member's declared columns (the
+  non-response rate such a label states is now reported). 193 of 194 corpus
+  tables read with no fallback.
+
 * **One Parquet file holds the whole table.** `ivt_write_parquet()` and
   `get_statcan_ivt()` now write a single file with nothing beside it: the
   data, and the table's metadata as plain JSON in the file's key-value

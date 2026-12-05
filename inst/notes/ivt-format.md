@@ -1129,13 +1129,18 @@ text word a written `01 01` entry; a block that fails declines as a whole.
 - **Note column.** `_Description` on the English record (293) and
   `_ItemNotes2` on the French one (260), never the other way round.
   `ivt_f2_dim_notes()` takes each language's column from its record. A
-  language whose record names none keeps the column the FIELD NAME says is
-  its own, loudly once that column names a text
-  (`canivt_note_column_unnamed`): the French notes of three English-only
-  extracts, which have no French record at all (CMHC2016_movers_T1 / _T2,
-  EO2654_2011_Van — real `Renvoi` texts), and 00060221 dimension 1, whose
-  French record leaves the word 0 although `_ItemNotes2` names a French
-  member description.
+  note column no record names is read all the same (it is a system column,
+  identified by field name like `Code` or `_Sort`); what is missing is its
+  LANGUAGE. Where the file declares exactly one language whose record names
+  no note column and has exactly one unnamed column, the column is that
+  language's (00060221 dimension 1: the French record leaves the word 0
+  although `_ItemNotes2` names a French member description). Otherwise the
+  language is not declared and the notes are reported with `language = NA`:
+  three English-only extracts, which have no French record at all, carry
+  the `Renvoi` texts of their bilingual source in `_ItemNotes2`
+  (CMHC2016_movers_T1 / _T2, EO2654_2011_Van — 7 dimensions). Both reads
+  are quiet. Only a file with no name records takes the language from the
+  field name, loudly (`canivt_note_column_unnamed`; no corpus file).
 - **Dimension text.** The entry is always a `01 01` text block (931 of 931;
   493 English, 438 French), framed `[01 01][u16 len - 4]` + text + NUL (a
   member's text entry has one more `01` before its text). It is the

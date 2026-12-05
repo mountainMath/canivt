@@ -1730,3 +1730,39 @@ and its neighbours:
 
 Ledger rows: corpus, status (159,306 pages without a tail, like its
 neighbours), complete (grid 462,634,568) and the geography snapshot.
+
+## The three declared reads behind eight fallbacks (2026-12-05)
+
+Nine tables were not strict-clean. Each fallback was traced to what the file
+declares about the members involved; three of the four turned out to be reads
+the file backs, and are quiet now. **193 of 194 strict-clean.**
+
+- **Aggregate geography with no name column** (98100659 / 98100660 / 98100662,
+  member 26, "Canada outside Quebec and New Brunswick"). The member has a
+  `Code` and the two label columns the name records name; every attribute
+  column is empty at its slot. `geo_name` is the declared label where the
+  member has nothing else (`ivt_f2_geo_fill_label()`). A member that has
+  attributes but no name stays loud (`canivt_geo_name_from_label`, 0
+  corpus-wide). Output unchanged.
+- **Note column no name record names** (CMHC2016_movers_T1 / _T2,
+  EO2654_2011_Van, SP3_GPVU3L_00060221; 8 dimensions). Measured over the
+  corpus: where a record names a note column it is `_Description` for English
+  and `_ItemNotes2` for French on 260 of 260 dimensions. The column is read by
+  its field name; its language is the one declared language without a note
+  column (00060221), else not declared. **Output changed:** the 4 + 4 + 65
+  member notes of the three English-only extracts have `language = NA`
+  instead of `"fr"`. A description in such a column has no output column and
+  is loud (`canivt_description_language`, 0 corpus-wide).
+- **Code inside a custom label** (ord-08035_ct1_2021, members 84 and 314). The
+  name is the label less its tokens, and the tokens are declared: the label
+  contains `(<GEO_UID>)` and the flag that trails it equals the member's
+  `DQ QD` value. Quiet where both hold, loud otherwise
+  (`canivt_geo_name_subtracted`, 0 corpus-wide). **Output changed:** the two
+  members' `tnr_short_form` is the rate their label states (5.9, 3.4) instead
+  of NA, as on the other 789 members; geography snapshot row updated.
+- **Still loud, by design:** SP_ORYADY_PRSIC2june2001 writes 11 values at
+  industry slot 79, one past the 78 the `Code` column declares
+  (`canivt_undeclared_slot`). They equal the declared Total row for Canada
+  value for value, and Total equals the sum of the 77 industries on all 154
+  groups without them — but nothing in the file says so, so they are dropped
+  and counted.

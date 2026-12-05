@@ -321,11 +321,9 @@ test_that("98-10-0662 is detected as family 1 and decodes (small file, mixed int
   # split the arrays at the empty record, shifting every uid after member 25 by
   # one and dropping the count to 90 (which also warned). Validated exact vs the
   # StatCan metadata CSV on all 11 attributes for all 91 members.
-  # member 26 has no schema GEO_NAME, so ivt_f2_geo_fill_label() backfills its
-  # geo_name from the display label -- a loud canivt_fallback.
-  ws <- testthat::capture_warnings(m <- ivt_f2_metadata(raw))
-  expect_match(ws, "aggregate", all = FALSE)   # cli may wrap the phrase across lines
-  expect_warning(ivt_f2_metadata(raw), class = "canivt_fallback")
+  # member 26 has no schema GEO_NAME and no other attribute: its declared
+  # label is its name (`ivt_f2_geo_fill_label()`), quietly.
+  expect_no_warning(m <- ivt_f2_metadata(raw), class = "canivt_fallback")
   expect_equal(length(m$geographies$geo_uid), 91L)
   expect_equal(length(m$geographies$geo_name), 91L)
   expect_true(is.na(m$geographies$geo_uid[26]))

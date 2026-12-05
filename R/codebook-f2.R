@@ -269,31 +269,38 @@ ivt_f2_scan_digit_records <- function(raw, off, len) {
   if (k == 0L) character(0) else unlist(acc[seq_len(k)], use.names = FALSE)
 }
 
-# Backfill `geo_name` from the display `geo_label` for members that carry a label
-# but no schema GEO_NAME. Synthetic AGGREGATE geographies -- 98-10-0662's member 26,
-# "Canada outside Quebec and New Brunswick" -- are constructed at tabulation time and
-# store only the human-readable display label; the schema attribute arrays (GEO_NAME,
-# DGUID, level, type, ...) hold nothing for them, so those columns decode NA. The
-# member has a real, meaningful name (the label), so we use it for `geo_name` rather
-# than leave the row nameless downstream. This is metadata-driven -- the label is
-# what the file stores for the member -- and applies to any table with such
-# aggregates, not a hard-coded member. The uid / level / type genuinely have no value
-# in the file and stay NA (an aggregate has no DGUID). Loud: the value is derived, not
-# read from its own attribute slot. `g$geo_name_fr` is filled from `geo_label_fr` the
-# same way when both are present.
+# `geo_name` for members that have a label but no GEO_NAME. Synthetic AGGREGATE
+# geographies -- 98-10-0662's member 26, "Canada outside Quebec and New
+# Brunswick" -- are constructed at tabulation time and carry only the display
+# label: every attribute column (GEO_NAME, DGUID, level, type, ...) is empty at
+# their slot. The label column is the one the dimension's name record names
+# (`ivt_f2_geo_dict()`; a label taken any other way is already loud there,
+# `canivt_geo_label_unnamed`), so the label IS the member's declared name and
+# is reported as `geo_name`, quietly, where the member has nothing else: the
+# file declares the name and declares no attribute. The uid / level / type have
+# no value in the file and stay NA. A member that has attributes but no name is
+# a different thing -- a name column that failed to line up -- and stays loud.
 ivt_f2_geo_fill_label <- function(g) {
   if (is.null(g$geo_name) || is.null(g$geo_label)) return(g)
   miss <- is.na(g$geo_name) & !is.na(g$geo_label)
   if (!any(miss)) return(g)
+  # everything the dictionary declares about the member besides its label
+  # (`geo_sort` / `geo_order` are positions, not attributes)
+  att <- setdiff(names(g), c("member_id", "geo_label", "geo_label_fr", "geo_name",
+                             "geo_name_fr", "geo_sort", "geo_order"))
+  bare <- rep(TRUE, length(miss))
+  for (a in att) bare <- bare & is.na(g[[a]])
   g$geo_name[miss] <- g$geo_label[miss]
   if (!is.null(g$geo_name_fr) && !is.null(g$geo_label_fr)) {
     mf <- is.na(g$geo_name_fr) & !is.na(g$geo_label_fr)
     g$geo_name_fr[mf] <- g$geo_label_fr[mf]
   }
-  ivt_fallback(paste(
-    "{sum(miss)} geography member(s) carry a display label but no schema GEO_NAME",
-    "(synthetic aggregate geographies); `geo_name` was derived from `geo_label`.",
-    "Their `geo_uid`/`geo_level` remain NA -- an aggregate has none in the file."))
+  loud <- miss & !bare
+  if (any(loud))
+    ivt_fallback(paste(
+      "{sum(loud)} geography member(s) carry attributes and a display label but",
+      "no GEO_NAME; `geo_name` was taken from `geo_label`."),
+      class = "canivt_geo_name_from_label")
   g
 }
 

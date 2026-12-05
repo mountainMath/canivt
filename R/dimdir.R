@@ -775,7 +775,9 @@ ivt_f2_footnote_bitmap <- function(win) {
 # included). The linkage is DECLARED: the dimension's note columns
 # (`ivt_f2_dim_notes()`, fields.R) name, per slot and language, the entry holding
 # that member's text. A footnote entry a column names is that member's note, in
-# that column's language; one the dimension's name record names as its own text
+# that column's language (NA where no name record names the column and the
+# file does not otherwise settle it -- the leftover second-language column of
+# an English-only extract); one the dimension's name record names as its own text
 # (`ivt_f2_name_pointers()`) is a dimension note in that record's language; one
 # nothing names has no scope (`canivt_note_unnamed`). Nothing is counted off
 # against the bitmap. Where the columns do not parse, the notes the name record
@@ -793,7 +795,7 @@ ivt_f2_dir_footnotes <- function(raw, dim_names = NULL) {
   m <- if (is.null(d)) 0L else length(d$dims)
   if (m < 1L || m > 32L) return(NULL)
   if (is.null(dim_names)) dim_names <- vapply(d$dims, function(x) x$name, "")
-  counts <- c(en = 0L, fr = 0L)
+  counts <- c(en = 0L, fr = 0L, und = 0L)
   out <- list()
   resolved <- FALSE
   for (k in seq_len(m)) {
@@ -844,9 +846,11 @@ ivt_f2_dir_footnotes <- function(raw, dim_names = NULL) {
         } else if (length(own)) {
           scope <- "dimension"; lang <- ptr$language[own[1L]]
         } else if (!declined) unnamed <- unnamed + 1L
-        counts[lang] <- counts[lang] + 1L
+        # `lang` is NA where the note's column has no declared language
+        ci <- if (is.na(lang)) "und" else lang
+        counts[ci] <- counts[ci] + 1L
         out[[length(out) + 1L]] <- list(
-          language = lang, number = counts[[lang]], text = f$text,
+          language = lang, number = counts[[ci]], text = f$text,
           scope = scope, dimension = dim_name, member_id = as.integer(mid))
       }
     }

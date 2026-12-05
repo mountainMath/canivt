@@ -107,3 +107,67 @@ test_that("a dimension's own text is written with the metadata, only where there
   expect_equal(x$text, "Type (16)\nDEFINITION: ...")
   expect_true(is.na(x$text_fr))
 })
+
+test_that("a label-only geography member takes its label as its name, quietly", {
+  g <- list(member_id = 1:3, geo_label = c("A", "B", "C"),
+            geo_label_fr = c("A", "B fr", "C"), geo_name = c("A", NA, NA),
+            geo_name_fr = c("A", NA, NA), geo_uid = c("1", NA, "3"),
+            geo_sort = c(1, 2, 3))
+  # member 2 declares a label and nothing else; member 3 has an identifier
+  # but no name, which is a different thing and stays loud
+  expect_warning(out <- ivt_f2_geo_fill_label(g), class = "canivt_geo_name_from_label")
+  expect_equal(out$geo_name, c("A", "B", "C"))
+  expect_equal(out$geo_name_fr, c("A", "B fr", "C"))
+  g$geo_uid[3] <- NA
+  expect_no_warning(out <- ivt_f2_geo_fill_label(g))
+  expect_equal(out$geo_name, c("A", "B", "C"))
+})
+
+test_that("footnotes in an undeclared language are numbered on their own", {
+  fn <- ivt_f2_footnote_finalize(list(
+    list(language = "en", text = "a"), list(language = NA_character_, text = "b"),
+    list(language = "en", text = "c"), list(language = NA_character_, text = "d")))
+  expect_equal(vapply(fn, `[[`, "", "language"), c("en", NA, "en", NA))
+  expect_equal(vapply(fn, `[[`, 0L, "number"), c(1L, 1L, 2L, 2L))
+})
+
+notes_corpus_file <- function(key) {
+  cache <- Sys.getenv("CANIVT_IVT_CACHE", "")
+  if (!nzchar(Sys.getenv("CANIVT_CORPUS_TESTS", "")) || !nzchar(cache))
+    testthat::skip("corpus tests are opt-in: set CANIVT_CORPUS_TESTS=1 (and CANIVT_IVT_CACHE)")
+  f <- list.files(file.path(path.expand(cache), key), pattern = "\\.ivt$",
+                  full.names = TRUE, ignore.case = TRUE)
+  if (!length(f)) testthat::skip(paste("corpus file not available:", key))
+  f[[1L]]
+}
+
+test_that("a note column no record names has no language in an English-only file", {
+  f <- notes_corpus_file("CMHC2016_movers_T1")
+  raw <- readBin(f, "raw", n = file.info(f)$size)
+  expect_equal(ivt_f2_languages(raw)$language, "en")
+  expect_no_warning(nt <- ivt_f2_dim_notes(raw, 2L))
+  # the English record names `_Description`; `_ItemNotes2` is named by none
+  expect_true(anyNA(nt$language))
+  expect_false("fr" %in% nt$language)
+  fn <- ivt_f2_dir_footnotes(raw)
+  expect_true(all(is.na(vapply(fn, `[[`, "", "language"))))
+  expect_true(all(vapply(fn, `[[`, "", "scope") == "member"))
+})
+
+test_that("one unnamed note column is the one declared language's without one", {
+  f <- notes_corpus_file("SP3_GPVU3L_00060221")
+  raw <- readBin(f, "raw", n = file.info(f)$size)
+  expect_setequal(ivt_f2_languages(raw)$language, c("en", "fr"))
+  expect_no_warning(nt <- ivt_f2_dim_notes(raw, 1L))
+  expect_setequal(nt$language, c("en", "fr"))
+})
+
+test_that("a code mid-label is split quietly where the columns declare its tokens", {
+  f <- notes_corpus_file("ord-08035_ct1_2021")
+  raw <- readBin(f, "raw", n = file.info(f)$size)
+  expect_no_warning(g <- ivt_f2_geo_dict(raw))
+  expect_equal(g$geo_name[84], "Kootenay Boundary D / Rural Grand Forks, CSD")
+  expect_equal(g$geo_uid[84], "5905052")
+  expect_equal(g$dqf_code[84], "00000")
+  expect_equal(g$tnr_short_form[c(84, 314)], c("5.9", "3.4"))
+})

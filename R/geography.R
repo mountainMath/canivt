@@ -233,15 +233,42 @@ ivt_f2_geo_dict_impl <- function(raw) {
     nm_fr <- if (is.null(lab_fr)) na_n else ivt_f2_parse_inline(lab_fr)$name
     miss <- is.na(nm) & seen
     if (any(miss)) {
+      # a label the positional split does not take (the code mid-name, or a
+      # label that is only the code): the name is the label less the member's
+      # tokens. Where the file DECLARES those tokens -- the label contains
+      # "(<declared identifier>)", or is the identifier, and what trails it
+      # is the member's own quality-flag column value -- every removed token
+      # is checked against its column and the read is quiet; the rate
+      # "(<n>%)" has no column on these tables and is read from the label as
+      # on every other member. A token no column backs keeps it loud.
       nm[miss] <- ivt_f2_inline_name_subtract(label[miss], codes[miss])
       if (!is.null(lab_fr)) {
         mf <- is.na(nm_fr) & !is.na(lab_fr)
         nm_fr[mf] <- ivt_f2_inline_name_subtract(lab_fr[mf], codes[mf])
       }
-      ivt_fallback(paste(
-        "{sum(miss)} geography display name(s) were recovered by subtracting the",
-        "code / quality-flag tokens from the combined inline string (the positional",
-        "parse found no name -- a mid-name code or a code-only geography)."))
+      dq <- which(!is.na(role) & role == "dqf_code" & has)[1L]
+      w <- which(miss)
+      lb <- trimws(label[w])
+      rate <- regmatches(lb, regexpr(gnr, lb))
+      has_rate <- grepl(gnr, lb)
+      body <- trimws(sub(gnr, "", lb))
+      tail <- sub("^.*\\s([0-9]+)$", "\\1", body)
+      tail[!grepl("\\s[0-9]+$", body)] <- NA_character_
+      flag <- if (is.na(dq)) rep(NA_character_, length(w)) else trimws(cols[[dq]][w])
+      ok <- !is.na(id[w]) & nzchar(id[w]) &
+        (lb == id[w] | mapply(function(x, c) grepl(paste0("(", c, ")"), x, fixed = TRUE),
+                              lb, id[w], USE.NAMES = FALSE)) &
+        (is.na(tail) | (!is.na(flag) & tail == flag))
+      # the rate the label states, like the positional split reports it
+      r <- rep(NA_character_, length(w))
+      r[has_rate] <- gsub("[^0-9.,]", "", rate)
+      pe$tnr[w[ok]] <- r[ok]
+      if (any(!ok))
+        ivt_fallback(paste(
+          "{sum(!ok)} geography display name(s) were recovered by subtracting the",
+          "code / quality-flag tokens from the combined inline string (the positional",
+          "parse found no name, and no dictionary column declares the tokens removed)."),
+          class = "canivt_geo_name_subtracted")
     }
     g <- ivt_f2_inline_table(nm, nm_fr, codes, pe$flag, pe$type, pe$tnr)
     names(g)[names(g) == "geouid"] <- "geo_uid"

@@ -301,8 +301,14 @@ and [`coverage.md`](../inst/notes/coverage.md).
   bitmap followed by one entry number per set bit, a dense chunk `04 01` with
   one per slot. A named text framed `Footnote N` / `Renvoi N` is a member
   note, any other the member's description. Which column is which
-  language's is named by the name record (bytes 20–21; the field name is the
-  loud fallback, `canivt_note_column_unnamed`, 4 tables). The DIMENSION's own
+  language's is named by the name record (bytes 20–21). A note column no
+  record names is still read — it is a system column, found by field name
+  like `Code` — and its language is the one declared language whose record
+  names none (00060221), else **NA: not declared** (the leftover French
+  column of three English-only extracts — never called French on its field
+  name or its text). Only a file with no name records at all takes the
+  language from the field name, loudly (`canivt_note_column_unnamed`, 0
+  corpus-wide). The DIMENSION's own
   text is the entry its name record names (bytes 22–23): footnote-framed →
   the dimension-scope note in that record's language, unframed → the
   definition, `metadata$dimensions[[k]]$text` / `text_fr`. A footnote

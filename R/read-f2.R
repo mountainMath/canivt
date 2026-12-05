@@ -615,17 +615,19 @@ ivt_f2_metadata <- function(raw, dir = NULL) {
 # legacy "(N)" list) -- NA there rather than a guessed scope.
 ivt_f2_footnote_finalize <- function(fns, default_scope = NA_character_) {
   if (!length(fns)) return(fns)
-  counts <- c(en = 0L, fr = 0L)
+  counts <- c(en = 0L, fr = 0L, und = 0L)
   lapply(fns, function(f) {
     lang <- f$language
-    counts[[lang]] <<- counts[[lang]] + 1L
+    # NA: a note in a column whose language the file does not declare
+    ci <- if (is.na(lang)) "und" else lang
+    counts[[ci]] <<- counts[[ci]] + 1L
     member_id <- if (is.null(f$member_id)) NA_integer_ else f$member_id
     # `member_refs` is the full set of member ids a note annotates (within
     # `dimension`); modern member notes annotate exactly one (so it mirrors
     # member_id), the legacy "(N)" notes can annotate many (attached later).
     refs <- if (!is.null(f$member_refs)) f$member_refs
             else if (!is.na(member_id)) member_id else integer(0)
-    list(language = lang, number = counts[[lang]], text = f$text,
+    list(language = lang, number = counts[[ci]], text = f$text,
          scope = if (is.null(f$scope)) default_scope else f$scope,
          dimension = if (is.null(f$dimension)) NA_character_ else f$dimension,
          member_id = member_id, member_refs = refs)

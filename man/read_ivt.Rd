@@ -132,7 +132,10 @@ notes, the \code{member_id}(s) it annotates -- \code{member_id} for a single mem
 StatCan's own footnote linkage on the modern tables; on the pre-DGUID profiles
 the same linkage is recovered from the \code{(N)} reference markers embedded in the
 member labels (a note there can be cited by many members, so \code{member_refs}
-lists them all).
+lists them all). A footnote's \code{language} is \code{NA} where the file does not
+declare it: a note column that no name record names, in a file whose
+language table has no second language (the leftover notes of a bilingual
+source in an English-only extract).
 
 \code{metadata$geographies$has_data}
 flags which geographies carry a published non-zero value; on the pre-DGUID

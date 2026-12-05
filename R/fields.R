@@ -526,16 +526,43 @@ ivt_f2_dim_notes_impl <- function(raw, k) {
   }
   out <- list()
   ptr <- ivt_f2_name_pointers(raw, k)
+  # the columns to read, each with its language: first the one each
+  # language's name record names ...
+  todo <- list()
   for (l in names(IVT_NOTE_FIELDS)) {
-    # the language's name record names its note column; a record that names
-    # none leaves the column the field name says is this language's
     i <- if (is.null(ptr)) NA_integer_ else ptr$note[match(l, ptr$language)]
-    if (is.na(i)) {
-      i <- which(f$name == IVT_NOTE_FIELDS[[l]] & f$type == IVT_FIELD_U32)
-      if (!length(i)) next
-      if (length(i) > 1L) return(decline("the column is declared twice"))
-      unnamed <- l
-    } else unnamed <- NULL
+    if (!is.na(i)) todo[[length(todo) + 1L]] <- list(i = i, lang = l, loud = FALSE)
+  }
+  # ... then the note columns no record names. They are the dictionary's
+  # system columns, identified by field name like `Code` and `_Sort`; what
+  # no record states is their LANGUAGE. One such column beside one declared
+  # language whose record names none is that language's (the file declares
+  # two languages and two columns and names one pair). Otherwise the
+  # language is not declared and is reported as NA -- a file that declares
+  # English only can still carry the second column of its bilingual source.
+  # Without name records at all the field name is the only evidence, loudly.
+  named <- vapply(todo, function(x) x$i, 0L)
+  rest <- setdiff(which(f$name %in% IVT_NOTE_FIELDS & f$type == IVT_FIELD_U32), named)
+  if (anyDuplicated(f$name[rest])) return(decline("the column is declared twice"))
+  if (length(rest)) {
+    if (is.null(ptr)) {
+      for (i in rest)
+        todo[[length(todo) + 1L]] <- list(
+          i = i, lang = names(IVT_NOTE_FIELDS)[match(f$name[i], IVT_NOTE_FIELDS)],
+          loud = TRUE)
+    } else {
+      free <- setdiff(ptr$language[is.na(ptr$note)],
+                      vapply(todo, function(x) x$lang, ""))
+      for (i in rest)
+        todo[[length(todo) + 1L]] <- list(
+          i = i, loud = FALSE,
+          lang = if (length(rest) == 1L && length(free) == 1L) free
+                 else NA_character_)
+    }
+  }
+  for (td in todo) {
+    i <- td$i; l <- td$lang
+    unnamed <- if (td$loud) l else NULL
     ch <- ivt_f2_field_chunks(raw, f, i)
     if (is.null(ch)) return(decline("the column's index is not a chunk list"))
     parts <- lapply(ch, function(e) if (e == 0L) NA else ivt_f2_note_chunk(raw, dir, e))
@@ -605,8 +632,16 @@ ivt_f2_dim_descriptions <- function(raw, k, dim) {
              !grepl("^(Footnote|Renvoi|FOOTNOTE|RENVOI)\\b", nt$text), , drop = FALSE]
   if (!nrow(nt)) return(NULL)
   col <- function(l) {
-    v <- rep(NA_character_, cnt); x <- nt[nt$language == l, , drop = FALSE]
+    v <- rep(NA_character_, cnt); x <- nt[nt$language %in% l, , drop = FALSE]
     v[x$member] <- x$text; v
   }
+  # a description in a column whose language the file does not declare has
+  # no `description` / `description_fr` to go to (no corpus dimension)
+  und <- sum(is.na(nt$language))
+  if (und)
+    ivt_fallback(paste0(
+      und, " member description(s) of dimension ", k, " sit in a note column ",
+      "whose language the file does not declare; they are not reported."),
+      class = "canivt_description_language")
   list(en = col("en"), fr = col("fr"))
 }
