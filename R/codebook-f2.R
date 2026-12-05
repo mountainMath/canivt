@@ -786,93 +786,54 @@ ivt_f2_check_geo_names <- function(geo_name) {
 # (`ivt_f2_descriptor_declared()`). What follows locates the descriptor block
 # for the `02` generation, whose counts come from the codebook.
 
-# The TIME-SERIES member table of the survey generations: a
-# `81 02 <alloc u16> 00 08 00` block in the reference-period dimension's slot
-# directory (the `08 00` sub-marker distinguishes it from the field-schema
-# `22 00`, name-marker `56 00` and member-code `16 00` blocks). Layout:
+# The TIME-SERIES member table: the `Time` column of a time dimension's field
+# dictionary, one `81 02 <alloc u16> 08 00` block in its directory -- a
+# zero-suppressed block (`ivt_zs_block()`, records.R) of 8-byte records, one per
+# allocated slot:
 #
-#   [81 02][u16 alloc][08 00]  <alloc one-byte slot flags>  ...  <u24 dates>
+#     bytes 0-3   u32   the period's date, **days since 0000-03-01** (proleptic
+#                       Gregorian; January 1 of the year for an annual series,
+#                       the month start for a monthly one)
+#     bytes 4-7   u32   0 on every corpus record
 #
-# - the ALLOC slot flags mark which member slots are populated (non-zero;
-#   observed 0xe0/0xa0, with deleted holes -- LFHR Table-051 stores 35 members
-#   across 36 slots). Member ids are the populated slots in slot order, so
-#   `count = #nonzero flags` -- the member count for a dimension that stores NO
-#   code or label array at all (tb611996's 3 years, LFHR's 35, EMPLOY1's 2).
-# - the block TAIL holds one 3-byte little-endian DATE per populated slot, in
-#   slot order: **days since 0000-03-01** (proleptic Gregorian -- the classic
-#   computational-calendar epoch; verified on LFHR Table-051 1976-2010,
-#   h2530002 1975-2010 and tb611996 1995-1997, each landing on January 1 of its
-#   year). The run is right-aligned against the block end; a few leading bytes
-#   may be clipped (h2530002 stores only 36 of its 37 dates -- the missing
-#   LEADING period is extrapolated backward by the run's median step).
+# A record that is all zero is an empty slot: members are the non-zero records,
+# in slot order, so the block declares both the count and the slot positions
+# (tb611996's three years sit at slots {1,2,4}; LFHR Table-051 keeps 35 members
+# in 64 slots). Read as anything but a zero-suppressed block it looks like "one
+# flag byte per slot, then 3-byte dates" -- the flag `e0` is the record's mask
+# (bytes 0-2 stored) -- and that reading fails where the mask is padded (a
+# one-slot table, 00040231) or a date has a zero byte.
 #
-# Member LABELS are generated from the dates -- B2020 itself renders these
-# dimensions from the date table (there is no label array to read): an annual
-# series labels each member with its year, anything else with the ISO period
-# start date. Returns list(count, dates (Date, NA where unrecoverable),
-# labels), or NULL when the directory carries no such block.
+# Member LABELS are generated from the dates -- there is no label column: an
+# annual series labels each member with its year, anything else with the ISO
+# period start date. Returns list(count, slots, dates, labels) -- `labels` NULL
+# when a date is implausible -- or NULL when the directory carries no such
+# block or it does not unpack to its entry's end.
 ivt_f2_time_members <- function(raw, dir) {
   if (is.null(dir)) return(NULL)
   n <- length(raw)
   for (r in seq_len(nrow(dir))) {
     off <- dir[r, "off"]; len <- dir[r, "len"]
-    if (len < 10L || off + 6L > n || off + len > n) next
+    if (len < 6L || off < 0L || off + len > n) next
     if (as.integer(raw[off + 1L]) != 0x81L || as.integer(raw[off + 2L]) != 0x02L ||
         as.integer(raw[off + 5L]) != 0x08L ||
         as.integer(raw[off + 6L]) != 0x00L) next
-    # `alloc` is a full u16 -- long series need >255 slots (LFHR Table-023's
-    # 276-month Timeseries allocates 512), so the high byte at off+4 is NOT a
-    # fixed 0x00; the `08 00` sub-marker at off+5/off+6 identifies the block.
-    alloc <- rd_u16(raw, off + 2L)
-    if (is.na(alloc) || alloc < 1L || bitwAnd(alloc, alloc - 1L) != 0L ||
-        6L + alloc > len) next
-    flags <- as.integer(raw[(off + 7L):(off + 6L + alloc)])
-    cnt <- sum(flags != 0L)
+    b <- ivt_zs_block(raw, off)
+    if (is.null(b) || b$recbytes != 8L || b$end != off + len) next
+    slots <- which(colSums(b$m) > 0L)
+    cnt <- length(slots)
     if (cnt < 1L) next
-    # Member SLOT positions: the flag bytes are BYTE-PAIR-SWAPPED like every
-    # other bitmap in the container; the swapped non-zero positions are the
-    # member slots. Deleted members leave holes (tb611996's periods sit at
-    # slots {1,2,4}), and the presence bitmap addresses members BY SLOT -- the
-    # swap direction is self-validating: h2530002's raw flags read a hole at 37
-    # + a member at 38, which the swap turns into the dense 1..37 its
-    # fully-dense 296-cell store requires.
-    sw <- flags
-    if (alloc >= 2L && alloc %% 2L == 0L) {
-      ev <- seq.int(1L, alloc, 2L); od <- ev + 1L
-      sw[ev] <- flags[od]; sw[od] <- flags[ev]
-    }
-    slots <- which(sw != 0L)
-    # the date run is right-aligned at the block end, 3 bytes per populated slot
-    nd <- min(cnt, (len - 6L - alloc) %/% 3L)
-    days <- integer(0)
-    if (nd >= 1L) {
-      p <- off + len - 3L * nd
-      b <- as.integer(raw[(p + 1L):(off + len)])
-      days <- b[seq(1L, by = 3L, length.out = nd)] +
-        256L * b[seq(2L, by = 3L, length.out = nd)] +
-        65536L * b[seq(3L, by = 3L, length.out = nd)]
-      # sanity: every date within years ~1600-2200 (days since 0000-03-01),
-      # else this is not a date table and the block is left alone
-      if (any(days < 584000L | days > 804000L)) days <- integer(0)
-    }
-    dates <- rep(as.Date(NA), cnt)
-    if (length(days)) {
+    days <- vapply(slots, function(j) ivt_zs_u32(b$m[1:4, j]), 0)
+    # every date within years ~1600-2200, and nothing in the record's second
+    # word: else the dates are not offered (the count and slots still stand)
+    ok <- all(days >= 584000 & days <= 804000) && all(b$m[5:8, slots] == 0L)
+    dates <- rep(as.Date(NA), cnt); labels <- NULL
+    if (ok) {
       # days since 0000-03-01 -> R Date: RD(1970-01-01) = 719163 and the epoch
-      # sits 306 days before RD day 1, so origin-relative days = stored-306-719163
-      got <- as.Date(days - 306L - 719163L, origin = "1970-01-01")
-      miss <- cnt - length(got)
-      if (miss > 0L && length(got) >= 2L) {
-        # leading period(s) clipped from the stored run (h2530002 stores 36 of
-        # 37 dates): extrapolate backward by the run's median step
-        step <- stats::median(diff(sort(as.integer(got))))
-        got <- c(min(got) - step * (miss:1L), got)
-      }
-      if (length(got) == cnt) dates <- got
-    }
-    labels <- NULL
-    if (!anyNA(dates)) {
-      # frequency from the SORTED dates -- storage order is member order, which
-      # need not be chronological (tb611996 appended its 1995 period last)
+      # sits 306 days before RD day 1
+      dates <- as.Date(days - 306 - 719163, origin = "1970-01-01")
+      # frequency from the SORTED dates -- slot order need not be chronological
+      # (tb611996 appended its 1995 period last)
       step <- if (cnt >= 2L) stats::median(diff(sort(as.integer(dates)))) else 365
       labels <- if (cnt == 1L || (step >= 350 && step <= 380)) {
         format(dates, "%Y")                       # an annual series: the year

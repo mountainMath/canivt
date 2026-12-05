@@ -346,14 +346,14 @@ ivt_f2_dim_slot_declared <- function(raw, dims) {
 # The same declaration for a dimension whose members are declared in the
 # TIME-SERIES member table `[81 02][u16 alloc][08 00]` instead of the `16 00`
 # member-code block. A reference-period dimension carries one or the other, never
-# both: the time table stores `alloc` pair-swapped slot flags plus one u24 date
-# per populated slot, so it names the same two things the `16 00` mid-section
+# both: the time table is one zero-suppressed 8-byte record per slot, a date in
+# each populated one, so it names the same two things the `16 00` mid-section
 # does -- how many members there are, and at which SLOTS they sit.
 #
 # It is a declaration, not an inference, and the dates are what validate it: a
 # block is only accepted when every populated slot resolves to a plausible date
-# and `ivt_f2_time_members()` therefore returns generated labels. A run of bytes
-# that merely looks like a flag array cannot pass that.
+# and `ivt_f2_time_members()` therefore returns generated labels. A block
+# that does not unpack to its entry's end is not read at all.
 #
 # Why it is needed: the descriptor's count for such a dimension can be pure
 # garbage. `SP3_RHUXA9_801` (SLID low-income, 1980-2002) declares its four data

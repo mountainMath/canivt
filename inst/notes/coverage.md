@@ -25,11 +25,12 @@ own `[~]` / `[?]` / `[ ]` bullet below. **Keep this table in step with them.**
 | **Table record** | master-directory entry 2, 32 bytes (`ivt_f2_table_record()`) | Surfaced verbatim as `metadata$table_record`; not interpreted. On the 19 time-series tables: first / last reference date and periods per year; a constant 20; three small tags | **Yes** — a reference period and frequency for time-series tables. Blocked on principle, not bytes: the fields are observed, named by nothing in the file |
 | **Saved view** | slot 2 (`@572`), 160 files | Decoded 2026-12-04, not read. 18-byte header + one 14-byte record per dimension: placement (0 row / 1 column / 2 other), order, two widths | **Some** — the publisher's own row / column layout, e.g. for a default pivot. Presentation only; row / column naming is inferred. `metadata$view` would be the place |
 | **Group `kind`** | member-group blocks (99 dimensions / 42 tables) | Surfaced verbatim. Observed: 1 = exact sum of members (33 dimensions, 8.2 M cells), 9 = group holds its own values. Never used as arithmetic | **Some** — a validation identity. Observed, not declared |
-| **Dimension record `class` word and last u32** | 82-byte dimension record | Not read. `class` is 1 on some geographies, 2 on some time dimensions | Unknown; nothing depends on it |
+| **Dimension record `class` word** | 82-byte dimension record | Identified 2026-12-05, not read: the dimension's kind — 2 on exactly the 19 time dimensions, 1 on 14 regional dimensions of survey extracts, 0 otherwise | No — the `Time` column already declares a time dimension; 1 is set on 2 of 134 geographies |
+| **Dimension record flag** | 82-byte dimension record, bytes 8–11 | Not read. 1 on 785 records, 0 on 35 (all 19 time dimensions among them), 2 on 7, 8 on 1, 65537 on 6 | Unknown; nothing depends on it |
+| **Dimension record's last u32** | 82-byte dimension record, bytes 78–81 | Identified 2026-12-05, not read: the directory entry of the dimension's own text — a copy of the English name record's bytes 22–23 (834 / 834 dimensions; 493 set) | No — the name records give the same entry, per language |
 | **Combined-label tokens** | geography labels `"name (code) type flag"` | Code verified against the declared identifier (63 tables); type / flag tokens declared by no column on 57 of 61 census tables — split by content | A limit of the files, not an unread field |
 | **`ivt_f2_split_bilingual()`** | `"EN \| FR"` inside one label | Content rule; no column declares the grammar | Same |
 | **27 `_Description` texts that score French** | the English note column | Reported as the file gives them | Source-side; not relabelled |
-| **One dimension without a parsable `Code` column** | 00040231 dim 3 `Date` | Reported with its record's count, no labels, loudly | Accepted by design |
 | **Free list; zeroed 32,768-byte released block; one stray trailing byte** | header `@32`; before 47 of 57 chunked directories; `00060221.ivt` | Never read | No information |
 
 ## Byte coverage (every region is identified)
@@ -428,8 +429,9 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   "display masks" `f3 ff f0 ff` / `c0 ff c0 ff`) — **answered** (2026-11-10):
   they are the **zero-suppression masks** of the `81 01` / `81 02` record blocks,
   one bit per record byte (markers.md §D.0). What stays `[?]` is inside the
-  records: the 32-byte table record's fields (above), the dimension record's last
-  u32 and its `class` word (1 on some geographies, 2 on some time dimensions).
+  records: the 32-byte table record's fields (above), the dimension record's flag
+  word. (Its last u32 and `class` word were identified 2026-12-05: the
+  dimension's text entry, and its kind — 2 = time.)
   The name record's three words are identified and read (2026-12-04,
   `ivt-format.md`, "The name records"): label column, note column, dimension
   text. (The 32-byte
@@ -1458,10 +1460,12 @@ Still on the old paths, and why:
   cells. See the correction under "Sparse directories" above.
 - **Dimensions without a parsable `Code` column** — closed 2026-12-03 for seven
   of eight: the slot record was misread (code length capped at 12, the group
-  pointer read as one byte), not the files undeclared. The one left is
-  00040231 dim 3 `Date`, a 1-member time table that declines. Since 2026-12-04
-  it is also reported without labels (`canivt_labels_undeclared`) — see "The
-  fallback count witnesses and label scans, removed" below.
+  pointer read as one byte), not the files undeclared. The eighth,
+  00040231 dim 3 `Date`, closed 2026-12-05: its 1-member time table is a
+  zero-suppressed block whose one mask byte is padded to a u16; the reader took
+  the block for flag bytes and saw no member (markers.md §E.1). **834 of 834
+  dimensions now declare their members**, `canivt_labels_undeclared` fires on
+  no corpus file, and the table is strict-clean.
 - **Geography** moved to the dictionary the same day — see "Geography read"
   above.
 - **Time dimensions** have no label column; their labels are generated from the
@@ -1474,7 +1478,8 @@ behind them were re-measured over the 193-file corpus (function reach and the
 class of every warning raised, `read_ivt(missing = TRUE)` on each file):
 
 - **833 of 834 dimensions declare their members** (`Code` column or time
-  table). The one that does not is 00040231 dim 3 `Date`, 1 member.
+  table). The one that did not, 00040231 dim 3 `Date`, was a misread time
+  table (closed 2026-12-05): 834 of 834.
 - **No count recovery supplied a value on any file**: `canivt_chunked_count`,
   `canivt_underdeclared_count`, `canivt_zero_count`, `canivt_container_count`
   and `canivt_deleted_slot` fired 0 times. Deleted: the declared-allocation
@@ -1687,8 +1692,7 @@ For the reference tables (98-10-0241, 98-10-0023, 1003011) ~100 % of
 information-bearing bytes are identified, and the data plus all
 geography/dimension/footnote metadata decode exactly in **both languages**. What
 is left is field MEANING, not unread regions (each listed under `[?]` / `[~]`
-above): the table record's tags, the dimension record's `class` word and last
-u32. One block is understood but not read: the saved view (`[~]` above). (The "dense value arrays' per-member bitstream coding" once
+above): the table record's tags and the dimension record's flag word. One block is understood but not read: the saved view (`[~]` above). (The "dense value arrays' per-member bitstream coding" once
 listed here was zero-suppressed text chunks, read by slot since 2026-12-03.)
 
 The unified decoder handles arbitrary-dimension tables and spans **1981–2021

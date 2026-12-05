@@ -239,7 +239,7 @@ the corpus's master directories name fit (313 `81 02`, 477 `81 01`).
 
 | block | record | read by |
 |-------|--------|---------|
-| `81 02 <ndim> 52 00` | **82-byte dimension record**: `[u32 count][u16 type][u16 class][u32 flag][char short name 16][char description 50][u32 ?]` — master-directory row [2] | `ivt_f2_dimrec_block()` / `ivt_f2_dimrec_dims()` |
+| `81 02 <ndim> 52 00` | **82-byte dimension record**: `[u32 count][u16 type][u16 class][u32 flag][char short name 16][char description 50][u32 text entry]` (the dimension's own text; a copy of the English name record's bytes 22–23, 834 / 834, not read) — master-directory row [2] | `ivt_f2_dimrec_block()` / `ivt_f2_dimrec_dims()` |
 | `81 01 04 03` (772 bytes) | **title block**: `[char sig 7 = "FACET0<digit>"][char title 255][char source 255][char series 255]` — one per language; the language table says which | `ivt_f2_title_blocks()` |
 | `81 01 c3 00` (195 bytes) | the `02`-generation title block: `[sig 7][title 60][source 64][series 64]` | `ivt_f2_title_blocks()` |
 | `81 01 20 00` | **the 32-byte table record**, master-directory entry 2 on 192 / 192: `[u16 0][u16 ∈ {0,1,3}][u16 ∈ {0,1,2}][u16 periods/yr][u32 first date][u32 last date][u32 20][u32 periods/yr][u32 ∈ {0,1}][4 zero]` — dates in days since 0000-03-01, `0x7fffffff` = none; set on 19 time-series tables. Field meanings observed, not declared. The old "descriptor signature" `f0 .. .. 80 03` is its mask and first stored byte | `ivt_f2_table_record()`; `metadata$table_record` reports the words verbatim by offset |
@@ -380,6 +380,13 @@ the dimension's `Code` field (§E.0) on 822 / 822 dimensions that have one. The
 old allocation read (`ivt_f2_dim_slot_alloc()`: the `16 00` block's u16, else
 `nextpow2(extent)`) stays as the fallback for a file without a records block.
 
+The high u16 is the dimension's **kind**: 2 on a time dimension — exactly the
+19 corpus dimensions whose member column is a time table (§E.1), and no other —
+1 on 14 regional dimensions of survey extracts (12 that declare no geography, 2
+that do), 0 on the other 801, 132 geographies among them. Not read: the
+dictionary's `Time` column already declares a time dimension, and 1 is too
+rare to identify a geography.
+
 ### D.1 The record framing as a count ORACLE (RETIRED 2026-12-03)
 
 > History. The by-name count oracle `ivt_f2_desc_declared_count()` and the
@@ -483,7 +490,7 @@ single dimension's block directory carries several of these, told apart by `b5`:
 | `81 02 <n> 00 22 00 <field names>` | `0x22` | **field-schema dictionary** — the dimension's column vocabulary (`Code`, `Label`/`Etiquette`, …); the reference/time dimension names its sole field after itself ("Timeseries") | read as a field dictionary (`fields.R`); the naming fallback `ivt_f2_02_schema_name()` was deleted 2026-12-04 |
 | `81 02 02 00 56 00 <EN><sep><desc><FR><sep><desc>` | `0x56` | **bilingual dimension-name marker** — the primary dimension-name source (a directory also holds a `.. 02 00 16 00` code array, so the generic doubled-name reader grabs a code; the `56` sub-byte uniquely tags the name) | `ivt_f2_02_name_marker()` |
 | `81 02 <alloc-u16> 16 00 …<tail Pascal codes>` | `0x16` | **member CODE array / member-slot table** — present in EVERY generation (each dimension of every corpus table carries this block or the `08 00` time table). The leading **u16 `alloc` is the dimension's DECLARED member-slot allocation**, the basis of the paging geometry (`ivt_f2_dim_slot_alloc()` → `ivt_layout()`): presence-bit nesting and page-directory strides pad each level to it. Almost always `nextpow2(count)`, but it can exceed it — LFHR Table-023's Hours allocates **32 slots for 10 members**, producing the "doubled-window" directory the retired `ivt_survey_double()` probe used to infer from page sizes. On chunked >alloc-member dimensions the u16 is a block-local allocation (observed 1024) below the member count — then it is NOT the slot capacity (fall back to nextpow2(extent)). The mid-section between the marker and the codes is a **22-bit record per slot**, `alloc` of them, byte-pair-swapped and MSB-first, the run padded up to an EVEN byte count (`nb = ceil(alloc·22/8)`, rounded up to even) — see §E.1a. Pascal member codes follow at the block tail; a member/label source for a reference dimension with no label array (years "1979-80", SEX "0"/"1"/"2"). Trailing pad slots (empty/whitespace) dropped | `ivt_f2_slot_block()`, `ivt_f2_code_array_members()`, `ivt_f2_dim_slot_alloc()` |
-| `81 02 <alloc-u16> 08 00 <alloc slot-flag bytes> … <u24 dates>` | `0x08` | **time-series member table** — `alloc` is a full **u16** slot-capacity (long monthly series need >255 slots: LFHR `NAZQV2/Table-023`'s 276-month Timeseries allocates 512; the older `08 00`-sub-marker guard, which assumed `alloc < 256` by requiring a `00` high byte, dropped it). `alloc` one-byte member-SLOT flags (**byte-pair-swapped** like every container bitmap; non-zero = populated slot, deleted members leave HOLES — tb611996's periods sit at slots {1,2,4}) + one 3-byte little-endian date per populated slot, right-aligned at the block end: **days since 0000-03-01** (proleptic Gregorian; the value lands on Jan 1 of the period's year for annual series, the ISO month-start for a monthly one). Count = non-zero flags; labels are GENERATED from the dates; a clipped leading date (h2530002 stores 36 of 37) is extrapolated backward by the median step. The presence bitmap and page directory address these members **by slot**, so the layout carries `dims[[k]]$slots`. This block is the `16 00` mid-section's counterpart: a reference-period dimension carries one or the other, never both, and both DECLARE the same two things — the member count and the member slot positions. `ivt_f2_dim_time_declared()` feeds it to the same `ivt_f2_dim_slot_declared()` count reconcile, gated on every populated slot resolving to a plausible date (`SP3_RHUXA9_801`'s "Date" reads **3386** in the descriptor and **23** annual members, 1980–2002, here) | `ivt_f2_time_members()` |
+| `81 02 <alloc-u16> 08 00 <mask> <non-zero bytes>` | `0x08` | **time-series member table** — a zero-suppressed block (§D.0) of 8-byte records, one per allocated slot (`alloc` a full **u16**: LFHR `NAZQV2/Table-023`'s 276 months allocate 512): `[u32 date][u32 0]`, the date in **days since 0000-03-01** (proleptic Gregorian; Jan 1 of the year for an annual series, the month start for a monthly one). An all-zero record is an EMPTY slot (tb611996's periods sit at slots {1,2,4}); count = non-zero records; labels are GENERATED from the dates. Gate: the block unpacks to its entry's end. Read as bytes it looks like "one flag byte per slot (`e0`), then u24 dates" — the flags are the records' masks; that reading declined a ONE-slot table (mask padded to a u16, stored `00 e0`: 00040231) and needed a "clipped leading date" rule for a date with a zero byte. 19 / 19 corpus tables, the 18 read before unchanged. The presence bitmap and page directory address these members **by slot**, so the layout carries `dims[[k]]$slots`. This block is the `16 00` mid-section's counterpart: a reference-period dimension carries one or the other, never both, and both DECLARE the same two things — the member count and the member slot positions. `ivt_f2_dim_time_declared()` feeds it to the same `ivt_f2_dim_slot_declared()` count reconcile, gated on every populated slot resolving to a plausible date (`SP3_RHUXA9_801`'s "Date" reads **3386** in the descriptor and **23** annual members, 1980–2002, here) | `ivt_f2_time_members()` |
 
 ### E.1a. The `16 00` mid-section — the per-slot record
 
@@ -542,7 +549,7 @@ read from a declaration in the file.
 There is no fallback behind it. `ivt_f2_dim_slot_expand()`
 (`canivt_deleted_slot`) was deleted 2026-12-04, having supplied nothing on 193
 corpus files: a dimension with no readable declared table keeps its record's
-count at slots `1..n` (one corpus dimension, 1 member).
+count at slots `1..n` (no corpus dimension since 2026-12-05).
 
 The whole descriptor for this generation is rebuilt from the slot table
 (`ivt_f2_descriptor_02()`) — the designed, quiet read for `byte 0 == 0x02`

@@ -960,13 +960,19 @@ descriptor order (master-directory row [2]):
 ```
  0- 3  u32   member count
  4- 5  u16   type tag (storage / classification, never identity)
- 6- 7  u16   class word: 0 almost everywhere; where set, 1 on a geography
-             and 2 on a time dimension (28 corpus dimensions) — carried as
-             `class`, not read: most geographies leave it 0
- 8-11  u32   flag (1; 0 on some geography records)
+ 6- 7  u16   class word, the dimension's kind: 2 = a time dimension (exactly
+             the 19 corpus dimensions whose member column is a time table),
+             1 on 14 regional dimensions of survey extracts, 0 otherwise —
+             carried as `class`, not read: the `Time` column already says
+             2, and most geographies leave it 0
+ 8-11  u32   flag (1; 0 on 35 records, every time dimension among them; 2, 8
+             and 65537 on 14 — not understood)
 12-27  char  short name, NUL-terminated
 28-77  char  description, NUL-terminated
-78-81  u32   unidentified
+78-81  u32   directory entry of the dimension's own text (0 = none) — equal
+             to the English name record's bytes 22–23 on all 834 corpus
+             dimensions (493 set, 341 zero); not read, the name records
+             give the entry per language
 ```
 
 `ivt_f2_descriptor()` reads this block first and returns each dimension's
@@ -1280,14 +1286,17 @@ things differ, all confined to how the **descriptor** and **codebook** are read:
    rule is the same as for every other generation — the dictionary decides —
    so the three files that do declare such a column have a geography.
 3. **The time-series member table** (`markers.md` §E.1) is how a reference
-   dimension can exist with **neither a code array nor a label array**: a block
-   framed `81 02 <alloc> 00 08 00` holding `alloc` one-byte member-**slot** flags
-   (byte-pair-swapped, like every presence bitmap in this format — non-zero =
-   populated slot) followed by one 3-byte little-endian **date** per populated
-   slot, right-aligned at the block end. The epoch is **days since 0000-03-01**
+   dimension can exist with **neither a code array nor a label array**: its
+   `Time` column is one block `81 02 <alloc> 08 00`, a zero-suppressed block of
+   8-byte records, one per allocated slot — `[u32 date][u32 0]`. A record that
+   is all zero is an empty slot. The epoch is **days since 0000-03-01**
    (the classic proleptic-Gregorian computational epoch); every observed date
    lands on 1 January of its year for an annual series, so member labels are
-   *generated* from the dates rather than read as text. Deleted members leave
+   *generated* from the dates rather than read as text. (Until 2026-12-05 the
+   block was read as "one flag byte per slot, then 3-byte dates": the flag
+   `e0` is the record's mask. That reading fails on a one-slot table, whose
+   mask byte is padded to a u16 — the one dimension that used to decline.)
+   Deleted members leave
    **holes** in the slot numbering (one corpus table's three surviving periods
    sit at slots 1, 2 and 4) — the presence bitmap and page directory address
    members **by slot**, not by a dense 1..count range, so the layout carries a

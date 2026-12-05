@@ -279,15 +279,20 @@ ivt_f2_declared_title <- function(raw) {
 #
 #     bytes  0- 3   u32   member count
 #     bytes  4- 5   u16   type tag (a storage / classification tag, not identity)
-#     bytes  6- 7   u16   class word: 0 on almost every record; where it is set
-#                         it is 1 on a geography and 2 on a time dimension (28
-#                         corpus dimensions). Carried as `class`, read by
-#                         nothing: most geographies leave it 0, so it cannot
-#                         identify one.
-#     bytes  8-11   u32   flag (1 on most records, 0 on some geographies)
+#     bytes  6- 7   u16   class word, the dimension's kind: 2 = a TIME dimension
+#                         (exactly the 19 corpus dimensions whose member column
+#                         is a time table), 1 on 14 regional dimensions of
+#                         survey extracts, 0 otherwise. Carried as `class`, read
+#                         by nothing: the dictionary's `Time` column already says
+#                         2, and most geographies leave it 0.
+#     bytes  8-11   u32   flag (1 on most records; 0 on 35, every time dimension
+#                         among them; 2, 8 and 65537 on 14 -- not understood)
 #     bytes 12-27   char  short name, NUL-terminated (so at most 15 characters)
 #     bytes 28-77   char  description, NUL-terminated
-#     bytes 78-81   u32   (unidentified)
+#     bytes 78-81   u32   directory entry of the dimension's own text, 0 = none:
+#                         the same number the English name record carries in
+#                         bytes 22-23 (834 / 834 corpus dimensions). Not read
+#                         here -- the name records give it per language.
 IVT_DIMREC_BYTES <- 82L
 
 # Locate and unpack the dimension records block: the master-directory entry that

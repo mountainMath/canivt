@@ -541,8 +541,8 @@ follow the same model. Two things differ in practice:
 * **Usually no geography.** Their `REGION` / `GEOGRAPHY` dimension declares no
   geographic identifiers, so it is an ordinary labelled data dimension.
 * **Generated time labels.** A time dimension can have no code or label column
-  at all, only a **date table** (`… 08 00`): a populated flag and a 3-byte
-  date per slot, in days since `0000-03-01`. It declares the dimension's slots
+  at all, only a **date table** (`… 08 00`): zero-suppressed 8-byte records, one
+  per slot, holding a date in days since `0000-03-01`. It declares the dimension's slots
   the way a `Code` column does — a dimension has one or the other — and the
   member labels are generated from the dates.
 
@@ -575,7 +575,8 @@ list.
 | **Saved view** | slot 2 (`@572`), 160 of 193 files | Decoded, not read. Per dimension: placement (row / column / other), order, two widths. Presentation only, but it is how the publisher laid the table out |
 | **Table record** | master directory, 32 bytes | Surfaced verbatim as `metadata$table_record`, not interpreted. On the 19 time-series tables it holds a first and last reference date and the periods per year; no field is named by the file |
 | **Group `kind`** | each member-group block | Surfaced verbatim. Observed: `1` = the group's cell is the exact sum of its members', `9` = the group holds its own values. Never used as arithmetic |
-| **Unnamed record words** | the dimension record's `class` word and last u32 | Skipped. Meaning unknown; nothing read depends on them |
+| **Dimension kind and flag** | the dimension record's `class` and flag words | Skipped. `class` is 2 on a time dimension and 1 on a few regional ones; the flag's meaning is unknown |
+| **Dimension record's last word** | bytes 78–81 of the dimension record | Skipped. The directory entry of the dimension's own text, a copy of what the English name record carries |
 | **Combined-label tokens** | older geography labels | The code is checked against a declared identifier; the type and quality-flag tokens are declared by no column on most such tables and are split by content |
 | **Free list, released blocks** | header `@32`; a zeroed 32,768-byte block before most chunked directories | No information; never read |
 

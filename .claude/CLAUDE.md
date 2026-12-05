@@ -201,7 +201,7 @@ and [`coverage.md`](../inst/notes/coverage.md).
   `ivt_f2_dim_time_declared()` supplies the same from the time table, gated on
   every populated slot resolving to a plausible date. **There is no fallback
   where neither parses**: the dimension keeps its record's count at slots
-  `1..n` (one corpus dimension, 1 member). Extents drive the geometry,
+  `1..n` (no corpus dimension). Extents drive the geometry,
   `ivt_f2_cell_grid(pos=)` maps bits to slots, and a value at a deleted slot
   warns `canivt_slot_hole`.
 - **Member labels are read BY SLOT from the dictionary's text columns**
@@ -250,7 +250,7 @@ and [`coverage.md`](../inst/notes/coverage.md).
   slot, one level down, and it must be counted out of any stride measurement.
 - **Member labels have no content scan behind them.** Where the dictionary
   read and the positional member-array read both decline, the dimension is
-  reported without labels, loudly (`canivt_labels_undeclared`; one corpus
+  reported without labels, loudly (`canivt_labels_undeclared`; no corpus
   dimension). The doubled-name marker scan, the ordinal-delimited scan and the
   "Variable List" text match were deleted 2026-12-04.
 
@@ -411,14 +411,19 @@ chain and the descriptor byte walk are gone.
   census labels' type and quality-flag tokens (no column on 57 of 61 tables),
   and whatever a custom extract writes inside its name (`"Vancouver CMA 933"`
   is kept whole: the label is cut only at its declared quality flag).
-- **One dimension has no parsable `Code` column** (00040231 dim 3 `Date`, a
-  1-member time table that declines); 829 of 830 parse since the slot-record
-  correction. **Accepted by design (2026-12-03):** a dimension or geography
-  without a parsable `Code` column is reported as the file gives it (loudly);
-  do not build a recovery that guesses the codes — the user extracts them.
-  Its labels are not declared either: it is reported with its record's count
-  and no labels (`canivt_labels_undeclared`), where a whole-file scan used to
-  supply "P".
+- **Every dimension declares its members** (834 of 834, 2026-12-05): the last
+  holdout, 00040231's 1-member `Date`, was a misread time table — the `08 00`
+  block is ZERO-SUPPRESSED 8-byte records `[u32 date][u32 0]`, read through
+  `ivt_zs_block()`, never as "flag bytes then u24 dates". **Still accepted by
+  design:** a dimension or geography without a parsable `Code` column is
+  reported as the file gives it (loudly, `canivt_labels_undeclared`); do not
+  build a recovery that guesses the codes. When one declines, suspect the
+  reader first.
+- **The dimension record's `class` word is its kind, not read**: 2 on exactly
+  the 19 time dimensions, 1 on 14 regional dimensions of survey extracts
+  (2 of 134 geographies), 0 otherwise. Its last u32 is a copy of the English
+  name record's dimension-text entry (834 / 834). The flag word (bytes 8–11;
+  0 / 1 / 2 / 8 / 65537) is the one word there not understood.
 - **Group `kind` is observed, not declared.** Over all 99 group dimensions
   (markers.md §E.1b): `kind` 1 = the group cell is the exact sum of its
   members' cells (33 dimensions, 8.2 M cells, none failing); `kind` 9 = the

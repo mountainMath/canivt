@@ -88,21 +88,28 @@ test_that("time-series member table (81 02 <alloc> 00 08 00) decodes flags, slot
   expect_equal(tm$labels, c("1996", "1997", "1995"))
   expect_equal(format(tm$dates, "%Y-%m-%d"),
                c("1996-01-01", "1997-01-01", "1995-01-01"))
-  # a clipped LEADING date (h2530002 stores n-1 of n) is extrapolated by the step
-  blk2 <- as.raw(c(0x81, 0x02, 0x04, 0x00, 0x08, 0x00,
-                   0xe0, 0xe0, 0xe0, 0x00,
-                   0xff,                                  # clipped fragment
-                   0xab, 0x1c, 0x0b,  0x18, 0x1e, 0x0b)) # 728235 / 728600 = 1994 / 1995
+  # a ONE-slot table: the mask byte is padded to a u16 and pair-swapped, so the
+  # stored bytes are `00 e0` (00040231 -- read as a flag byte it is "no member")
+  blk1 <- as.raw(c(0x81, 0x02, 0x01, 0x00, 0x08, 0x00, 0x00, 0xe0, 0xec, 0x34, 0x0b))
+  dir1 <- matrix(c(0L, length(blk1)), 1L, 2L, dimnames = list(NULL, c("off", "len")))
+  tm1 <- ivt_f2_time_members(blk1, dir1)
+  expect_equal(tm1$slots, 1L)
+  expect_equal(tm1$labels, "2011")
+  # a date with a zero byte is stored without it (mask a0), not "clipped"
+  blk2 <- as.raw(c(0x81, 0x02, 0x02, 0x00, 0x08, 0x00, 0xe0, 0xa0,
+                   0x18, 0x0b,  0xab, 0x1c, 0x0b))       # 0x0b0018, 728235
   dir2 <- matrix(c(0L, length(blk2)), 1L, 2L, dimnames = list(NULL, c("off", "len")))
   tm2 <- ivt_f2_time_members(blk2, dir2)
-  expect_equal(tm2$count, 3L)
-  expect_equal(tm2$labels, c("1993", "1994", "1995"))
+  expect_equal(format(tm2$dates), c("1973-12-22", "1994-01-01"))
+  # a block that does not unpack to its entry's end is not read
+  dir3 <- matrix(c(0L, length(blk2) - 1L), 1L, 2L, dimnames = list(NULL, c("off", "len")))
+  expect_null(ivt_f2_time_members(blk2, dir3))
   # a name marker (56 00) is not a time table; garbage dates keep the count only
   nm <- as.raw(c(0x81, 0x02, 0x02, 0x00, 0x56, 0x00, 0x41, 0x42, 0x43, 0x44))
   dirn <- matrix(c(0L, length(nm)), 1L, 2L, dimnames = list(NULL, c("off", "len")))
   expect_null(ivt_f2_time_members(nm, dirn))
-  bad <- as.raw(c(0x81, 0x02, 0x02, 0x00, 0x08, 0x00, 0xe0, 0xe0,
-                  0x01, 0x00, 0x00,  0x02, 0x00, 0x00)) # dates out of range
+  bad <- as.raw(c(0x81, 0x02, 0x02, 0x00, 0x08, 0x00, 0x80, 0x80,
+                  0x01, 0x02))                           # dates out of range
   dirb <- matrix(c(0L, length(bad)), 1L, 2L, dimnames = list(NULL, c("off", "len")))
   tmb <- ivt_f2_time_members(bad, dirb)
   expect_equal(tmb$count, 2L)
@@ -183,7 +190,7 @@ test_that("slot records carry long codes and a zero-suppressed group pointer", {
 test_that("the time table declares count and slot positions", {
   # 4 slots, members at slots 1, 2 and 4 (slot 3 a deleted hole). Flags are
   # byte-pair-swapped, so the stored order is 2,1,4,3.
-  flags <- c(0x01, 0x01, 0x01, 0x00)      # swapped -> slots 1, 2, 4 populated
+  flags <- c(0xe0, 0xe0, 0xe0, 0x00)      # swapped -> slots 1, 2, 4 populated
   d <- as.integer(as.Date(c("1998-01-01", "1999-01-01", "2000-01-01"))) +
     306L + 719163L                        # days since 0000-03-01
   dates <- as.integer(c(rbind(d %% 256L, (d %/% 256L) %% 256L, d %/% 65536L)))
