@@ -122,10 +122,11 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'
 #'   The status travels out of the package with the data: [ivt_tidy_missing()]
 #'   labels the missing-cell table exactly as [ivt_tidy()] labels the values,
-#'   [ivt_write_parquet()] / [ivt_write_csv()] write it beside the data table as
-#'   a `_missing` sidecar, [get_statcan_ivt()] caches it under `missing = TRUE`,
-#'   and [ivt_missing()] gets it back from any of those forms. Under
-#'   `complete = FALSE` that sidecar is essential: the exported table then holds
+#'   the published table written by [ivt_write_parquet()] /
+#'   [get_statcan_ivt()] holds its flagged cells as rows, a store-only table
+#'   (`complete = FALSE`) and [ivt_write_csv()] write them beside the data as
+#'   a `_missing` sidecar, and [ivt_missing()] gets them back from any of
+#'   those forms. Under `complete = FALSE` that sidecar is essential: the exported table then holds
 #'   only the cells that have a value, so reconstructing the full grid from it
 #'   alone fills every suppressed cell with a zero.
 #'
@@ -375,7 +376,7 @@ ivt_metadata <- function(path) {
 #'   will be completed to a full grid, since an absent row is otherwise
 #'   indistinguishable from a published zero; [ivt_tidy_missing()] returns the
 #'   same cells on their own, which is what [ivt_write_parquet()] writes as a
-#'   sidecar rather than doubling the exported table.
+#'   sidecar beside a store-only table.
 #' @return A tibble.
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
@@ -467,7 +468,8 @@ ivt_tidy_bind_missing <- function(x, labels, trim_labels, dim_names, language,
 #' @return A tibble: the coordinate columns of [ivt_tidy()], then `symbol` and
 #'   `status`.
 #' @seealso [read_ivt()] (the "Missing values" section), [ivt_write_parquet()],
-#'   which writes this table as a `_missing.parquet` sidecar.
+#'   which writes this table as a `_missing.parquet` sidecar beside a
+#'   store-only table.
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
 #' ivt <- read_ivt(path, missing = TRUE)

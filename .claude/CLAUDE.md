@@ -118,7 +118,8 @@ Key semantics:
 | `net.R` | the one network transport: `ivt_fetch_file()` / `ivt_fetch_html()` / `ivt_fetch_final_url()` — through `safeconduct` when installed (www12 is behind a Cloudflare browser check that a cleared browser passes ONCE per browser; page reads AND file downloads there get a fresh browser per request, retried on a 403/429, `ivt_read_page()`; needs safeconduct ≥ 0.1.0.9000, whose read spills a body over 16 MB to a download; older hangs above ~24 MB), base R otherwise; failures are `canivt_offline` |
 | `stream.R` | chunked conversion — the published grid written a slice at a time |
 | `collect.R` | `ivt_members()` / `collect_ivt()` factor levels + the `_missing` sidecar resolver |
-| `write.R` | `ivt_write_parquet()/_csv()/_metadata()`; CSV gzipped by default; label indentation → hierarchy |
+| `write.R` | `ivt_write_parquet()/_csv()/_metadata()`; CSV gzipped by default; label indentation → hierarchy; `ivt_unique_labels()` — written labels are unique per dimension (ancestor path, then member id) |
+| `parquet.R` | **the single-file Parquet layout**: ids beside labels, geography attributes as columns, all other metadata (canivt version, layout number, source of the `.ivt`, members in both languages, footnotes, geography dictionaries) as plain JSON key-value metadata; `ivt_parquet_metadata()` / `ivt_parquet_geography()` / `ivt_coordinate()` read it back. A geography column leaves the data only where the table's own values make it a function of one that stays |
 | `get.R` | `get_statcan_ivt()` — resolve → download → decode → cache Parquet → Arrow connection |
 | `ground-truth.R` | internal B20/20 viewer scraper for validation fixtures |
 

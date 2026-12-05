@@ -189,13 +189,15 @@ test_that("collect_ivt honours a non-identity ordinal order", {
                c("0 to 14 years", "15 years and over", "Total - Age"))
 })
 
-test_that("collect_ivt round-trips through the Parquet sidecar and keeps filtered levels", {
+test_that("collect_ivt round-trips through the Parquet and keeps filtered levels", {
   skip_if_not_installed("arrow")
   skip_if_not_installed("dplyr")
+  skip_if_not_installed("jsonlite")
   x <- fake_ivt()
   path <- withr::local_tempfile(fileext = ".parquet")
   ivt_write_parquet(x, path = path)                 # slug columns by default
-  expect_true(file.exists(ivt_members_path(path)))
+  # the member table travels inside the file, not beside it
+  expect_false(file.exists(ivt_members_path(path)))
 
   # a bare path
   df <- collect_ivt(path)
@@ -205,7 +207,7 @@ test_that("collect_ivt round-trips through the Parquet sidecar and keeps filtere
   # an arrow dataset with attributes (as get_statcan_ivt attaches them)
   ds <- arrow::open_dataset(path)
   attr(ds, "path") <- path
-  attr(ds, "members") <- ivt_read_members(ivt_members_path(path))
+  attr(ds, "members") <- ivt_parquet_members(path)
   df <- collect_ivt(ds)
   expect_s3_class(df$age, "factor")
 
@@ -344,16 +346,18 @@ test_that("ivt_parquet_language reads the file-name marker", {
   expect_equal(ivt_parquet_language("/x/98100241.parquet"), "en")   # no marker
 })
 
-test_that("English and French Parquets coexist and share one sidecar", {
+test_that("English and French Parquets coexist, each a single file", {
   skip_if_not_installed("arrow")
+  skip_if_not_installed("jsonlite")
   base <- withr::local_tempdir()
   en <- file.path(base, "t_en.parquet")
   fr <- file.path(base, "t_fr.parquet")
   ivt_write_parquet(fake_ivt(), path = en, language = "en")
   ivt_write_parquet(fake_ivt(), path = fr, language = "fr")
-  expect_true(file.exists(en) && file.exists(fr))
-  # the language marker is stripped -> one shared sidecar
+  expect_setequal(list.files(base), c("t_en.parquet", "t_fr.parquet"))
+  # an optional sidecar is shared: the language marker is stripped
   expect_equal(ivt_members_path(en), ivt_members_path(fr))
+  ivt_write_parquet(fake_ivt(), path = en, language = "en", members = TRUE)
   expect_true(file.exists(ivt_members_path(en)))
   # collect auto-detects fr from the path and factors on French levels
   df <- collect_ivt(fr)
@@ -364,11 +368,16 @@ test_that("collect_ivt aborts helpfully without a member table", {
   skip_if_not_installed("arrow")
   skip_if_not_installed("dplyr")
   x <- fake_ivt()
+  # a Parquet that carries no canivt metadata and has no sidecar beside it
   path <- withr::local_tempfile(fileext = ".parquet")
-  ivt_write_parquet(x, path = path, members = FALSE)
+  arrow::write_parquet(ivt_tidy(x), path)
   expect_false(file.exists(ivt_members_path(path)))
   ds <- arrow::open_dataset(path)
   expect_error(collect_ivt(ds), "member-level")
+  # a file from before the single-file layout still finds its sidecar
+  arrow::write_parquet(ivt_members(x), ivt_members_path(path))
+  expect_s3_class(collect_ivt(arrow::open_dataset(path))$age, "factor")
+  unlink(ivt_members_path(path))
   # but an explicit member table always works
   df <- collect_ivt(ds, members = ivt_members(x))
   expect_s3_class(df$age, "factor")

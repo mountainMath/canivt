@@ -9,8 +9,13 @@
 #' [ivt_tidy()] emits, in its stored member-ordinal order. This is the level
 #' table [collect_ivt()] uses to convert dimension columns into factors whose
 #' levels cover **all** members -- including members filtered out of the data --
-#' and it is written next to the cached Parquet by [ivt_write_parquet()] /
-#' [get_statcan_ivt()] (as `<name>_members.parquet`).
+#' and it is written into the Parquet's own metadata by [ivt_write_parquet()] /
+#' [get_statcan_ivt()].
+#'
+#' `level` is the label as [ivt_tidy()] and the Parquet write it: trimmed, and
+#' made unique within the dimension (a name two members share is qualified by
+#' its ancestors, `"Male > 0 to 4 years"`, then by its member id). `label` is
+#' the member name as the file declares it, indentation included.
 #'
 #' The geography columns are **not** levelled. Geography is an identity axis
 #' rather than a category: `geo_uid` is the language-neutral key you join on, the
@@ -68,7 +73,9 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
   dim_names <- match.arg(dim_names)
   language <- ivt_norm_lang(language)
   meta <- x$metadata
-  fix <- if (trim_labels) trimws else identity
+  # the levels are the labels as `ivt_tidy()` writes them: trimmed and made
+  # unique (`ivt_unique_labels()`), so every member is its own factor level
+  lev <- if (trim_labels) ivt_unique_labels else identity
   out <- list()
   # data dimensions: the cells' data columns line up with the non-geography
   # dimensions in declaration order (the same positional match ivt_f2_tidy uses)
@@ -78,7 +85,7 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
   # French level, aligned to the English member vector `v` (NA when unavailable)
   fr_level <- function(v, fr) {
     if (is.null(fr) || length(fr) != length(v)) rep(NA_character_, length(v))
-    else fix(fr)
+    else lev(fr)
   }
   # per-member description text (the `_Description` indicator definition), aligned to
   # `v`; NA when the dimension carries none (so most columns/tables get an all-NA
@@ -104,7 +111,7 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
       column = colnm[j], dimension = d$name,
       dimension_fr = if (is.null(d$name_fr)) NA_character_ else d$name_fr,
       member_id = seq_along(d$members), ordinal = as.integer(ord),
-      label = d$members, level = fix(d$members),
+      label = d$members, level = lev(d$members),
       level_fr = fr_level(d$members, d$members_fr),
       depth = ivt_label_depth(d$members),
       parent_id = ivt_label_parent(d$members),
@@ -160,8 +167,9 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
 #' `x` can be an `ivt` object from [read_ivt()], the Arrow dataset returned by
 #' [get_statcan_ivt()] (optionally after `dplyr` verbs such as `filter()`), or
 #' a path to a Parquet written by [ivt_write_parquet()]. For the Arrow /
-#' Parquet forms the member levels come from the `<name>_members.parquet`
-#' sidecar written alongside the data (or pass `members` explicitly, e.g. from
+#' Parquet forms the member levels come from the member table the Parquet
+#' carries in its metadata (a `<name>_members.parquet` sidecar for a file
+#' written by an older canivt; or pass `members` explicitly, e.g. from
 #' [ivt_members()]). Works on both the labelled table and the compact
 #' integer-id table (`labels = FALSE`), where the member-id columns are mapped
 #' to their labels while being converted.
@@ -169,8 +177,8 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
 #' @param x An `ivt` object, an Arrow dataset / dplyr-on-Arrow query, or a
 #'   `.parquet` path.
 #' @param members A level table from [ivt_members()]; when `NULL` it is located
-#'   from `x` (an attached `members` attribute, or the Parquet's
-#'   `_members.parquet` sidecar).
+#'   from `x` (an attached `members` attribute, or the Parquet's own
+#'   metadata).
 #' @param dim_names How to name the data-dimension columns: `"slug"` (default,
 #'   the terse structural slug the Parquet is written with) or `"label"`, the
 #'   full dimension name. For `ivt` objects this is passed to [ivt_tidy()] and
@@ -182,8 +190,8 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
 #'   auto-detects -- `"en"` for `ivt` objects, and for the Arrow / Parquet forms
 #'   the language marker in the file name (see [ivt_parquet_language()]). For
 #'   `ivt` objects it is passed to [ivt_tidy()]/[ivt_members()]; for the Arrow /
-#'   Parquet forms it selects the French `level_fr` from the sidecar as the factor
-#'   levels.
+#'   Parquet forms it selects the French `level_fr` of the member table as the
+#'   factor levels.
 #' @param ... For `ivt` objects, passed to [ivt_tidy()].
 #' @return A tibble with the dimension columns converted to factors, carrying
 #'   the member table it used as a `members` attribute (and the source Parquet
@@ -215,7 +223,7 @@ collect_ivt <- function(x, members = NULL,
     if (!requireNamespace("arrow", quietly = TRUE)) {
       cli::cli_abort("Package {.pkg arrow} is required to read Parquet.")
     }
-    if (is.null(members)) members <- ivt_read_members(ivt_members_path(x))
+    if (is.null(members)) members <- ivt_parquet_members(x)
     df <- tibble::as_tibble(arrow::read_parquet(x))
   } else {
     if (!requireNamespace("dplyr", quietly = TRUE)) {
@@ -227,9 +235,9 @@ collect_ivt <- function(x, members = NULL,
   if (is.null(members)) {
     cli::cli_abort(c(
       "No member-level table found for {.arg x}.",
-      i = "Pass {.arg members} (see {.fn ivt_members}), or re-create the cached
-           Parquet (e.g. {.code get_statcan_ivt(..., refresh = TRUE)}) so the
-           {.file _members.parquet} sidecar is written."))
+      i = "Pass {.arg members} (see {.fn ivt_members}), or re-create the
+           Parquet (e.g. {.code get_statcan_ivt(..., refresh = TRUE)}) so it
+           carries its member table."))
   }
   # An older sidecar may still carry geography rows; drop them once here so the
   # factorizing, the labelling and the attached table all see the same members.
@@ -277,10 +285,11 @@ ivt_members_path <- function(path) {
 #' @param x An `ivt` object, a `.parquet` path, or an Arrow dataset / dplyr query
 #'   from [get_statcan_ivt()].
 #' @return For an `ivt`, the `missing` tibble (member-id coordinates); for a
-#'   Parquet source, a lazy [arrow::open_dataset()] connection to the
-#'   `_missing.parquet` sidecar with the same labelled coordinates as the data.
-#'   `NULL` when the table carries none -- i.e. it was decoded without
-#'   `missing = TRUE`.
+#'   Parquet source, a lazy Arrow query with the same labelled coordinates as
+#'   the data: the rows of the published table that hold no value (each with
+#'   its `symbol` / `status`), or, for a store-only table, the
+#'   `_missing.parquet` sidecar written beside it. `NULL` when there is
+#'   neither -- a store-only table decoded without `missing = TRUE`.
 #' @seealso [read_ivt()], [ivt_tidy_missing()], [ivt_write_parquet()]
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
@@ -297,6 +306,14 @@ ivt_missing <- function(x) {
       mp <- ivt_missing_path(p)
       if (file.exists(mp) && requireNamespace("arrow", quietly = TRUE))
         return(tryCatch(arrow::open_dataset(mp), error = function(e) NULL))
+      # the published table holds its flagged cells as rows: `value` is NA
+      # exactly there
+      if (ivt_parquet_layout(p) >= 1L && ivt_parquet_is_complete(p) &&
+          requireNamespace("dplyr", quietly = TRUE))
+        return(tryCatch({
+          ds <- arrow::open_dataset(p)
+          dplyr::select(dplyr::filter(ds, is.na(!!as.name("value"))), -"value")
+        }, error = function(e) NULL))
     }
     if (is.data.frame(src)) return(NULL)     # no query layers to walk
     nxt <- tryCatch(src$.data, error = function(e) NULL)
@@ -369,6 +386,15 @@ ivt_read_members <- function(path) {
 # attached `members` attribute, a `path` attribute pointing at the data Parquet
 # (both set by get_statcan_ivt()), walking `$.data` down through query layers to
 # the source dataset, whose file list is the last resort.
+# The member table of a data Parquet: the one the file carries in its own
+# metadata (the single-file layout), else the `_members.parquet` sidecar an
+# older canivt wrote beside it.
+ivt_parquet_members <- function(path) {
+  m <- ivt_members_from_parquet(path)
+  if (!is.null(m)) return(m)
+  ivt_read_members(ivt_members_path(path))
+}
+
 ivt_locate_members <- function(x) {
   src <- x
   for (i in seq_len(32L)) {
@@ -376,7 +402,7 @@ ivt_locate_members <- function(x) {
     if (!is.null(m)) return(m)
     p <- attr(src, "path", exact = TRUE)
     if (!is.null(p)) {
-      m <- ivt_read_members(ivt_members_path(p))
+      m <- ivt_parquet_members(p)
       if (!is.null(m)) return(m)
     }
     if (is.data.frame(src)) return(NULL)   # no query layers to walk
@@ -386,7 +412,7 @@ ivt_locate_members <- function(x) {
   }
   files <- tryCatch(src$files, error = function(e) NULL)
   if (is.character(files) && length(files) == 1L) {
-    return(ivt_read_members(ivt_members_path(files)))
+    return(ivt_parquet_members(files))
   }
   NULL
 }
@@ -400,8 +426,8 @@ ivt_locate_members <- function(x) {
 #' collected data frame. Geography columns (`geo_name`, `geo_uid`, ...) are left as
 #' is; a column whose slug is not found is skipped.
 #'
-#' The slug -> label map comes from the `<name>_members.parquet` sidecar (or an
-#' explicit `members` table, e.g. from [ivt_members()]). The language is taken
+#' The slug -> label map comes from the member table in the Parquet's metadata
+#' (or an explicit `members` table, e.g. from [ivt_members()]). The language is taken
 #' from the file name marker via [ivt_parquet_language()] unless given, so the
 #' labels match the language the Parquet was written in.
 #'
@@ -413,7 +439,7 @@ ivt_locate_members <- function(x) {
 #'
 #' @param x An Arrow dataset, a dplyr-on-Arrow query, or a data frame.
 #' @param members A level table from [ivt_members()]; when `NULL` it is located
-#'   from `x` (attached `members` attribute or the `_members.parquet` sidecar).
+#'   from `x` (attached `members` attribute or the Parquet's metadata).
 #' @param language `"en"` or `"fr"`; `NULL` (default) auto-detects from the file
 #'   name (see [ivt_parquet_language()]).
 #' @return `x` with its data-dimension columns renamed (an Arrow query when `x`
@@ -436,13 +462,13 @@ label_ivt_columns <- function(x, members = NULL, language = NULL) {
   language <- ivt_norm_lang(language)
   if (is.null(members)) {
     members <- if (is.character(x) && length(x) == 1L)
-      ivt_read_members(ivt_members_path(x)) else ivt_locate_members(x)
+      ivt_parquet_members(x) else ivt_locate_members(x)
   }
   if (is.null(members)) {
     cli::cli_abort(c(
       "No member-level table found for {.arg x}.",
       i = "Pass {.arg members} (see {.fn ivt_members}), or write the Parquet with
-           its {.file _members.parquet} sidecar (the default)."))
+           {.fn ivt_write_parquet}, which carries its member table."))
   }
   # slug -> full label, one row per data-dimension column
   md <- members[!ivt_legacy_geo_rows(members) & !is.na(members$column), ,

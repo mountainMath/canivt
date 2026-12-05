@@ -1,5 +1,57 @@
 # canivt (development version)
 
+* **One Parquet file holds the whole table.** `ivt_write_parquet()` and
+  `get_statcan_ivt()` now write a single file with nothing beside it: the
+  data, and the table's metadata as plain JSON in the file's key-value
+  metadata (keys `canivt`, `canivt_dimensions`, `canivt_footnotes`,
+  `canivt_geography`), which any Parquet reader exposes.
+  `ivt_parquet_metadata()` reads it back. It records the canivt version and a
+  layout number, **where the `.ivt` came from** (the catalogue entry or URL
+  `get_statcan_ivt()` resolved, and the file's own name, size and MD5 -- never
+  a local directory), the titles and other table-level items, every
+  dimension's members in both languages with descriptions, attributes and
+  declared groups, the footnotes and the cell-status legend. The
+  `_members.parquet` sidecar is no longer written by default
+  (`members = TRUE` still writes one), and the `_missing.parquet` sidecar only
+  for a store-only table (`complete = FALSE`): the published table already
+  holds its flagged cells as rows, and `ivt_missing()` reads them from there.
+  Beside its own keys the file carries the conventional footer entries of
+  the r2parquet package (`title_en` / `title_fr`, `language`, `languages`,
+  `columns` with `label_en` / `label_fr`, `primary_key`, `source_url`), so
+  `r2parquet::parquet_metadata()` and `collect_parquet()` describe and label
+  it as they would a file written there.
+  Files and caches written by older versions still read; `get_statcan_ivt()`
+  re-decodes a cached Parquet in the old layout the next time it is asked
+  for.
+* **Parquet files are zstd-compressed by default** (`compression = "snappy"`
+  restores arrow's default): 20--36 % smaller on tables of 1 M to 76 M rows,
+  at no measured cost in write or read time.
+* **The Parquet carries member ids and the geography's attributes.** Each
+  data dimension is a label column plus an integer `<column>_id` (StatCan's
+  member id); the geography is `geo_id` plus one column per attribute the file
+  declares (`geo_uid`, `geo_name`, `geo_level`, `geo_type_abbr`, province,
+  `dqf_code`, non-response rates, ...). `ivt_coordinate()` joins the ids into
+  StatCan's `COORDINATE` on request -- kept as separate integers they cost
+  about 2 MB on a 39.6 M-row table, where a coordinate string cost 165 MB.
+  What a column that stays determines is stored once in the metadata instead
+  of on every row: quality notes by `dqf_code`, area types (with their French
+  wording) by `geo_level` + `geo_type_abbr`, and the other language's names
+  only where they differ. French copies that are the English number with a
+  decimal comma are not written. Every rule is checked on the table's own
+  values and a column they do not determine stays a column.
+  `ivt_parquet_geography()` returns the complete geography table.
+* **Member labels are unique within their dimension**, in `ivt_tidy()`,
+  `ivt_members()$level`, `collect_ivt()` factor levels and the Parquet/CSV
+  output. Trimmed of its indentation a name can be shared by several members
+  (43 dimensions on 42 corpus tables, 10,953 members -- `"0 to 4 years"` under
+  both sexes), and a filter on it silently selected all of them, while
+  `collect_ivt()` collapsed them into one factor level. A shared name is now
+  qualified by its ancestors (`"Male > 0 to 4 years"`), as many as it takes,
+  and by its member id in parentheses where the whole path still does not
+  tell two members apart. Labels that were unique are unchanged; the label as
+  the file declares it stays in `ivt_members()$label`. Geography names are
+  not altered.
+
 * **`metadata$reference_period` and `metadata$view`.** A time-series table's
   span is read out of its table record: `first` and `last`, the dates of the
   first and last period, and `periods_per_year` (1 annual, 12 monthly). The

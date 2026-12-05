@@ -41,6 +41,9 @@ reference:
   - ivt_write_csv
   - ivt_write_metadata
   - ivt_parquet_language
+  - ivt_parquet_metadata
+  - ivt_parquet_geography
+  - ivt_coordinate
 - title: The Parquet cache
   desc: One step from product id to an Arrow connection, and the cache behind it.
   contents:

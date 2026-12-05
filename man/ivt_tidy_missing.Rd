@@ -65,5 +65,6 @@ ivt_tidy_missing(ivt)
 }
 \seealso{
 \code{\link[=read_ivt]{read_ivt()}} (the "Missing values" section), \code{\link[=ivt_write_parquet]{ivt_write_parquet()}},
-which writes this table as a \verb{_missing.parquet} sidecar.
+which writes this table as a \verb{_missing.parquet} sidecar beside a
+store-only table.
 }

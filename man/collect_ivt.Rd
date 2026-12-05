@@ -17,8 +17,8 @@ collect_ivt(
 \code{.parquet} path.}
 
 \item{members}{A level table from \code{\link[=ivt_members]{ivt_members()}}; when \code{NULL} it is located
-from \code{x} (an attached \code{members} attribute, or the Parquet's
-\verb{_members.parquet} sidecar).}
+from \code{x} (an attached \code{members} attribute, or the Parquet's own
+metadata).}
 
 \item{dim_names}{How to name the data-dimension columns: \code{"slug"} (default,
 the terse structural slug the Parquet is written with) or \code{"label"}, the
@@ -32,8 +32,8 @@ full member levels.}
 auto-detects -- \code{"en"} for \code{ivt} objects, and for the Arrow / Parquet forms
 the language marker in the file name (see \code{\link[=ivt_parquet_language]{ivt_parquet_language()}}). For
 \code{ivt} objects it is passed to \code{\link[=ivt_tidy]{ivt_tidy()}}/\code{\link[=ivt_members]{ivt_members()}}; for the Arrow /
-Parquet forms it selects the French \code{level_fr} from the sidecar as the factor
-levels.}
+Parquet forms it selects the French \code{level_fr} of the member table as the
+factor levels.}
 
 \item{...}{For \code{ivt} objects, passed to \code{\link[=ivt_tidy]{ivt_tidy()}}.}
 }
@@ -58,8 +58,9 @@ ignored.
 \code{x} can be an \code{ivt} object from \code{\link[=read_ivt]{read_ivt()}}, the Arrow dataset returned by
 \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} (optionally after \code{dplyr} verbs such as \code{filter()}), or
 a path to a Parquet written by \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}. For the Arrow /
-Parquet forms the member levels come from the \verb{<name>_members.parquet}
-sidecar written alongside the data (or pass \code{members} explicitly, e.g. from
+Parquet forms the member levels come from the member table the Parquet
+carries in its metadata (a \verb{<name>_members.parquet} sidecar for a file
+written by an older canivt; or pass \code{members} explicitly, e.g. from
 \code{\link[=ivt_members]{ivt_members()}}). Works on both the labelled table and the compact
 integer-id table (\code{labels = FALSE}), where the member-id columns are mapped
 to their labels while being converted.

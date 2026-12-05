@@ -1,0 +1,641 @@
+# The single-file Parquet layout.
+#
+# One Parquet file carries the whole decoded table: the data, a member id
+# beside every label, every per-member geography attribute as a column, and
+# the rest of the metadata as PLAIN JSON in the file's key-value metadata, so
+# any Parquet reader can get at it. Four keys:
+#
+#   canivt             the writer (package version, layout version, when), the
+#                      source of the .ivt, how the file was written (language,
+#                      column naming), the table-level metadata and the map of
+#                      the file's columns
+#   canivt_dimensions  one entry per dimension: names, texts, groups and the
+#                      member list in both languages, each member's label as
+#                      the file declares it beside the label as written
+#   canivt_footnotes   the footnote table
+#   canivt_geography   what was taken OUT of the geography columns because it
+#                      is a function of a column that stays: the quality notes
+#                      by quality flag, the area types by level and
+#                      abbreviation, the French copies by value or by member
+#
+# `IVT_PARQUET_LAYOUT` numbers this layout. A reader branches on it, never on
+# the package version; bump it with any change a reader could notice.
+
+IVT_PARQUET_LAYOUT <- 1L
+IVT_PARQUET_KEYS <- c("canivt", "canivt_dimensions", "canivt_footnotes",
+                      "canivt_geography")
+
+# Is `y` a function of the key columns `k` (a data frame)? NA counts as a
+# value on both sides.
+ivt_is_function_of <- function(k, y) {
+  key <- do.call(paste, c(lapply(k, function(v) ifelse(is.na(v), "\001", as.character(v))),
+                          sep = "\002"))
+  val <- ifelse(is.na(y), "\001", as.character(y))
+  !anyDuplicated(unique(data.frame(key, val))$key)
+}
+
+# The geography of the Parquet file, from `metadata$geographies`: the
+# per-member columns that are WRITTEN (`cols`, one row per member, in the
+# file's language) and the dictionaries holding what was taken out (`dict`).
+#
+# A column `X` is in the file's language; the other language's copy is
+# `X_<other>` (`X_fr` in an English file, `X_en` in a French one, where `X` is
+# the French copy with the English filling any member the French lacks).
+#
+# Nothing declared is lost. A column leaves the data only where it is a
+# function of columns that stay, checked on this table's own members -- a
+# table that breaks one of the rules keeps the column:
+#   * an other-language copy that is the same number with the other decimal
+#     mark is dropped (it says nothing the column does not);
+#   * `dqf_note` / its other-language copy / `dqf_note_truncated` ->
+#     `quality_flags`, keyed by `dqf_code`;
+#   * `geo_type` and the other-language copies of the level, the type and its
+#     abbreviation -> `area_types`, keyed by `geo_level` + `geo_type_abbr`;
+#   * any other other-language copy of `X` -> `translations$X`: the pairs
+#     that differ, by value where the copy is a function of `X`, else by
+#     member (`geo_id`).
+# `ivt_parquet_geography()` puts it back together.
+ivt_parquet_geo <- function(meta, language = "en") {
+  g <- meta$geographies
+  if (is.null(g) || !length(g)) return(NULL)
+  # the per-member columns; `member_id` is the row number and `has_data` is
+  # worked out from the cells, so neither is something the file declares
+  n <- max(lengths(g))
+  g <- g[lengths(g) == n & vapply(g, is.atomic, NA)]
+  g <- as.data.frame(g[setdiff(names(g), c("member_id", "has_data"))],
+                     stringsAsFactors = FALSE, check.names = FALSE)
+  if (!ncol(g)) return(NULL)
+  id <- seq_len(n)
+  for (c in c("geo_label", "geo_name", "geo_label_fr", "geo_name_fr"))
+    if (!is.null(g[[c]])) g[[c]] <- trimws(g[[c]])
+  other <- if (language == "fr") "en" else "fr"
+  oth <- function(x) paste0(x, "_", other)
+  if (language == "fr") {
+    base <- sub("_fr$", "", grep("_fr$", names(g), value = TRUE))
+    base <- base[base %in% names(g)]
+    for (x in base) {
+      en <- g[[x]]; fr <- g[[paste0(x, "_fr")]]
+      g[[x]] <- if (is.character(en) && is.character(fr)) ifelse(is.na(fr), en, fr) else fr
+      g[[paste0(x, "_fr")]] <- en
+      names(g)[names(g) == paste0(x, "_fr")] <- oth(x)
+    }
+  }
+  chr <- vapply(g, is.character, NA)
+  out <- names(g)                       # columns still to be written
+  dict <- list(language = language); dropped <- character(0)
+  has <- function(x) x %in% names(g)
+
+  # the other decimal mark
+  for (x in out[has(oth(out))]) {
+    f <- oth(x)
+    if (chr[[x]] && chr[[f]] && !identical(g[[f]], g[[x]]) &&
+        (identical(g[[f]], chartr(".", ",", g[[x]])) ||
+         identical(g[[f]], chartr(",", ".", g[[x]])))) {
+      dropped <- c(dropped, if (language == "fr") x else f)
+      out <- setdiff(out, f)
+    }
+  }
+  # a dictionary: the columns of `vals` that are a function of `keys`
+  take <- function(keys, vals) {
+    keys <- keys[has(keys)]; vals <- intersect(vals[has(vals)], out)
+    if (!length(keys) || !length(vals)) return(NULL)
+    vals <- vals[vapply(vals, function(v) ivt_is_function_of(g[keys], g[[v]]), NA)]
+    if (!length(vals)) return(NULL)
+    d <- unique(g[c(keys, vals)]); rownames(d) <- NULL
+    out <<- setdiff(out, vals)
+    d[do.call(order, unname(d[keys])), , drop = FALSE]
+  }
+  dict$quality_flags <- take("dqf_code",
+                             c("dqf_note", oth("dqf_note"), "dqf_note_truncated"))
+  if (has("geo_type_abbr"))
+    dict$area_types <- take(c("geo_level", "geo_type_abbr"),
+                            c(oth("geo_level"), oth("geo_type_abbr"), "geo_type",
+                              oth("geo_type")))
+  # the remaining other-language copies
+  tr <- list()
+  for (x in out[has(oth(out))]) {
+    f <- oth(x)
+    if (!f %in% out) next
+    differs <- !is.na(g[[f]]) & (is.na(g[[x]]) | g[[f]] != g[[x]])
+    if (ivt_is_function_of(g[x], g[[f]])) {
+      d <- unique(g[differs, c(x, f), drop = FALSE])
+      tr[[x]] <- stats::setNames(list("value", d[[x]], d[[f]]),
+                                 c("by", language, other))
+    } else {
+      # by member: every member whose copy is not the column's own value
+      differs <- !(is.na(g[[f]]) & is.na(g[[x]])) &
+        (is.na(g[[f]]) | is.na(g[[x]]) | g[[f]] != g[[x]])
+      tr[[x]] <- stats::setNames(list("geo_id", id[differs], g[[f]][differs]),
+                                 c("by", "geo_id", other))
+    }
+    out <- setdiff(out, f)
+  }
+  if (length(tr)) dict$translations <- tr
+  if (length(dropped)) dict$dropped <- dropped
+  if (!is.null(meta$dqf_legend) && NROW(meta$dqf_legend))
+    dict$dqf_legend <- meta$dqf_legend
+
+  first <- c("geo_uid", "geo_name", "geo_label", "geo_level", "geo_type_abbr")
+  list(id = id, cols = g[c(intersect(first, out), setdiff(out, first))],
+       dict = dict)
+}
+
+# The table as the Parquet file holds it: `ivt_tidy()` with a member id beside
+# every label and the geography's attribute columns. `labels = FALSE` is the
+# compact id table, which is ids already and is written as it is.
+ivt_parquet_table <- function(x, labels = TRUE, dim_names = "slug",
+                              language = "en", geo = NULL) {
+  td <- ivt_tidy(x, labels = labels, dim_names = dim_names, language = language)
+  if (!isTRUE(labels)) return(td)
+  cells <- x$cells
+  tail_cols <- intersect(c("value", "symbol", "status"), names(td))
+  datacols <- setdiff(names(cells), c("geo", "value", "symbol", "status"))
+  outnames <- ivt_data_colnames(datacols, x$metadata, dim_names, language)
+  out <- list()
+  if (!is.null(cells[["geo"]])) {
+    out$geo_id <- as.integer(cells$geo)
+    if (is.null(geo)) geo <- ivt_parquet_geo(x$metadata, language)
+    if (!is.null(geo)) {
+      for (c in names(geo$cols)) out[[c]] <- geo$cols[[c]][cells$geo]
+    }
+  }
+  idn <- ivt_parquet_id_names(outnames, c(names(out), tail_cols))
+  for (j in seq_along(datacols)) {
+    out[[outnames[j]]] <- td[[outnames[j]]]
+    out[[idn[j]]] <- as.integer(cells[[datacols[j]]])
+  }
+  for (c in tail_cols) out[[c]] <- td[[c]]
+  tibble::as_tibble(out, .name_repair = "minimal")
+}
+
+# The id column of a label column: `<name>_id`, made unique against every
+# other column of the file.
+ivt_parquet_id_names <- function(outnames, other = character(0)) {
+  idn <- paste0(outnames, "_id")
+  taken <- c(outnames, other)
+  for (j in seq_along(idn)) {
+    while (idn[j] %in% taken) idn[j] <- paste0(idn[j], "_")
+    taken <- c(taken, idn[j])
+  }
+  idn
+}
+
+# Where the .ivt came from, as far as is known: what the caller knows (the
+# getter's catalogue row, a URL) and what the file itself says (its name, size
+# and MD5 -- never its directory, which is the user's own).
+ivt_source_record <- function(file = NULL, source = NULL) {
+  out <- if (is.list(source)) source else list()
+  if (is.character(file) && length(file) == 1L && !is.na(file) && file.exists(file))
+    out$file <- list(name = basename(file), bytes = unname(file.size(file)),
+                     md5 = unname(tools::md5sum(file)))
+  if (!length(out)) NULL else out
+}
+
+# A catalogue row as a source record: its scalar columns, as they are.
+ivt_source_from_row <- function(kind, row) {
+  out <- list(kind = kind)
+  if (is.null(row)) return(out)
+  for (nm in names(row)) {
+    v <- row[[nm]]
+    if (is.atomic(v) && length(v) == 1L && !is.na(v))
+      out[[nm]] <- if (inherits(v, c("Date", "POSIXt"))) format(v) else v
+  }
+  out
+}
+
+ivt_to_json <- function(x) {
+  as.character(jsonlite::toJSON(x, auto_unbox = TRUE, null = "null", na = "null",
+                                dataframe = "columns", digits = NA,
+                                Date = "ISO8601", POSIXt = "ISO8601",
+                                force = TRUE))
+}
+
+# The key-value metadata of the Parquet file: a named list of JSON strings.
+ivt_parquet_kv <- function(x, labels = TRUE, dim_names = "slug", language = "en",
+                           source = NULL, geo = NULL) {
+  if (!requireNamespace("jsonlite", quietly = TRUE))
+    cli::cli_abort("Package {.pkg jsonlite} is required to write the Parquet metadata.")
+  meta <- x$metadata
+  cells <- x$cells
+  datacols <- setdiff(names(cells), c("geo", "value", "symbol", "status"))
+  outnames <- ivt_data_colnames(datacols, meta, dim_names, language)
+  has_geo <- !is.null(cells[["geo"]])
+  if (has_geo && is.null(geo)) geo <- ivt_parquet_geo(meta, language)
+  tail_cols <- intersect(c("value", "symbol", "status"), names(cells))
+  idn <- if (isTRUE(labels))
+    ivt_parquet_id_names(outnames, c(if (has_geo) "geo_id", names(geo$cols), tail_cols))
+  else outnames
+  geo_id <- if (!has_geo) NULL else if (isTRUE(labels)) "geo_id" else "geo"
+
+  mem <- ivt_members(x, dim_names = dim_names, language = language)
+  data_dims <- Filter(function(d) !isTRUE(d$is_geography), meta$dimensions)
+  k_data <- 0L
+  dims <- lapply(seq_along(meta$dimensions), function(k) {
+    d <- meta$dimensions[[k]]
+    e <- list(index = k, name = d$name, name_fr = d$name_fr,
+              text = d$text, text_fr = d$text_fr,
+              is_geography = isTRUE(d$is_geography), count = d$count)
+    if (isTRUE(d$is_geography)) {
+      e$id_column <- geo_id
+      return(e)
+    }
+    k_data <<- k_data + 1L
+    j <- k_data
+    if (j > length(outnames)) return(e)
+    e$column <- if (isTRUE(labels)) outnames[j] else NULL
+    e$id_column <- idn[j]
+    m <- mem[mem$column == outnames[j], , drop = FALSE]
+    if (nrow(m)) {
+      m <- as.list(m[setdiff(names(m), c("column", "dimension", "dimension_fr"))])
+      # `label` is the file's own member name, indentation and all; `level` /
+      # `level_fr` are the labels as written (trimmed, made unique)
+      if (!is.null(d$members_fr) && length(d$members_fr) == length(d$members))
+        m$label_fr <- d$members_fr
+      e$members <- m[!vapply(m, function(v) all(is.na(v)), NA) |
+                       names(m) %in% c("member_id", "label", "level")]
+    }
+    if (!is.null(d$groups)) e$groups <- d$groups
+    e
+  })
+  legend <- attr(cells, "legend", exact = TRUE)
+  table_keys <- setdiff(names(meta), c("dimensions", "geographies", "footnotes",
+                                       "dqf_legend"))
+  head <- list(
+    layout = IVT_PARQUET_LAYOUT,
+    canivt_version = as.character(utils::packageVersion("canivt")),
+    written = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+    language = language, dim_names = dim_names, labels = isTRUE(labels),
+    complete = !is.null(cells[["symbol"]]),
+    source = ivt_source_record(x$path, source),
+    table = meta[table_keys],
+    status_legend = if (is.null(legend)) NULL else legend,
+    columns = list(
+      geography_id = geo_id,
+      geography = names(geo$cols),
+      dimensions = if (isTRUE(labels)) outnames else NULL,
+      dimension_ids = idn,
+      # StatCan's COORDINATE is these ids joined by "."
+      coordinate = c(geo_id, idn),
+      value = tail_cols))
+  c(ivt_parquet_conventional(meta, dims, head$columns, language, head$source),
+    list(canivt = ivt_to_json(head),
+       canivt_dimensions = ivt_to_json(dims),
+       canivt_footnotes = ivt_to_json(lapply(meta$footnotes, function(r) {
+         # always an array, however many members a note refers to
+         if (is.list(r) && !is.null(r$member_refs)) r$member_refs <- I(r$member_refs)
+         r
+       })),
+       canivt_geography = ivt_to_json(if (is.null(geo)) NULL else geo$dict)))
+}
+
+# The writer arguments: the caller's, with zstd as the compression where they
+# name none and this arrow build has the codec.
+ivt_parquet_args <- function(...) {
+  args <- list(...)
+  if (is.null(args[["compression"]]) && arrow::codec_is_available("zstd"))
+    args$compression <- "zstd"
+  args
+}
+
+# A footer entry as r2parquet writes one: a single value as it is, anything
+# else -- and a string that would read back as JSON -- as JSON.
+ivt_kv_entry <- function(v) {
+  if (is.atomic(v) && length(v) == 1L && !inherits(v, "AsIs") &&
+      !grepl("^\\s*[\\[{\"]", v)) as.character(v) else ivt_to_json(v)
+}
+
+# The CONVENTIONAL footer entries, beside canivt's own keys: the ones the
+# r2parquet package reads and writes (its `data_to_parquet()`, "Metadata" and
+# "Languages"), so a file written here is described by `parquet_metadata()` /
+# `collect_parquet()` there, and by any tool that follows the same convention,
+# without knowing canivt. Text is stored per language under a declared
+# suffix (`title_en` / `title_fr`, `label_en` / `label_fr`); `languages` is
+# every language the file holds text in and `language` the one its plain
+# columns are written in; `columns` labels a column; `primary_key` names the
+# columns that identify a row. Nothing here is new information -- each entry
+# restates something the `canivt*` keys hold -- and nothing is written that
+# the file does not say (no licence, no attribution).
+ivt_parquet_conventional <- function(meta, dims, cols, language, source) {
+  other <- if (identical(language, "fr")) "en" else "fr"
+  txt <- function(v) if (is.character(v) && length(v) == 1L && !is.na(v) &&
+                         nzchar(v)) v
+  out <- list()
+  out$title_en <- txt(meta$title_en)
+  out$title_fr <- txt(meta$title_fr)
+  url <- NULL
+  for (k in c("url", "download_url", "ivt_url", "http_url"))
+    if (is.null(url)) url <- txt(source[[k]])
+  out$source_url <- url
+  out$language <- language
+  columns <- list()
+  has_fr <- !is.null(out$title_fr)
+  for (d in dims) {
+    lab <- list(label_en = txt(d$name), label_fr = txt(d$name_fr))
+    lab <- lab[!vapply(lab, is.null, NA)]
+    if (!length(lab)) next
+    has_fr <- has_fr || !is.null(lab$label_fr)
+    if (isTRUE(d$is_geography)) {
+      if (!is.null(d$id_column)) columns[[d$id_column]] <- lab
+      next
+    }
+    if (!is.null(d$column)) columns[[d$column]] <- lab
+    if (!is.null(d$id_column) && !identical(d$id_column, d$column))
+      columns[[d$id_column]] <- lab
+    if (!is.null(d$members$label_fr) || !is.null(d$members$level_fr))
+      has_fr <- TRUE
+  }
+  out$languages <- I(unique(c(language, if (has_fr || identical(language, "fr"))
+    c("en", "fr"))))
+  if (length(columns)) out$columns <- columns
+  if (length(cols$coordinate)) out$primary_key <- I(cols$coordinate)
+  out <- out[!vapply(out, is.null, NA)]
+  lapply(out, ivt_kv_entry)
+}
+
+# An Arrow table of `df` carrying the key-value metadata `kv`.
+ivt_arrow_with_kv <- function(df, kv) {
+  tbl <- arrow::as_arrow_table(df)
+  md <- tbl$metadata
+  md[names(kv)] <- kv
+  tbl$metadata <- md
+  tbl
+}
+
+# The raw key-value metadata of a Parquet file (a named list of strings), or
+# NULL when it cannot be read.
+ivt_parquet_kv_read <- function(path) {
+  if (!is.character(path) || length(path) != 1L || is.na(path) ||
+      !file.exists(path) || !requireNamespace("arrow", quietly = TRUE))
+    return(NULL)
+  tryCatch(arrow::open_dataset(path)$schema$metadata, error = function(e) NULL)
+}
+
+# The layout number a Parquet file was written with; 0 for a file from before
+# the single-file layout (or one that is not canivt's).
+ivt_parquet_layout <- function(path) {
+  kv <- ivt_parquet_kv_read(path)
+  if (is.null(kv$canivt) || !requireNamespace("jsonlite", quietly = TRUE)) return(0L)
+  l <- tryCatch(jsonlite::fromJSON(kv$canivt, simplifyVector = FALSE)$layout,
+                error = function(e) NULL)
+  if (is.null(l)) 0L else as.integer(l)
+}
+
+#' Read the metadata a canivt Parquet file carries
+#'
+#' [ivt_write_parquet()] and [get_statcan_ivt()] write one Parquet file that
+#' holds the whole decoded table: the data, and the rest of the table's
+#' metadata as plain JSON in the file's key-value metadata (keys `canivt`,
+#' `canivt_dimensions`, `canivt_footnotes`, `canivt_geography`), readable from
+#' any Parquet reader. This reads it back.
+#'
+#' @param x A Parquet path, or the Arrow connection [get_statcan_ivt()]
+#'   returns (or a dplyr query on it, or a collected table that still carries
+#'   its `path` attribute).
+#' @return A list, or `NULL` for a file without this metadata (one written by
+#'   an older canivt):
+#'   * `layout`, `canivt_version`, `written` -- the layout number of the file
+#'     (what a reader should branch on), the package version that wrote it,
+#'     and when (UTC);
+#'   * `source` -- where the `.ivt` came from, as far as was known: the
+#'     catalogue entry or URL it was fetched from, and the file's own name,
+#'     size and MD5;
+#'   * `language`, `dim_names`, `labels`, `complete` -- how it was written;
+#'   * `table` -- the table-level metadata ([read_ivt()]'s `metadata`, without
+#'     the dimensions, geographies and footnotes);
+#'   * `status_legend` -- the file's own cell-status legend, where decoded;
+#'   * `columns` -- which column is what: the geography id and attribute
+#'     columns, each dimension's label and id column, and `coordinate`, the id
+#'     columns in the order StatCan's `COORDINATE` joins them with `"."`;
+#'   * `dimensions` -- one entry per dimension: names and texts in both
+#'     languages, its columns, its declared groups and its `members` (a data
+#'     frame: `member_id`, `label` -- the member name as the file declares it,
+#'     `label_fr`, `level` / `level_fr` -- the label as written, plus
+#'     hierarchy, descriptions and attributes);
+#'   * `footnotes` -- the footnote table;
+#'   * `geography` -- what was taken out of the geography columns because a
+#'     column that stays determines it: `quality_flags` (the quality notes by
+#'     `dqf_code`), `area_types` (the area type by `geo_level` and
+#'     `geo_type_abbr`), `translations` (the other language's copies of the
+#'     geography columns: only the values that differ, by value or by
+#'     `geo_id`), `dropped` (French copies that were the English number with
+#'     a decimal comma) and `dqf_legend`. [ivt_parquet_geography()] puts the
+#'     whole geography table back together.
+#' @seealso [ivt_write_parquet()], [ivt_parquet_geography()], [ivt_coordinate()]
+#' @examples
+#' path <- system.file("extdata", "98100044.ivt", package = "canivt")
+#' if (requireNamespace("arrow", quietly = TRUE) &&
+#'     requireNamespace("jsonlite", quietly = TRUE)) {
+#'   out <- ivt_write_parquet(path, file.path(tempdir(), "98100044.parquet"))
+#'   m <- ivt_parquet_metadata(out)
+#'   m$canivt_version
+#'   m$table$title_en
+#' }
+#' @export
+ivt_parquet_metadata <- function(x) {
+  kv <- ivt_parquet_kv_read(ivt_data_path(x))
+  if (is.null(kv$canivt)) return(NULL)
+  if (!requireNamespace("jsonlite", quietly = TRUE))
+    cli::cli_abort("Package {.pkg jsonlite} is required to read the Parquet metadata.")
+  out <- jsonlite::fromJSON(kv$canivt, simplifyVector = TRUE)
+  dims <- jsonlite::fromJSON(kv$canivt_dimensions, simplifyVector = FALSE)
+  out$dimensions <- lapply(dims, function(d) {
+    if (!is.null(d$members)) d$members <- ivt_json_columns(d$members)
+    if (!is.null(d$groups))
+      d$groups <- jsonlite::fromJSON(ivt_to_json(d$groups), simplifyVector = TRUE)
+    d
+  })
+  fn <- jsonlite::fromJSON(kv$canivt_footnotes, simplifyVector = FALSE)
+  out$footnotes <- if (length(fn)) ivt_json_records(fn) else NULL
+  geo <- jsonlite::fromJSON(kv$canivt_geography, simplifyVector = FALSE)
+  if (length(geo)) {
+    for (k in c("quality_flags", "area_types", "dqf_legend"))
+      if (!is.null(geo[[k]])) geo[[k]] <- ivt_json_columns(geo[[k]])
+    geo$translations <- lapply(geo$translations, function(t) {
+      by <- t$by; t$by <- NULL
+      # a single pair is a scalar in the JSON
+      structure(ivt_json_columns(lapply(t, as.list)), by = by)
+    })
+    if (!is.null(geo$dropped)) geo$dropped <- unlist(geo$dropped)
+    out$geography <- geo
+  }
+  out
+}
+
+# A JSON column store (a list of equal-length columns, `null` for NA) as a
+# tibble. A column that holds lists (member note references) stays a list.
+ivt_json_columns <- function(x) {
+  cols <- lapply(x, function(v) {
+    v <- lapply(v, function(e) if (is.null(e)) NA else e)
+    # an empty column (a translation table with no differing pair)
+    if (!length(v)) return(character(0))
+    if (all(lengths(v) == 1L) && !any(vapply(v, is.list, NA))) unlist(v) else v
+  })
+  n <- max(lengths(cols), 0L)
+  tibble::as_tibble(cols[lengths(cols) == n], .name_repair = "minimal")
+}
+
+# A JSON array of records (the footnotes) as a tibble, one row per record. A
+# field that holds a vector (a note's member references) is a list column.
+ivt_json_records <- function(x) {
+  if (!is.null(names(x))) return(ivt_json_columns(x))
+  nms <- unique(unlist(lapply(x, names)))
+  cols <- lapply(stats::setNames(nms, nms), function(nm) {
+    v <- lapply(x, function(r) {
+      e <- r[[nm]]
+      if (is.null(e)) NA else e
+    })
+    if (!any(vapply(v, is.list, NA))) unlist(v)
+    else lapply(v, function(e) if (length(e)) unlist(e) else integer(0))
+  })
+  tibble::as_tibble(cols, .name_repair = "minimal")
+}
+
+# The member-level table (`ivt_members()`'s shape) rebuilt from a Parquet
+# file's own metadata; NULL where the file carries none.
+ivt_members_from_parquet <- function(path) {
+  m <- tryCatch(ivt_parquet_metadata(path), error = function(e) NULL)
+  if (is.null(m)) return(NULL)
+  parts <- lapply(m$dimensions, function(d) {
+    if (is.null(d$members) || isTRUE(d$is_geography)) return(NULL)
+    col <- if (is.null(d$column)) d$id_column else d$column
+    mm <- d$members
+    mm$label_fr <- NULL
+    cbind(tibble::tibble(column = col, dimension = d$name,
+                         dimension_fr = if (is.null(d$name_fr)) NA_character_
+                                        else d$name_fr), mm)
+  })
+  parts <- parts[!vapply(parts, is.null, NA)]
+  if (!length(parts)) return(NULL)
+  std <- c(level_fr = NA_character_, depth = NA_integer_, parent_id = NA_integer_,
+           description = NA_character_, description_fr = NA_character_,
+           decimals = NA_integer_, sort = NA_integer_, order = NA_integer_)
+  all_cols <- unique(c("column", "dimension", "dimension_fr", "member_id",
+                       "ordinal", "label", "level", names(std),
+                       unlist(lapply(parts, names))))
+  parts <- lapply(parts, function(p) {
+    for (c in setdiff(all_cols, names(p)))
+      p[[c]] <- if (c %in% names(std)) std[[c]] else NA_character_
+    p[all_cols]
+  })
+  out <- tibble::as_tibble(do.call(rbind, parts))
+  for (c in c("member_id", "ordinal", "depth", "parent_id", "decimals", "sort", "order"))
+    out[[c]] <- as.integer(out[[c]])
+  out
+}
+
+#' StatCan's coordinate of each row
+#'
+#' StatCan's own tables identify a cell by its `COORDINATE`: the member id of
+#' each dimension, geography first, joined by `"."`. A canivt Parquet file
+#' stores those ids as separate integer columns -- they compress to almost
+#' nothing and filter directly, where a coordinate string is different on
+#' every row -- and this joins them on request.
+#'
+#' @param x A data frame read from a canivt Parquet file (e.g. collected from
+#'   [get_statcan_ivt()]) that still holds the id columns.
+#' @param columns The id columns, in coordinate order. Defaults to the order
+#'   recorded in the file's metadata (`ivt_parquet_metadata(x)$columns$coordinate`),
+#'   which needs `x` to carry its `path` attribute.
+#' @return A character vector, one coordinate per row.
+#' @seealso [ivt_parquet_metadata()]
+#' @examples
+#' path <- system.file("extdata", "98100044.ivt", package = "canivt")
+#' if (requireNamespace("arrow", quietly = TRUE) &&
+#'     requireNamespace("jsonlite", quietly = TRUE)) {
+#'   out <- ivt_write_parquet(path, file.path(tempdir(), "98100044.parquet"))
+#'   df <- arrow::read_parquet(out)
+#'   head(ivt_coordinate(df, ivt_parquet_metadata(out)$columns$coordinate))
+#' }
+#' @export
+ivt_coordinate <- function(x, columns = NULL) {
+  if (is.null(columns)) {
+    m <- ivt_parquet_metadata(x)
+    columns <- m$columns$coordinate
+  }
+  if (!length(columns))
+    cli::cli_abort(c(
+      "No coordinate columns known for {.arg x}.",
+      i = "Pass {.arg columns}, e.g. {.code ivt_parquet_metadata(path)$columns$coordinate}."))
+  miss <- setdiff(columns, names(x))
+  if (length(miss))
+    cli::cli_abort("{.arg x} has no column{?s} {.field {miss}}.")
+  do.call(paste, c(unname(lapply(columns, function(c) as.integer(x[[c]]))), sep = "."))
+}
+
+#' The geography table of a canivt Parquet file
+#'
+#' A canivt Parquet file holds each geography's attributes as data columns in
+#' the file's language, and keeps what those columns determine in its metadata
+#' instead of repeating it on every row: the quality notes (by `dqf_code`),
+#' the area types (by `geo_level` and `geo_type_abbr`) and the other
+#' language's names where they differ. This puts the table back together: one
+#' row per geography, every column the `.ivt` declares, in both languages.
+#'
+#' @param x A Parquet path, or the Arrow connection [get_statcan_ivt()]
+#'   returns.
+#' @return A tibble with one row per geography member in the file (`geo_id`
+#'   and the geography columns; the other language's copies are `<column>_fr`
+#'   in an English file, `<column>_en` in a French one), or `NULL` for a table
+#'   without a geography. A file written from the store only
+#'   (`read_ivt(complete = FALSE)`) has rows only for the geographies that hold
+#'   a value.
+#' @seealso [ivt_parquet_metadata()]
+#' @examples
+#' path <- system.file("extdata", "98100044.ivt", package = "canivt")
+#' if (requireNamespace("arrow", quietly = TRUE) &&
+#'     requireNamespace("dplyr", quietly = TRUE) &&
+#'     requireNamespace("jsonlite", quietly = TRUE)) {
+#'   out <- ivt_write_parquet(path, file.path(tempdir(), "98100044.parquet"))
+#'   ivt_parquet_geography(out)
+#' }
+#' @export
+ivt_parquet_geography <- function(x) {
+  path <- ivt_data_path(x)
+  m <- ivt_parquet_metadata(path)
+  if (is.null(m))
+    cli::cli_abort("{.arg x} is not a Parquet file in canivt's single-file layout.")
+  gid <- m$columns$geography_id
+  if (is.null(gid)) return(NULL)
+  if (!requireNamespace("dplyr", quietly = TRUE))
+    cli::cli_abort("Package {.pkg dplyr} is required to read the geography table.")
+  cols <- c(gid, m$columns$geography)
+  g <- arrow::open_dataset(path)
+  g <- dplyr::collect(dplyr::distinct(dplyr::select(g, dplyr::all_of(cols))))
+  g <- as.data.frame(g[order(g[[gid]]), , drop = FALSE], stringsAsFactors = FALSE)
+  ivt_geo_restore(g, m$geography, gid)
+}
+
+# Undo `ivt_parquet_geo()`: add back to the written geography columns `g`
+# what the dictionaries `dict` hold.
+ivt_geo_restore <- function(g, dict, gid = "geo_id") {
+  lang <- if (is.null(dict$language)) "en" else dict$language
+  other <- if (lang == "fr") "en" else "fr"
+  key <- function(d, k) do.call(paste, c(lapply(d[k], function(v)
+    ifelse(is.na(v), "\001", as.character(v))), sep = "\002"))
+  for (nm in c("quality_flags", "area_types")) {
+    d <- dict[[nm]]
+    if (is.null(d)) next
+    d <- as.data.frame(d, stringsAsFactors = FALSE)
+    k <- intersect(if (nm == "quality_flags") "dqf_code"
+                   else c("geo_level", "geo_type_abbr"), names(d))
+    at <- match(key(g, k), key(d, k))
+    for (v in setdiff(names(d), k)) g[[v]] <- d[[v]][at]
+  }
+  for (x in names(dict$translations)) {
+    t <- dict$translations[[x]]
+    by <- attr(t, "by", exact = TRUE)
+    if (is.null(by)) { by <- t$by; t$by <- NULL }
+    t <- as.data.frame(t, stringsAsFactors = FALSE)
+    v <- g[[x]]
+    at <- if (identical(by, "value")) match(key(g, x), key(t, lang))
+          else match(g[[gid]], t$geo_id)
+    v[!is.na(at)] <- t[[other]][at[!is.na(at)]]
+    g[[paste0(x, "_", other)]] <- v
+  }
+  for (f in dict$dropped) {
+    x <- sub("_fr$", "", f)
+    if (lang == "fr") g[[paste0(x, "_en")]] <- chartr(",", ".", g[[x]])
+    else g[[f]] <- chartr(".", ",", g[[x]])
+  }
+  tibble::as_tibble(g)
+}

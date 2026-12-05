@@ -51,7 +51,7 @@ missing cell whose page carries only the bare absent mask). Requires
 will be completed to a full grid, since an absent row is otherwise
 indistinguishable from a published zero; \code{\link[=ivt_tidy_missing]{ivt_tidy_missing()}} returns the
 same cells on their own, which is what \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} writes as a
-sidecar rather than doubling the exported table.}
+sidecar beside a store-only table.}
 }
 \value{
 A tibble.

@@ -10,7 +10,7 @@ label_ivt_columns(x, members = NULL, language = NULL)
 \item{x}{An Arrow dataset, a dplyr-on-Arrow query, or a data frame.}
 
 \item{members}{A level table from \code{\link[=ivt_members]{ivt_members()}}; when \code{NULL} it is located
-from \code{x} (attached \code{members} attribute or the \verb{_members.parquet} sidecar).}
+from \code{x} (attached \code{members} attribute or the Parquet's metadata).}
 
 \item{language}{\code{"en"} or \code{"fr"}; \code{NULL} (default) auto-detects from the file
 name (see \code{\link[=ivt_parquet_language]{ivt_parquet_language()}}).}
@@ -28,8 +28,8 @@ collected data frame. Geography columns (\code{geo_name}, \code{geo_uid}, ...) a
 is; a column whose slug is not found is skipped.
 }
 \details{
-The slug -> label map comes from the \verb{<name>_members.parquet} sidecar (or an
-explicit \code{members} table, e.g. from \code{\link[=ivt_members]{ivt_members()}}). The language is taken
+The slug -> label map comes from the member table in the Parquet's metadata
+(or an explicit \code{members} table, e.g. from \code{\link[=ivt_members]{ivt_members()}}). The language is taken
 from the file name marker via \code{\link[=ivt_parquet_language]{ivt_parquet_language()}} unless given, so the
 labels match the language the Parquet was written in.
 

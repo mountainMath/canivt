@@ -59,10 +59,15 @@ Returns one row per (column, member) for every labelled \strong{data} dimension
 \code{\link[=ivt_tidy]{ivt_tidy()}} emits, in its stored member-ordinal order. This is the level
 table \code{\link[=collect_ivt]{collect_ivt()}} uses to convert dimension columns into factors whose
 levels cover \strong{all} members -- including members filtered out of the data --
-and it is written next to the cached Parquet by \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} /
-\code{\link[=get_statcan_ivt]{get_statcan_ivt()}} (as \verb{<name>_members.parquet}).
+and it is written into the Parquet's own metadata by \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} /
+\code{\link[=get_statcan_ivt]{get_statcan_ivt()}}.
 }
 \details{
+\code{level} is the label as \code{\link[=ivt_tidy]{ivt_tidy()}} and the Parquet write it: trimmed, and
+made unique within the dimension (a name two members share is qualified by
+its ancestors, \code{"Male > 0 to 4 years"}, then by its member id). \code{label} is
+the member name as the file declares it, indentation included.
+
 The geography columns are \strong{not} levelled. Geography is an identity axis
 rather than a category: \code{geo_uid} is the language-neutral key you join on, the
 member list runs to tens of thousands of entries on the large tables, and its

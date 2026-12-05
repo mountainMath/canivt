@@ -25,6 +25,7 @@ Suggests:
     dataverse,
     dplyr,
     ggplot2,
+    jsonlite,
     knitr,
     readr,
     rlang,

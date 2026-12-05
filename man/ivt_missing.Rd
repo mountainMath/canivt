@@ -12,10 +12,11 @@ from \code{\link[=get_statcan_ivt]{get_statcan_ivt()}}.}
 }
 \value{
 For an \code{ivt}, the \code{missing} tibble (member-id coordinates); for a
-Parquet source, a lazy \code{\link[arrow:open_dataset]{arrow::open_dataset()}} connection to the
-\verb{_missing.parquet} sidecar with the same labelled coordinates as the data.
-\code{NULL} when the table carries none -- i.e. it was decoded without
-\code{missing = TRUE}.
+Parquet source, a lazy Arrow query with the same labelled coordinates as
+the data: the rows of the published table that hold no value (each with
+its \code{symbol} / \code{status}), or, for a store-only table, the
+\verb{_missing.parquet} sidecar written beside it. \code{NULL} when there is
+neither -- a store-only table decoded without \code{missing = TRUE}.
 }
 \description{
 The one accessor for "which of the cells this table does not carry are

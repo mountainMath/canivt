@@ -735,7 +735,11 @@ ivt_f2_tidy <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
       else if (language == "fr" && !is.null(d$members_fr) &&
                length(d$members_fr) == length(d$members)) d$members_fr
       else d$members
-    out[[outnames[j]]] <- if (!is.null(labs)) fix(labs)[cells[[col]]] else cells[[col]]
+    # trimmed labels are made unique (`ivt_unique_labels()`): two members that
+    # share a name are told apart by their ancestors, so a filter on a label
+    # never silently selects more than one member
+    out[[outnames[j]]] <- if (is.null(labs)) cells[[col]]
+      else (if (trim_labels) ivt_unique_labels(labs) else labs)[cells[[col]]]
     # optional per-member hierarchy depth, read from the label indentation of the
     # (untrimmed) member list -- a `<col>_depth` integer column right after the
     # dimension. Opt-in so default output, parquet and members sidecar are unchanged.

@@ -215,10 +215,11 @@ and counted (\code{stale_words}); a word that is not such a copy is reported
 
 The status travels out of the package with the data: \code{\link[=ivt_tidy_missing]{ivt_tidy_missing()}}
 labels the missing-cell table exactly as \code{\link[=ivt_tidy]{ivt_tidy()}} labels the values,
-\code{\link[=ivt_write_parquet]{ivt_write_parquet()}} / \code{\link[=ivt_write_csv]{ivt_write_csv()}} write it beside the data table as
-a \verb{_missing} sidecar, \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} caches it under \code{missing = TRUE},
-and \code{\link[=ivt_missing]{ivt_missing()}} gets it back from any of those forms. Under
-\code{complete = FALSE} that sidecar is essential: the exported table then holds
+the published table written by \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} /
+\code{\link[=get_statcan_ivt]{get_statcan_ivt()}} holds its flagged cells as rows, a store-only table
+(\code{complete = FALSE}) and \code{\link[=ivt_write_csv]{ivt_write_csv()}} write them beside the data as
+a \verb{_missing} sidecar, and \code{\link[=ivt_missing]{ivt_missing()}} gets them back from any of
+those forms. Under \code{complete = FALSE} that sidecar is essential: the exported table then holds
 only the cells that have a value, so reconstructing the full grid from it
 alone fills every suppressed cell with a zero.
 

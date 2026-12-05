@@ -51,7 +51,7 @@ ivt_chunk_ivt <- function(raw, lay, meta, family, path, w) {
 # so the written table is byte-for-byte what the whole-table path would write.
 ivt_write_stream <- function(file, path, format, labels, members, missing,
                              dim_names, language, chunk_cells, compress = TRUE,
-                             ...) {
+                             source = NULL, ...) {
   if (!file.exists(file))
     cli::cli_abort("No such file: {.path {file}}.")
   raw <- readBin(file, "raw", file.info(file)$size)
@@ -75,6 +75,13 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
 
   sink <- ivt_sink_open(path, format, ...)
   msink <- NULL
+  # The Parquet file is the single-file layout (`parquet.R`): ids and the
+  # geography's attribute columns beside the labels, the rest of the metadata
+  # in the file's key-value metadata. Its geography is table-wide, so it is
+  # worked out once; the flagged cells are rows of the published table, so
+  # there is no `_missing` sidecar to write. The CSV is as it was.
+  pq <- format == "parquet"
+  geo <- if (pq) ivt_parquet_geo(meta, language) else NULL
   on.exit({
     ivt_sink_close(sink)
     if (!is.null(msink)) ivt_sink_close(msink)
@@ -83,11 +90,17 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
   nrows <- 0
   for (i in seq_along(plan)) {
     x <- ivt_chunk_ivt(raw, lay, meta, family, file, plan[[i]])
-    td <- ivt_tidy(x, labels = labels, dim_names = dim_names,
-                   language = language)
+    td <- if (pq) ivt_parquet_table(x, labels = labels, dim_names = dim_names,
+                                    language = language, geo = geo)
+          else ivt_tidy(x, labels = labels, dim_names = dim_names,
+                        language = language)
     nrows <- nrows + nrow(td)
-    ivt_sink_write(sink, td)
-    # The member sidecar is table-wide, so it is written from the first chunk --
+    ivt_sink_write(sink, td,
+                   kv = if (pq && i == 1L)
+                     ivt_parquet_kv(x, labels = labels, dim_names = dim_names,
+                                    language = language, source = source,
+                                    geo = geo))
+    # The optional member sidecar is table-wide, so it is written from the first chunk --
     # which is simply the first `ivt` object in hand (`ivt_members()` reads the
     # metadata, and takes the data-column names from `cells`).
     if (i == 1L && isTRUE(members) && format == "parquet") {
@@ -98,7 +111,7 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
     # "this table declares no missings", which is not the same statement as no
     # sidecar at all ("decoded without the status block"). The streaming path
     # always reads the status block, so it always has something to say.
-    if (isTRUE(missing)) {
+    if (isTRUE(missing) && !pq) {
       if (is.null(msink))
         msink <- ivt_sink_open(ivt_stream_missing_path(path, format), format,
                                ...)
@@ -163,7 +176,7 @@ ivt_sink_open <- function(path, format, ...) {
   e
 }
 
-ivt_sink_write <- function(e, df) {
+ivt_sink_write <- function(e, df, kv = NULL) {
   if (e$format == "csv") {
     first <- is.null(e$writer)
     e$writer <- TRUE
@@ -175,14 +188,15 @@ ivt_sink_write <- function(e, df) {
                      sep = ",", qmethod = "double"), e$args))
     return(invisible(NULL))
   }
-  tbl <- arrow::as_arrow_table(df)
+  tbl <- if (is.null(kv)) arrow::as_arrow_table(df) else ivt_arrow_with_kv(df, kv)
   if (is.null(e$writer)) {
     e$stream <- arrow::FileOutputStream$create(e$path)
     # `...` reaches `write_parquet()` on the in-memory path, so it is the
     # writer PROPERTIES here -- which need the column names the schema already
     # carries.
     props <- do.call(arrow::ParquetWriterProperties$create,
-                     c(list(column_names = names(df)), e$args))
+                     c(list(column_names = names(df)),
+                       do.call(ivt_parquet_args, e$args)))
     e$writer <- arrow::ParquetFileWriter$create(tbl$schema, e$stream,
                                                 properties = props)
   }

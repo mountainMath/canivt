@@ -48,19 +48,21 @@
 #'   file path to a zipped or raw `.ivt`.
 #' @param labels Passed to [ivt_write_parquet()]: write labelled columns
 #'   (`TRUE`, default) or the compact integer-id table.
-#' @param missing Passed to [read_ivt()]: additionally cache the flagged cells
-#'   on their own as a `<key>_<lang>_missing.parquet` sidecar. Off by default
-#'   because the cached table already carries them (see `complete`); the sidecar
-#'   is only worth writing when the same cells are wanted in isolation. A cached
-#'   Parquet with no sidecar is re-decoded when this is `TRUE`.
+#' @param missing Only with `complete = FALSE`: passed to [read_ivt()], and the
+#'   flagged cells are cached beside the store-only table as a
+#'   `<key>_<lang>_missing.parquet` sidecar (a cached store-only Parquet with
+#'   no sidecar is re-decoded when this is `TRUE`). The published table
+#'   (`complete = TRUE`) already holds its flagged cells as rows, so nothing
+#'   more is written for it and [ivt_missing()] reads them from the table.
 #' @param options Reader options from [ivt_options()], passed to [read_ivt()].
 #'   A table already in the cache keeps the options it was decoded under;
 #'   `refresh = TRUE` re-decodes.
 #' @param complete Passed to [read_ivt()]: cache the **published table** -- every
 #'   grid coordinate, published zeros included, flagged cells carrying
 #'   `symbol`/`status` and a `NA` value (`TRUE`, default). A Parquet cached in
-#'   the older store-only form is re-decoded rather than answering with fewer
-#'   rows.
+#'   the other form is re-decoded rather than answering with a different
+#'   table, and so is one cached in an older file layout (one without member
+#'   ids and embedded metadata).
 #' @param dim_names Passed to [ivt_write_parquet()]: name the data-dimension
 #'   columns by the full dimension label (`"label"`, default) or the terse
 #'   structural slug (`"slug"`).
@@ -73,14 +75,19 @@
 #'   persisted in the ivt cache is reused regardless of this flag.
 #' @param refresh Re-download and re-parse even if cached outputs exist.
 #' @param quiet Suppress progress messages.
-#' @return An [arrow::open_dataset()] connection to the Parquet file. The Parquet
+#' @return An [arrow::open_dataset()] connection to the Parquet file -- a
+#'   single file holding the data and all of the table's metadata, see
+#'   [ivt_write_parquet()] for its columns and [ivt_parquet_metadata()] for
+#'   what it carries, including the catalogue entry or URL the `.ivt` was
+#'   fetched from and the canivt version that decoded it. The Parquet
 #'   path is attached as `attr(., "path")`; the resolved catalogue row (if any)
 #'   as `attr(., "catalogue_row")`; the member-level table ([ivt_members()],
-#'   read from the `_members.parquet` sidecar when present) as
-#'   `attr(., "members")` -- [collect_ivt()] uses it to convert dimension
-#'   columns into full-level factors -- and, when `missing = TRUE`, a lazy
-#'   connection to the cell-status sidecar as `attr(., "missing")`.
-#' @seealso [statcan_ivt_catalogue()], [read_ivt()]
+#'   read from the file's metadata) as `attr(., "members")` -- [collect_ivt()]
+#'   uses it to convert dimension columns into full-level factors -- and, for
+#'   a store-only table cached with `missing = TRUE`, a lazy connection to
+#'   the cell-status sidecar as `attr(., "missing")`.
+#' @seealso [statcan_ivt_catalogue()], [read_ivt()], [ivt_parquet_metadata()],
+#'   [ivt_parquet_geography()]
 #' @examples
 #' # Downloads, decodes and caches. Returns NULL with a warning if offline
 #' # (no error), so no try() is needed.
@@ -118,9 +125,13 @@ get_statcan_ivt <- function(catalogue, labels = TRUE,
   # A cached Parquet answers the request only if it also carries what was asked
   # for: a table cached without the cell-status sidecar cannot supply it, so
   # `missing = TRUE` re-decodes rather than quietly returning less.
+  # A Parquet written in an older layout is re-made, so the cache never hands
+  # back a file without its ids and embedded metadata.
   if (!refresh && file.exists(parquet) &&
-      (!isTRUE(missing) || file.exists(ivt_missing_path(parquet))) &&
-      (!isTRUE(complete) || ivt_parquet_is_complete(parquet))) {
+      ivt_parquet_layout(parquet) >= IVT_PARQUET_LAYOUT &&
+      (isTRUE(complete) == ivt_parquet_is_complete(parquet)) &&
+      (isTRUE(complete) || !isTRUE(missing) ||
+         file.exists(ivt_missing_path(parquet)))) {
     return(ivt_parquet_connection(parquet, NULL))
   }
 
@@ -129,8 +140,12 @@ get_statcan_ivt <- function(catalogue, labels = TRUE,
   dest_dir <- if (isTRUE(keep_ivt)) file.path(ivt_cache_dir("ivt"), key)
               else file.path(tempdir(), "canivt_tmp_ivt", key)
   row <- NULL
+  # where the .ivt comes from, recorded in the Parquet's metadata
+  source <- NULL
 
   if (!is.null(manual)) {
+    source <- if (grepl("^[a-zA-Z][a-zA-Z0-9+.-]*://", manual$source))
+      list(kind = "url", url = manual$source) else list(kind = "local file")
     # Manual source: fetch/copy the given URL or local path into dest_dir.
     ivt_path <- ivt_manual_download(manual$source, key, dest_dir = dest_dir,
                                     overwrite = refresh, quiet = quiet)
@@ -144,8 +159,10 @@ get_statcan_ivt <- function(catalogue, labels = TRUE,
       src <- ivt_resolve_source(catalogue, quiet = quiet)
       row <- src$row
       ivt_path <- src$download(key, refresh, quiet, dest_dir)
-    } else if (!quiet) {
-      cli::cli_inform("Using local IVT {.path {ivt_path}}")
+      source <- ivt_source_from_row(src$source, row)
+    } else {
+      if (!quiet) cli::cli_inform("Using local IVT {.path {ivt_path}}")
+      source <- ivt_source_from_cache(id)
     }
   }
 
@@ -159,11 +176,12 @@ get_statcan_ivt <- function(catalogue, labels = TRUE,
   if (isTRUE(complete)) {
     ivt_write_parquet(ivt_path, path = parquet, labels = labels,
                       missing = missing, dim_names = dim_names,
-                      language = language, options = options)
+                      language = language, options = options, source = source)
   } else {
     tab <- read_ivt(ivt_path, missing = missing, complete = complete, options = options)
     ivt_write_parquet(tab, path = parquet, labels = labels,
-                      dim_names = dim_names, language = language)
+                      dim_names = dim_names, language = language,
+                      source = source)
   }
 
   ivt_parquet_connection(parquet, row)
@@ -420,7 +438,7 @@ ivt_parquet_connection <- function(parquet, row) {
   ds <- arrow::open_dataset(parquet)
   attr(ds, "path") <- parquet
   attr(ds, "catalogue_row") <- row
-  attr(ds, "members") <- ivt_read_members(ivt_members_path(parquet))
+  attr(ds, "members") <- ivt_parquet_members(parquet)
   # The cell-status sidecar can dwarf the data (a sparse crosstab's absent cells
   # outnumber its values), so attach it LAZILY -- an Arrow connection, not a
   # materialised tibble like the small member table.
@@ -437,6 +455,22 @@ ivt_parquet_connection <- function(parquet, row) {
 # cells carrying their symbol) or the older store-only form? A cache written
 # before completion existed answers with fewer rows and no way to tell a
 # suppressed cell from a zero, so it is re-decoded rather than reused.
+# The source record of an .ivt found in the local ivt cache: its catalogue
+# entry where a cached catalogue (never a fresh scrape) names exactly one.
+ivt_source_from_cache <- function(id) {
+  for (kind in c("statcan", "borealis")) {
+    cat <- if (kind == "statcan") ivt_cached_catalogue()
+           else ivt_cached_borealis_catalogue()
+    if (is.null(cat) || !nrow(cat)) next
+    hit <- tryCatch(which(ivt_cache_match(cat, as.character(id))),
+                    error = function(e) integer(0))
+    if (length(hit) == 1L)
+      return(c(ivt_source_from_row(kind, cat[hit, , drop = FALSE]),
+               list(via = "local ivt cache")))
+  }
+  list(kind = "local ivt cache")
+}
+
 ivt_parquet_is_complete <- function(parquet) {
   nm <- tryCatch(names(arrow::open_dataset(parquet)),
                  error = function(e) character(0))

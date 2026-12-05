@@ -33,11 +33,12 @@ file path to a zipped or raw \code{.ivt}.}
 \item{labels}{Passed to \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}: write labelled columns
 (\code{TRUE}, default) or the compact integer-id table.}
 
-\item{missing}{Passed to \code{\link[=read_ivt]{read_ivt()}}: additionally cache the flagged cells
-on their own as a \verb{<key>_<lang>_missing.parquet} sidecar. Off by default
-because the cached table already carries them (see \code{complete}); the sidecar
-is only worth writing when the same cells are wanted in isolation. A cached
-Parquet with no sidecar is re-decoded when this is \code{TRUE}.}
+\item{missing}{Only with \code{complete = FALSE}: passed to \code{\link[=read_ivt]{read_ivt()}}, and the
+flagged cells are cached beside the store-only table as a
+\verb{<key>_<lang>_missing.parquet} sidecar (a cached store-only Parquet with
+no sidecar is re-decoded when this is \code{TRUE}). The published table
+(\code{complete = TRUE}) already holds its flagged cells as rows, so nothing
+more is written for it and \code{\link[=ivt_missing]{ivt_missing()}} reads them from the table.}
 
 \item{dim_names}{Passed to \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}: name the data-dimension
 columns by the full dimension label (\code{"label"}, default) or the terse
@@ -59,21 +60,26 @@ persisted in the ivt cache is reused regardless of this flag.}
 \item{complete}{Passed to \code{\link[=read_ivt]{read_ivt()}}: cache the \strong{published table} -- every
 grid coordinate, published zeros included, flagged cells carrying
 \code{symbol}/\code{status} and a \code{NA} value (\code{TRUE}, default). A Parquet cached in
-the older store-only form is re-decoded rather than answering with fewer
-rows.}
+the other form is re-decoded rather than answering with a different
+table, and so is one cached in an older file layout (one without member
+ids and embedded metadata).}
 
 \item{options}{Reader options from \code{\link[=ivt_options]{ivt_options()}}, passed to \code{\link[=read_ivt]{read_ivt()}}.
 A table already in the cache keeps the options it was decoded under;
 \code{refresh = TRUE} re-decodes.}
 }
 \value{
-An \code{\link[arrow:open_dataset]{arrow::open_dataset()}} connection to the Parquet file. The Parquet
+An \code{\link[arrow:open_dataset]{arrow::open_dataset()}} connection to the Parquet file -- a
+single file holding the data and all of the table's metadata, see
+\code{\link[=ivt_write_parquet]{ivt_write_parquet()}} for its columns and \code{\link[=ivt_parquet_metadata]{ivt_parquet_metadata()}} for
+what it carries, including the catalogue entry or URL the \code{.ivt} was
+fetched from and the canivt version that decoded it. The Parquet
 path is attached as \code{attr(., "path")}; the resolved catalogue row (if any)
 as \code{attr(., "catalogue_row")}; the member-level table (\code{\link[=ivt_members]{ivt_members()}},
-read from the \verb{_members.parquet} sidecar when present) as
-\code{attr(., "members")} -- \code{\link[=collect_ivt]{collect_ivt()}} uses it to convert dimension
-columns into full-level factors -- and, when \code{missing = TRUE}, a lazy
-connection to the cell-status sidecar as \code{attr(., "missing")}.
+read from the file's metadata) as \code{attr(., "members")} -- \code{\link[=collect_ivt]{collect_ivt()}}
+uses it to convert dimension columns into full-level factors -- and, for
+a store-only table cached with \code{missing = TRUE}, a lazy connection to
+the cell-status sidecar as \code{attr(., "missing")}.
 }
 \description{
 One-stop accessor: given a table id, this resolves the product (the
@@ -119,5 +125,6 @@ if (!is.null(ds) && requireNamespace("dplyr", quietly = TRUE)) {
 }
 }
 \seealso{
-\code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}}, \code{\link[=read_ivt]{read_ivt()}}
+\code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}}, \code{\link[=read_ivt]{read_ivt()}}, \code{\link[=ivt_parquet_metadata]{ivt_parquet_metadata()}},
+\code{\link[=ivt_parquet_geography]{ivt_parquet_geography()}}
 }

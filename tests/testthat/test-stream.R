@@ -47,13 +47,14 @@ test_that("streaming writes the same Parquet as the in-memory path", {
   b <- ivt_write_parquet(bundled(), file.path(dir, "stream_en.parquet"))
   rd <- function(p) tibble::as_tibble(arrow::read_parquet(p))
   expect_equal(rd(b), rd(a))
-  # the sidecars travel too, labelled the same way
-  expect_equal(rd(ivt_members_path(b)), rd(ivt_members_path(a)))
-  expect_equal(rd(ivt_missing_path(b)), rd(ivt_missing_path(a)))
-  # `missing = FALSE` writes no cell-status sidecar
-  d <- ivt_write_parquet(bundled(), file.path(dir, "nomiss_en.parquet"),
-                         missing = FALSE)
-  expect_false(file.exists(ivt_missing_path(d)))
+  # so is the metadata each file carries (bar the time it was written)
+  skip_if_not_installed("jsonlite")
+  md <- function(p) { m <- ivt_parquet_metadata(p); m$written <- NULL; m }
+  expect_equal(md(b), md(a))
+  expect_equal(ivt_members_from_parquet(b), ivt_members_from_parquet(a))
+  # one file each: the published table holds its flagged cells as rows and its
+  # members in its metadata, so neither path writes a sidecar
+  expect_setequal(list.files(dir), c("whole_en.parquet", "stream_en.parquet"))
 })
 
 test_that("streaming writes the same CSV as the in-memory path", {

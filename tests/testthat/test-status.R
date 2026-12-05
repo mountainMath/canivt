@@ -356,12 +356,18 @@ test_that("the cell-status sidecar is written, found and read back", {
                    names(ivt_tidy_missing(x)))
   # ivt_missing() resolves the sidecar from the data path alone
   expect_s3_class(ivt_missing(pq), "Dataset")
-  # a table decoded without the status block writes no sidecar and reports none
+  # the published table writes no sidecar: its flagged cells are rows of the
+  # data, and ivt_missing() reads them from there
   y <- read_ivt(path)
   pq2 <- ivt_write_parquet(y, file.path(dir, "u_en.parquet"))
   expect_false(file.exists(ivt_missing_path(pq2)))
   expect_null(ivt_missing(y))
-  expect_null(ivt_missing(pq2))
+  skip_if_not_installed("dplyr")
+  skip_if_not_installed("jsonlite")
+  fl <- dplyr::collect(ivt_missing(pq2))
+  expect_identical(nrow(fl), sum(is.na(y$cells$value)))
+  expect_false("value" %in% names(fl))
+  expect_true(all(c("symbol", "status") %in% names(fl)))
 })
 
 # --- corpus sweep (opt-in) -----------------------------------------------------

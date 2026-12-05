@@ -8,12 +8,13 @@ ivt_write_parquet(
   x,
   path = NULL,
   labels = TRUE,
-  members = TRUE,
+  members = FALSE,
   missing = TRUE,
   dim_names = c("slug", "label"),
   language = "en",
   options = ivt_options(),
   chunk_cells = options$chunk_cells,
+  source = NULL,
   ...
 )
 }
@@ -28,28 +29,31 @@ produces. See \code{chunk_cells}.}
 data cache (\link[=ivt_cache_dir]{ivt_cache_dir("data")}, i.e. option
 \code{canivt.data_cache} or \code{\link[=tempdir]{tempdir()}} when unset).}
 
-\item{labels}{Passed to \code{\link[=ivt_tidy]{ivt_tidy()}}: write labelled columns (\code{TRUE},
-default) or the compact integer-id table (\code{FALSE}).}
+\item{labels}{Write labelled columns with their ids (\code{TRUE}, default) or
+the compact integer-id table of \code{\link[=ivt_tidy]{ivt_tidy()}}\code{(labels = FALSE)}.}
 
 \item{members}{Also write the member-level table (\code{\link[=ivt_members]{ivt_members()}}) as a
-\verb{<name>_members.parquet} sidecar next to \code{path} (\code{TRUE}, default), so
-\code{\link[=collect_ivt]{collect_ivt()}} can convert dimension columns to full-level factors.}
+separate \verb{<name>_members.parquet} next to \code{path}. Off by default: the
+file carries its members in its own metadata, which is where
+\code{\link[=collect_ivt]{collect_ivt()}} reads them.}
 
-\item{missing}{Also write the cell-status table (\code{\link[=ivt_tidy_missing]{ivt_tidy_missing()}}) as a
-\verb{<name>_missing.parquet} sidecar next to \code{path} (\code{TRUE}, default), when \code{x}
-carries one -- i.e. when it was read with \code{read_ivt(missing = TRUE)}. The
-data table holds only the cells that have a value; this sidecar is what
-says of the rest which are genuine zeros (absent from both) and which are
-missing, and why. Its coordinate columns are labelled exactly like the data
-table's, so the two join. Silently skipped when \code{x$missing} is \code{NULL}.}
+\item{missing}{Only for a table read with
+\code{read_ivt(missing = TRUE, complete = FALSE)}: also write its cell-status
+table (\code{\link[=ivt_tidy_missing]{ivt_tidy_missing()}}) as a \verb{<name>_missing.parquet} sidecar next
+to \code{path} (\code{TRUE}, default). The store-only table holds just the cells
+that have a value, and this sidecar is what says of the rest which are
+zeros and which are missing, and why. The published table (the default
+of \code{\link[=read_ivt]{read_ivt()}}, and always when \code{x} is a file path) needs none: its
+flagged cells are rows of the data, with \code{value = NA} and their \code{symbol}
+/ \code{status}.}
 
 \item{dim_names}{How to name the data-dimension columns (passed to
-\code{\link[=ivt_tidy]{ivt_tidy()}} and the member sidecar): \code{"slug"} (default, the terse
+\code{\link[=ivt_tidy]{ivt_tidy()}}): \code{"slug"} (default, the terse
 structural slug) or \code{"label"} (the full dimension name). Slug columns can be
 labelled on read with \code{\link[=label_ivt_columns]{label_ivt_columns()}}.}
 
 \item{language}{Output language for labels and label-derived column names
-(passed to \code{\link[=ivt_tidy]{ivt_tidy()}}): \code{"en"} (default) or \code{"fr"}. The member sidecar
+(passed to \code{\link[=ivt_tidy]{ivt_tidy()}}): \code{"en"} (default) or \code{"fr"}. The metadata
 carries both languages regardless.}
 
 \item{options}{Only when \code{x} is a file path: reader options from
@@ -63,22 +67,84 @@ contiguous run of output rows and no page is read twice. A table whose
 layout pages on nothing but the straddle window cannot be sliced and is
 held whole, subject to the usual \code{canivt.max_cells} guard.}
 
+\item{source}{Where the \code{.ivt} came from, if known: a named list recorded
+as it is in the file's metadata (e.g.
+\code{list(kind = "statcan", catalogue = "98-10-0044-01", download_url = ...)}).
+\code{\link[=get_statcan_ivt]{get_statcan_ivt()}} fills it from the catalogue entry it resolved. The
+\code{.ivt}'s own file name, size and MD5 are always recorded beside it --
+never its directory.}
+
 \item{...}{Passed to \code{\link[arrow:write_parquet]{arrow::write_parquet()}} (or, on the streaming path, to
-\link[arrow:ParquetFileWriter]{arrow::ParquetFileWriter}\verb{$create()}).}
+\link[arrow:ParquetWriterProperties]{arrow::ParquetWriterProperties}\verb{$create()}). The file is compressed
+with \strong{zstd} unless \code{compression} is given here (\code{compression = "snappy"} restores arrow's own default): measured on tables of 1 M to
+76 M rows it writes and reads as fast as snappy and the file is 20--36 \%
+smaller.}
 }
 \value{
 \code{path}, invisibly.
 }
 \description{
-Write an IVT table to Parquet
+Writes one Parquet file that holds the whole decoded table, so nothing has
+to travel beside it:
+}
+\details{
+\itemize{
+\item \strong{the data} -- one row per cell. Each data dimension is a label column
+and an integer \verb{<column>_id} column holding StatCan's member id; the
+geography is \code{geo_id} and one column per attribute the file declares for
+its geographies (identifier, name, level, type abbreviation, province,
+quality flag, non-response rate, ...). Then \code{value}, and on the published
+table \code{symbol} / \code{status}.
+\item \strong{the metadata}, as plain JSON in the file's key-value metadata (keys
+\code{canivt}, \code{canivt_dimensions}, \code{canivt_footnotes}, \code{canivt_geography}),
+which any Parquet reader exposes: the canivt version and layout number
+that wrote the file, where the \code{.ivt} came from, the titles and other
+table-level items, every dimension's members in both languages with
+their descriptions, attributes and declared groups, the footnotes, and
+the cell-status legend. \code{\link[=ivt_parquet_metadata]{ivt_parquet_metadata()}} reads it back.
+\item \strong{the conventional entries} beside them, so that a reader that knows
+nothing of canivt can still describe the file -- the footer convention
+of the r2parquet package (\code{parquet_metadata()}, \code{collect_parquet()}):
+\code{title_en} / \code{title_fr}, \code{language} (the language the columns are
+written in) and \code{languages} (every language the file holds text in),
+\code{columns} (each dimension column's name as \code{label_en} / \code{label_fr}),
+\code{primary_key} (the id columns that identify a row) and, where the
+source is a URL, \code{source_url}. Single values are plain strings, the
+rest JSON. They restate what the \code{canivt} keys hold; a licence or an
+attribution is not written, since the \code{.ivt} states neither.
+}
+
+Labels are written in one language (\code{language}), trimmed of their
+indentation and \strong{made unique within their dimension}: where two members
+share a name, each is qualified by its ancestors (\code{"Male > 0 to 4 years"}),
+and by its member id in parentheses where even the whole path does not
+tell them apart. A filter on a label therefore selects one member. The
+label as the file declares it, in both languages, is in the metadata
+(\code{label} / \code{label_fr} beside the written \code{level} / \code{level_fr}). Geography
+names are written as they are -- many of them legitimately repeat; use
+\code{geo_uid} or \code{geo_id} to tell geographies apart.
+
+What a geography column that stays already determines is kept once, in the
+metadata, instead of on every row: the quality notes (by \code{dqf_code}), the
+area type and its French wording (by \code{geo_level} and \code{geo_type_abbr}), and
+the other language's names -- only where they differ. French copies that
+are the English number with a decimal comma are not written. Each rule is
+checked on the table itself, and a column a table's own values do not
+determine stays a column. \code{\link[=ivt_parquet_geography]{ivt_parquet_geography()}} returns the complete
+geography table.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")
 ivt <- read_ivt(path)
-if (requireNamespace("arrow", quietly = TRUE)) {
+if (requireNamespace("arrow", quietly = TRUE) &&
+    requireNamespace("jsonlite", quietly = TRUE)) {
   out <- ivt_write_parquet(ivt, file.path(tempdir(), "98100044.parquet"))
   file.exists(out)
   # the same file, without holding the completed table in memory
   ivt_write_parquet(path, file.path(tempdir(), "streamed.parquet"))
 }
+}
+\seealso{
+\code{\link[=ivt_parquet_metadata]{ivt_parquet_metadata()}}, \code{\link[=ivt_parquet_geography]{ivt_parquet_geography()}},
+\code{\link[=ivt_coordinate]{ivt_coordinate()}}, \code{\link[=collect_ivt]{collect_ivt()}}
 }

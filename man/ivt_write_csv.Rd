@@ -29,8 +29,8 @@ data cache (\link[=ivt_cache_dir]{ivt_cache_dir("data")}). As with
 \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}, passing the path of an \code{.ivt} file as \code{x} converts it
 a chunk at a time rather than materialising the whole table.}
 
-\item{labels}{Passed to \code{\link[=ivt_tidy]{ivt_tidy()}}: write labelled columns (\code{TRUE},
-default) or the compact integer-id table (\code{FALSE}).}
+\item{labels}{Write labelled columns with their ids (\code{TRUE}, default) or
+the compact integer-id table of \code{\link[=ivt_tidy]{ivt_tidy()}}\code{(labels = FALSE)}.}
 
 \item{missing}{Also write the cell-status table (\code{\link[=ivt_tidy_missing]{ivt_tidy_missing()}}) to a
 \verb{<name>_missing.csv.gz} next to \code{path} (\code{TRUE}, default), when \code{x} carries
@@ -38,12 +38,12 @@ one (i.e. was read with \code{read_ivt(missing = TRUE)}). Silently skipped
 otherwise.}
 
 \item{dim_names}{How to name the data-dimension columns (passed to
-\code{\link[=ivt_tidy]{ivt_tidy()}} and the member sidecar): \code{"slug"} (default, the terse
+\code{\link[=ivt_tidy]{ivt_tidy()}}): \code{"slug"} (default, the terse
 structural slug) or \code{"label"} (the full dimension name). Slug columns can be
 labelled on read with \code{\link[=label_ivt_columns]{label_ivt_columns()}}.}
 
 \item{language}{Output language for labels and label-derived column names
-(passed to \code{\link[=ivt_tidy]{ivt_tidy()}}): \code{"en"} (default) or \code{"fr"}. The member sidecar
+(passed to \code{\link[=ivt_tidy]{ivt_tidy()}}): \code{"en"} (default) or \code{"fr"}. The metadata
 carries both languages regardless.}
 
 \item{compress}{Gzip the output (\code{TRUE}, default). The extension always tells
