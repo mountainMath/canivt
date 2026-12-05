@@ -95,12 +95,60 @@ ivt_fetch_file <- function(url, destfile, quiet = FALSE, headers = NULL,
   }
   args <- list(url = url, destfile = destfile, mode = "wb", quiet = quiet)
   if (!is.null(headers)) args$headers <- headers
+  # a refusal the server explains (Borealis: a guestbook, a restricted file, a
+  # bad key) is the server's answer, not a lost connection: say what it said
+  refused <- function(parent = NULL) {
+    said <- ivt_server_answer_hint(url, ivt_server_answer(url, headers))
+    ivt_offline_abort(url, parent = parent, connection = is.null(said),
+                      hint = c(said, ivt_net_hint(url)))
+  }
   status <- tryCatch(
     suppressWarnings(do.call(utils::download.file, args)),
-    error = function(e) ivt_offline_abort(url, parent = e, hint = ivt_net_hint(url)))
-  if (!identical(as.integer(status), 0L) || !file.exists(destfile))
-    ivt_offline_abort(url, hint = ivt_net_hint(url))
+    error = function(e) refused(e))
+  if (!identical(as.integer(status), 0L) || !file.exists(destfile)) refused()
   invisible(destfile)
+}
+
+# What the server answered to a request `download.file()` could not complete:
+# `list(status_code, type, content)` or NULL (no answer at all, or the `curl`
+# package is not installed -- base R discards the body of an error answer).
+# Asked for the first 2 KB only, so a request that succeeds this time does not
+# pull the file into memory. Isolated so tests can mock it.
+ivt_server_answer <- function(url, headers = NULL) {
+  if (!requireNamespace("curl", quietly = TRUE)) return(NULL)
+  h <- curl::new_handle(range = "0-2047", timeout = 30L)
+  if (length(headers)) do.call(curl::handle_setheaders, c(list(h), as.list(headers)))
+  r <- tryCatch(curl::curl_fetch_memory(url, handle = h), error = function(e) NULL)
+  if (is.null(r)) return(NULL)
+  list(status_code = as.integer(r$status_code), type = r$type %||% "",
+       content = r$content)
+}
+
+# The error bullets for a server's own answer: its HTTP status and, where the
+# body is short text or the JSON error envelope of a Dataverse API
+# (`{"status":"ERROR","message":...}`), the message verbatim. NULL when the
+# server did not answer with an error status. The text is the server's, so it
+# is cut to one line of 300 characters and its braces are escaped for cli.
+ivt_server_answer_hint <- function(url, answer) {
+  code <- answer$status_code
+  if (is.null(answer) || !isTRUE(code >= 400L)) return(NULL)
+  txt <- tryCatch(rawToChar(answer$content[answer$content != as.raw(0)]),
+                  error = function(e) "")
+  txt <- iconv(txt, "UTF-8", "UTF-8", sub = "?")
+  if (is.na(txt)) txt <- ""
+  type <- tolower(answer$type %||% "")
+  msg <- ""
+  if (grepl("json", type, fixed = TRUE)) {
+    m <- regmatches(txt, regexec('"message"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)"', txt, perl = TRUE))[[1]]
+    if (length(m) == 2L) msg <- gsub('\\\\(.)', "\\1", m[2])
+  } else if (grepl("text/plain", type, fixed = TRUE)) {
+    msg <- txt
+  }
+  msg <- trimws(gsub("[[:cntrl:][:space:]]+", " ", msg))
+  if (nchar(msg) > 300L) msg <- paste0(substr(msg, 1L, 300L), "...")
+  msg <- gsub("}", "}}", gsub("{", "{{", msg, fixed = TRUE), fixed = TRUE)
+  c(x = paste0("'", ivt_url_host(url), "' answered HTTP status ", code,
+               if (nzchar(msg)) paste0(": ", msg) else "."))
 }
 
 # Fetch + parse an HTML page. Through safeconduct when installed (a fresh

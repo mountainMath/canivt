@@ -1,5 +1,10 @@
 # canivt (development version)
 
+* **A download the server refuses says what the server said.** A Borealis file
+  behind a guestbook, a restricted file or a rejected API key was reported as
+  "could not reach … check your internet connection". The error now carries the
+  server's HTTP status and its message (needs the `curl` package, which the
+  Borealis functions' `dataverse` dependency already installs).
 * **A note whose language the file does not declare has `language = NA`.**
   Three English-only custom extracts carry the French notes of their bilingual
   source in a column no name record names; they were labelled `"fr"` on the

@@ -239,3 +239,35 @@ test_that("the HTML sniff reads bytes, so a binary payload is never a page", {
   writeBin(raw(), f)
   expect_false(ivt_file_is_html(f))
 })
+
+test_that("a refusal the server explains is reported in the server's words", {
+  body <- charToRaw('{"status":"ERROR","message":"You may not download this file without the required Guestbook response for guestbookID 108."}')
+  url <- "https://borealisdata.ca/api/access/datafile/1"
+  h <- ivt_server_answer_hint(url, list(status_code = 400L,
+         type = "application/json;charset=UTF-8", content = body))
+  expect_match(h, "answered HTTP status 400: You may not download this file without the required Guestbook response", fixed = TRUE)
+  # no error status, or no answer: nothing to say
+  expect_null(ivt_server_answer_hint(url, list(status_code = 206L, type = "", content = raw())))
+  expect_null(ivt_server_answer_hint(url, NULL))
+  # an HTML error page is not quoted; the status still is
+  expect_match(ivt_server_answer_hint(url, list(status_code = 403L, type = "text/html",
+                 content = charToRaw("<html>no</html>"))), "status 403.", fixed = TRUE)
+  # the server's text cannot inject cli markup
+  inj <- ivt_server_answer_hint(url, list(status_code = 400L, type = "text/plain",
+           content = charToRaw("bad {.url x} {y}")))
+
+  local_mocked_bindings(ivt_has_safeconduct = function() FALSE)
+  for (ans in list(list(status_code = 400L, type = "application/json", content = body),
+                   list(status_code = 400L, type = "text/plain", content = charToRaw("bad {.url x} {y}")))) {
+    local_mocked_bindings(ivt_server_answer = function(url, headers = NULL) ans)
+    cnd <- tryCatch(
+      ivt_fetch_file("http://127.0.0.1:9/nothing", tempfile(), quiet = TRUE,
+                     headers = c("X-Dataverse-key" = "k")),
+      canivt_offline = function(e) e)
+    expect_s3_class(cnd, "canivt_offline")
+    msg <- paste(cli::ansi_strip(conditionMessage(cnd)), collapse = "\n")
+    expect_match(msg, "answered HTTP status 400", fixed = TRUE)
+    expect_no_match(msg, "Check your internet connection", fixed = TRUE)
+  }
+  expect_match(msg, "bad {.url x} {y}", fixed = TRUE)
+})
