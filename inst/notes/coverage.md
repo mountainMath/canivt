@@ -12,6 +12,28 @@ the current refusals in [`unsupported-formats.md`](unsupported-formats.md); what
 each file in `R/` does in [`code-map.md`](code-map.md); the sweeps that keep this
 file honest in [`testing.md`](testing.md).
 
+## What is left (the standing answer)
+
+No region of an `.ivt` is unidentified: every byte belongs to a block the
+header's slot table or free list accounts for. What remains is content that
+is understood but not used, or carried without interpretation because nothing
+in the file names it. This is the whole list; the detail of each is under its
+own `[~]` / `[?]` / `[ ]` bullet below. **Keep this table in step with them.**
+
+| item | where | state | would it be useful? |
+|---|---|---|---|
+| **Table record** | master-directory entry 2, 32 bytes (`ivt_f2_table_record()`) | Surfaced verbatim as `metadata$table_record`; not interpreted. On the 19 time-series tables: first / last reference date and periods per year; a constant 20; three small tags | **Yes** — a reference period and frequency for time-series tables. Blocked on principle, not bytes: the fields are observed, named by nothing in the file |
+| **Saved view** | slot 2 (`@572`), 160 files | Decoded 2026-12-04, not read. 18-byte header + one 14-byte record per dimension: placement (0 row / 1 column / 2 other), order, two widths | **Some** — the publisher's own row / column layout, e.g. for a default pivot. Presentation only; row / column naming is inferred. `metadata$view` would be the place |
+| **Group `kind`** | member-group blocks (99 dimensions / 42 tables) | Surfaced verbatim. Observed: 1 = exact sum of members (33 dimensions, 8.2 M cells), 9 = group holds its own values. Never used as arithmetic | **Some** — a validation identity. Observed, not declared |
+| **Dimension record `class` word and last u32** | 82-byte dimension record | Not read. `class` is 1 on some geographies, 2 on some time dimensions | Unknown; nothing depends on it |
+| **Unnamed words of the name record** | 86-byte doubled-name record | Not read | Unknown |
+| **Combined-label tokens** | geography labels `"name (code) type flag"` | Code verified against the declared identifier (63 tables); type / flag tokens declared by no column on 57 of 61 census tables — split by content | A limit of the files, not an unread field |
+| **`ivt_f2_split_bilingual()`** | `"EN \| FR"` inside one label | Content rule; no column declares the grammar | Same |
+| **French-run gate in `ivt_f2_inline_table()`** | — | A content score that never accepts on the corpus (meets 2 files, rejects both) | Candidate for deletion |
+| **27 `_Description` texts that score French** | the English note column | Reported as the file gives them | Source-side; not relabelled |
+| **One dimension without a parsable `Code` column** | 00040231 dim 3 `Date` | Reported with its record's count, no labels, loudly | Accepted by design |
+| **Free list; zeroed 32,768-byte released block; one stray trailing byte** | header `@32`; before 47 of 57 chunked directories; `00060221.ivt` | Never read | No information |
+
 ## Byte coverage (every region is identified)
 
 Measured on the family-2 reference table **98-10-0023** (142,016,485 bytes);
@@ -261,7 +283,17 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   language table reports no declared title or identity (none in the corpus);
   there is no second reader.
   Master-directory entry 6 (`04 01`, always `7, 8`) indexes it; entry 8 (one
-  u32 per dimension, 3 on 822 of 834) is unexplained. markers.md §D.0a.
+  u32 per dimension) names each dimension's name-record block — explained and
+  read since 2026-12-04, below. markers.md §D.0a.
+- **The dimension name records are a declared read (2026-12-04).**
+  Master-directory entry 8 holds, per dimension, the entry number of its
+  86-byte name records in its own directory (834 of 834; 3 on 822 of them).
+  `ivt_f2_name_entries()` reads it and `ivt_f2_dir_marker_entry()` uses it
+  before any content test. One table changes: SP3_GPVU3L_00060221, whose
+  directories also keep a superseded name block, gains the French names of
+  two dimensions (`YEUX`, `SEXE`) that the ambiguous content match left NA.
+  The name block holds one record per language (one on the eight
+  single-language extracts, which `ivt_f2_namerec()` now reads too).
 - [x] **Three smaller reads moved onto declarations the same day**
   (2026-12-04), output identical on 193 / 193 files (full metadata, status
   legend and warning classes compared against the previous commit). The DQF
@@ -1628,8 +1660,7 @@ information-bearing bytes are identified, and the data plus all
 geography/dimension/footnote metadata decode exactly in **both languages**. What
 is left is field MEANING, not unread regions (each listed under `[?]` / `[~]`
 above): the table record's tags, the dimension record's `class` word and last
-u32, the unnamed words of the 86-byte name record, and master-directory
-entry 8. One block is understood but not read: the saved view (`[~]` above). (The "dense value arrays' per-member bitstream coding" once
+u32, and the unnamed words of the 86-byte name record. One block is understood but not read: the saved view (`[~]` above). (The "dense value arrays' per-member bitstream coding" once
 listed here was zero-suppressed text chunks, read by slot since 2026-12-03.)
 
 The unified decoder handles arbitrary-dimension tables and spans **1981–2021

@@ -48,7 +48,7 @@ signatures — the decoder reads a structure at each rather than scanning for it
 | `@572` | u32 | codebook region start | — (constant removed; slot 2 of the slot table, §B.0) |
 | `@698` | u32 | **cell-status legend** entry array (the `0xa` reason codes; 0 where the vintage declares none) | `IVT_HDR_STATUS_LEGEND` |
 | `@712` | u32 | **DQF legend** directory — slot 12 of the slot table | `IVT_SLOT_DQF` |
-| `@824 + 14·(k−1)` | 14 B | per-dimension **block-directory slot** record `[u32 dir_ptr][u32 alloc][u32 n_entries][u16 flag]`, dimension `k` (1 = geography). `alloc` = `nextpow2(n_entries)` (allocated capacity, 243/243). `n_entries` = number of codebook **BLOCKS**, NOT members (members are packed inside the label-array blocks); a dimension's blocks are individually addressed and may interleave across dimensions. `flag` = 1 only on the 3 double-indirection chunked-DGUID geo dirs (else 0); `ivt_f2_dim_dir()` uses it to direct the indirection-depth order (metadata-driven, other depth kept as fallback); semantic inferred/unproven — see ivt-format.md "The 14-byte slot record, field by field" | `IVT_HDR_DIM_SLOT0` / `IVT_HDR_DIM_STRIDE` |
+| `@824 + 14·(k−1)` | 14 B | per-dimension **block-directory slot** record `[u32 dir_ptr][u32 alloc][u32 n_entries][u16 flag]`, dimension `k` (1 = geography). `alloc` = `nextpow2(n_entries)` (allocated capacity, 243/243). `n_entries` = number of codebook **BLOCKS**, NOT members (members are packed inside the label-array blocks); a dimension's blocks are individually addressed and may interleave across dimensions. the last u16 is `chunked`, `n > 4096` on every populated slot (the directory is then a list of 4096-entry chunks) — see ivt-format.md, "The header slot table" | `IVT_HDR_DIM_SLOT0` / `IVT_HDR_DIM_STRIDE` |
 
 Nothing is read through `@32`..`@543`. The descriptor, the table record, the
 title blocks and the identity blobs are master-directory entries (§D.0).
@@ -243,7 +243,7 @@ the corpus's master directories name fit (313 `81 02`, 477 `81 01`).
 | `81 01 04 03` (772 bytes) | **title block**: `[char sig 7 = "FACET0<digit>"][char title 255][char source 255][char series 255]` — one per language; the language table says which | `ivt_f2_title_blocks()` |
 | `81 01 c3 00` (195 bytes) | the `02`-generation title block: `[sig 7][title 60][source 64][series 64]` | `ivt_f2_title_blocks()` |
 | `81 01 20 00` | **the 32-byte table record**, master-directory entry 2 on 192 / 192: `[u16 0][u16 ∈ {0,1,3}][u16 ∈ {0,1,2}][u16 periods/yr][u32 first date][u32 last date][u32 20][u32 periods/yr][u32 ∈ {0,1}][4 zero]` — dates in days since 0000-03-01, `0x7fffffff` = none; set on 19 time-series tables. Field meanings observed, not declared. The old "descriptor signature" `f0 .. .. 80 03` is its mask and first stored byte | `ivt_f2_table_record()`; `metadata$table_record` reports the words verbatim by offset |
-| `81 02 02 00 56 00` | **86-byte doubled-name record**, two per block, EN then FR: `[char short name 18][u16 ? (NOT a language code)][2×u16 ?][8 ?][u16 50][char description 50][2 ?]` | `ivt_f2_namerec()` |
+| `81 02 02 00 56 00` | **86-byte name record**, one per language (EN, then FR where the table has it), in the directory entry master-directory entry 8 names (§D.0a): `[char short name 18][u16 ? (NOT a language code)][2×u16 ?][8 ?][u16 50][char description 50][2 ?]` | `ivt_f2_namerec()` |
 | `81 02 <n> 00 20 00` | **the language table**, master-directory entry 7 on 193 / 193: one 32-byte record per language, `[u32 language 1 / 2][u32 master entry of the title block][u32 master entry of the notes / identity text][u32 master entry of a second text (0 = none)][16 zero]`. Two records on 185 files, one (English only) on 8. A title block no record names has no declared language (§D.0a) | `ivt_f2_languages()`; `ivt_f2_language_texts()`, `ivt_f2_declared_title()` |
 
 The text walk of §D reads the same dimension records *without* the mask, which
@@ -291,9 +291,23 @@ The second text is the
 product id on the 1991 exports and a keyword list on the LFHR tables — its
 role is observed, not declared.
 
-Entry 8 is `04 01 <ndim> 00` + one u32 per dimension: 3 on 822 of 834
-dimensions (else 5–27 on three files). Not a member count, a directory length
-or a field count; unexplained.
+Entry 8 is `04 01 <ndim> 00` + one u32 per dimension: **the entry number, in
+that dimension's own directory, of its name-record block** (`81 02 <n> 00 56
+00`, §D.0). Measured 2026-12-04: the entry it names is such a block on 834 of
+834 dimensions, and the block holds one 86-byte record per language of the
+language table (two on 776, one on the 58 dimensions of the eight
+single-language extracts). The value is 3 on 822 dimensions (dictionary, `Code`
+index, first `Code` chunk, name records) and elsewhere wherever the writer put
+the block: 5 / 6 / 7 on SP3_ZQENRG_EMPLOY1 (label columns written first), 27
+on PRVNAIC1dec1998's SECTORS (rewritten after its labels), 8 / 10 / 14 on
+SP3_GPVU3L_00060221 — the one file whose directories hold a second, superseded
+name block (at entry 3), which the content-located read could not choose
+between and so reported no French names. `ivt_f2_name_entries()` reads the
+list (gate: `04 01`, exact fit, every entry a `56 00` record block) and
+`ivt_f2_dir_marker_entry()` takes the name block from it; locating the block
+by its content remains behind it for a file without the list (none in the
+corpus). So entries 6–8 are one structure: an index (6) of the two
+per-language tables, the table's (7) and the dimensions' (8).
 
 **The saved view** (slot 2, `@572`): a directory of two zero-suppressed
 blocks, on 160 files (all 159 of the `04` generation, 1 of 34 of the `02`).

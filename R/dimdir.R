@@ -205,6 +205,15 @@ ivt_f2_dir_name_marker01 <- function(raw, dir) {
 }
 
 ivt_f2_dir_marker_entry <- function(raw, nm, dir) {
+  # DECLARED first: the master directory names each dimension's name-record
+  # entry (`ivt_f2_name_entries()`, records.R); block offsets are unique, so
+  # the row of `dir` at a declared offset is the marker, whatever else in the
+  # directory looks like one (a superseded copy, SP3_GPVU3L_00060221).
+  ne <- ivt_f2_name_entries(raw)
+  if (!is.null(ne)) {
+    r <- which(dir[, "off"] %in% ne$off)
+    if (length(r) == 1L) return(r)
+  }
   named <- integer(0); named_at <- character(0)
   for (r in seq_len(nrow(dir))) {
     len <- dir[r, "len"]; off <- dir[r, "off"]

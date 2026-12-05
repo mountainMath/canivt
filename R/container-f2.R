@@ -17,7 +17,7 @@
 # head / the 32-byte block formerly attributed to the 0xa2 marker); the 2006
 # census vintage (97-563-XCB2006072) uses `0x0a`/`0x0c` (64/128-byte heads,
 # whose pages also append per-(geo, outer-dim) suppression-mask records AFTER
-# the value run -- see ivt-format.md "The b3 head block and suppression tails").
+# the value run -- see ivt-format.md, "The page").
 #
 # A ZERO high nibble is the DENSE page variant (the 1991 profile tables
 # 98F0172X / 95F0170X): `[b0] 01 [u16 count]` followed immediately by `count`

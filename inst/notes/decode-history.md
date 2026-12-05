@@ -2733,3 +2733,711 @@ the vocabulary + EN-before-FR order, never a positional guess."
   design is the one in place: read the display label from metadata, then
   STRUCTURALLY probe for parallel attribute arrays. **Do not invent a marker
   heuristic from the 2 parallel exemplars.**
+
+### Archived from `ivt-format.md` (2026-12-04)
+
+The sections below were removed from the format reference when it was
+rewritten around the declared reads. They are the record of how the page
+geometry, the codebook and the 1991 / "family 2" variants were first worked
+out, kept verbatim. Much of it is **superseded**: the page directory, counts,
+labels and geography are declared reads now, and several functions named here
+no longer exist. Read `ivt-format.md` for the format; read this for the path.
+
+#### The b3 head block and run-length absent tails (2006 vintage; b3 ≥ 0x0a)
+
+The marker's fourth byte `b3` encodes an **auxiliary head block** of
+`32·(b3 − 8)` bytes between the (b2-encoded) trailer and the dense value run:
+
+    value run start = 4 + presence_len + trailer(b2) + 32·(b3 − 8)
+
+`b3 = 0x08` (no head) and `0x09` (32 bytes) are the modern values — every `0xa2`
+page in the corpus is `a2 01 03 09`, which is where the formerly hard-coded
+"+32 on 0xa2 pages" constant came from; the head, not the marker family, owns
+those 32 bytes. The **2006 census vintage** (97-563-XCB2006072, the first
+decoded table of its kind) uses `b3 = 0x0a` (64-byte head) and `0x0c` (128-byte
+head) on plain `0x82`/`0x84` `b2 == 0x00` pages. Verified against the page-size
+equation on all 14,381 of its pages (byte-exact tail reconstruction on 14,111;
+the rest carry writer slack/truncation, below). The head's *content* is
+per-geography records (wholly-suppressed geographies carry `EE EE / E0 00`
+sentinel words; published ones a small value + `E0 00`), semantics unproven —
+the decoder skips it.
+
+Pages with `b3 ≥ 0x0a` also append a **suppression tail** AFTER the value run.
+This was originally read as a bespoke run-length coding — one mask field per
+(geography, outer-data-dimension member) with ≥ 1 missing cell, in ascending
+(geo, member) order, each field the missing-cell mask over the inner dimensions
+in presence-nesting order (97-563: 9 `Presence of income` nibbles, each the sex
+mask with Total/Male/Female at bits 3/2/1, so a wholly-missing slice is nine
+`0xE` nibbles, `ee ee ee ee e0`), split into value-width units with all-zero
+units dropped. **That reading is superseded**: it is the same sparse
+index-addressed word array as every other `0x8` tail (§"the bare absent mask"),
+and what looked like "fields with dropped units" is simply the index skipping
+all-zero words. The `b3` head IS the index. The two descriptions agree on the
+bytes; the general one also says *where* each word goes, which the run-length
+reading could not. On 14,111 of 14,381 pages the reconstruction is byte-exact
+from the presence bitmap alone — on **this** table nearly every cell absent from
+the presence bitmap is flagged (the decoder now reports 1,485 unflagged, 405 of
+them beyond the written mask), so here the tail is close to a complete
+absent-cell inventory, and the published-value semantics hold for it: the store
+keeps only non-zero cells and an absent cell renders `0` in the b2020 viewer
+(validated on 97-563: 3,487/3,487 stored cells viewer-exact and all 833
+absent sampled cells render 0, over 32 geographies — Canada through deep-tail
+member 57,523, 20 of them random, including wholly-empty ones — the 2006
+tabulations zero-fill area-suppressed small areas, so a suppression zero and
+a true zero are indistinguishable in the published table; the per-geography
+`has_data` signal remains the recoverable suppression marker). What used to look
+like "benign writer artifacts" on the remaining pages — stale bytes beyond the
+true tail, truncated tails, dropped all-`0xE` record groups — is accounted for
+by the index: the length invariant `popcount(index)·width == tail length` holds
+on **all 14,381** of the table's pages. The *value* decode still keys **only** on
+the presence bitmap and the head size (values = the `popcount` ints/floats at the
+head-adjusted start; `b2 == 0` exact-fit is asserted only for `b3 ≤ 0x09`); the
+tail is read separately and only on `read_ivt(missing = TRUE)`, so it can never
+affect a value.
+
+98-400-X2016203's `a2 01 03 0a` pages are this same layout; its formerly
+"non-exact `b2 == 0` pages" were an artifact of the u8-misread Selected
+characteristics count (825 read as 57) mis-nesting the presence geometry —
+with the u16 width tag the table is SUPPORTED and viewer-validated cell-exact
+(2026-07-04).
+
+These tables are otherwise the ordinary unified layout — `Values(1) ×
+Profile(529) × Geography` with geography LAST (the profile lineage,
+cf. 97-570-X1981004) and straddling the presence record: 98F0172X = 2 windows
+of 2048 over 4,063 geographies → exactly 529 × 2 = 1,058 directory entries;
+95F0170X = 3 windows over 5,602 → 529 × 3 with the directory walk identical.
+The historical "non-rectangular Σcount" puzzle was an artifact of a truncated
+directory read (the `0x0_` markers were rejected, so `ivt_idx0()` fell back to
+the wrong base) plus the pre-fix inline-geography member order. The sparse
+pages of these files are the standard container (`82 01 80 08`, `84 01 40 08`,
+`88 01 00|20 08`; the `b2 == 0` ones exact-fit). Viewer-validated cell-exact
+on both files (22 and 20 geographies × all 529 characteristics, incl. every
+window boundary, Canada/deep-tail members, and the Ottawa-Hull block the
+viewer's dropdown re-sorts — join viewer ground truth by NAME).
+
+#### Geography index
+
+- Per-geography page directories start at `IVT_IDX0 = 37167`, stride
+  `0x1000` (4096 bytes; a property of this table — strides are computed
+  per file from the descriptor, see `ivt_layout()`). Directory `n` (0-based) is metadata
+  **Member ID `n + 1`** — i.e. geographies are in metadata member order.
+- ⚠️ **Critical gotcha:** the directories are grouped 8 per `0x8000` region (the
+  first 288 of each 0x1000 slot are used, the rest is zero padding). An early
+  version strided by `0x8000` and so read only every 8th geography (21 of 166).
+  The correct stride is `0x1000` → **166 geographies**.
+- Each directory holds up to `IVT_PAGES_PER_GEO = 288` entries
+  `[u32 offset][u16 size][u16 size]` (the two size fields are equal). An entry is
+  valid when the sizes agree and `1e6 < offset < filesize`.
+
+#### Pages (positional coordinate)
+
+Directory entry `k` (0-based) maps positionally to the outer dimensions:
+
+```
+age    = k %/% 32
+hh     = (k %/% 2) %% 16        # household type
+window = k %% 2                 # 0 -> Period members 0..7, 1 -> 8..12
+```
+
+A page is `[4-byte header][presence bitmap (256 B)][dense value array]`.
+
+Header byte 0 encodes the value layout:
+- low nibble `0x4` → int32 cells, `0x2` → int16 cells;
+- high nibble `0x8` → values follow the presence bitmap directly, `0xa` → a
+  `0xFF` separator run + a 2-byte prefix precede the values.
+- Seen: `84` int32/plain, `a4` int32/sep, `a2` int16/sep, `82` int16/plain.
+
+#### Presence bitmap + value codec
+
+The 256-byte presence bitmap is a positional, dimension-**padded** map:
+
+- 32-byte rows = one Period (row `r` → period `window*8 + r`).
+- Within a row: Statistics at byte `stat*8` (stat 3 slot is padding); within that
+  8-byte block Housing indicators 0..5 (6,7 are padding), **but the two bytes of
+  each adjacent housing pair are stored swapped** — read the presence byte at
+  `stat*8 + bitwXor(housing, 1)`.
+- Each presence byte's bits 7..1 flag Tenure members 0..6 (bit 0 is pad);
+  `0xFE` = all 7 tenure present. popcount = number of stored values for the group.
+
+Values are **dense over present cells**, unaligned little-endian int16/int32 per
+the header. The value stream is in plain `(period, stat, housing, tenure)` order;
+only the presence *bytes* are pair-swapped, not the values. Iterate groups
+period-outer → stat → housing-inner, and within a group tenure `t = 0..6` using
+bit `7 - t`.
+
+General principle (also seen in the 1991 format): presence granularity = the
+innermost dimension; the "present" marker is `2^n − 2` over that bit-width
+(Tenure n=7 → byte `0xFE`); the bitmap is padded to fixed per-dimension strides.
+
+**The stride padding is DECLARED, not derived (2026-07-23).** Every dimension's
+slot directory carries a member-code block `81 02 <alloc-u16> 16 00` (or, for
+the survey generations' reference-period dimensions, the time-series member
+table `81 02 <alloc-u16> 08 00`) whose leading u16 is the dimension's allocated
+member-slot capacity. The presence-bit nesting and the page-directory entry
+strides both pad each level to this **declared allocation**
+(`ivt_f2_dim_slot_alloc()` → `ivt_layout()`); it equals `nextpow2(count)` on
+almost every table — which is why the derived-`nextpow2` model decoded the
+corpus — but can exceed it (LFHR Table-023's Hours: 32 slots for 10 members,
+whose windows-of-4 occupy 8 directory slots — the once-mysterious
+"doubled-window directory"). On chunked >1024-member dimensions the u16 is a
+block-local allocation (1024) smaller than the member count; the layout then
+falls back to `nextpow2(extent)`, exact for those layouts. The block's
+mid-section (between the u16 and the tail Pascal member codes) is still
+undecoded and likely carries per-slot flags (cf. markers.md §E.1).
+
+#### Codebook (labels, geo ids, footnotes)
+
+At the end of the file, each dimension stores several parallel, member-ordered
+arrays of length-prefixed ("Pascal": 1 length byte, then that many text bytes,
+0x00-separated) **latin-1** strings. For each dimension: member ordinals, the
+member name (EN then FR). For Geography additionally: level name, abbreviations,
+classification code, and the full **DGUID** (`2021A000011124` = Canada,
+`2021A000210` = Newfoundland and Labrador, …) — these are the canonical
+geographic identifiers and align with the geography index order.
+
+- Member names carry **leading-space hierarchy indentation** (`  Owner`,
+  `    With mortgage`); `canivt` exposes the raw label and a derived `depth`.
+- English member-name blocks start with `Total - <dimension>` (except Statistics,
+  whose first member is `Number of private households`); `canivt` selects the
+  English block by that keyword + the expected member count.
+
+##### Value-entry block framings (strict positional parse)
+
+Each codebook value block (one attribute × one 256-member chunk × one language,
+addressed exactly by its dimension's block directory entry — see the header
+section-pointer table) carries one of two byte framings, decoded by
+`ivt_f2_dir_entry_members()`:
+
+- **Plain member array** — `[01 01][u16 payload_len][u16 n_slots]` then exactly
+  `n_slots` records `[len][text][00]`. `payload_len` = entry length − 4;
+  `n_slots` is the chunk size **padded to a power of two** (a 91-member chunk
+  stores 128 slots, a full chunk 256), the pad being **empty records** `00 00`.
+  An **absent member** (one carrying no value, e.g. 98-10-0662's derived
+  aggregate "Canada outside Quebec and New Brunswick") is likewise an explicit
+  empty record, keeping every member at its positional slot. A record's `len` is
+  a single byte, so values are **capped at 252 bytes** (`0xFC`; longer texts —
+  some `DQF_NOTE` suppression notes — are stored truncated in the file itself).
+- **Bit-headed dense array** — `[81 01][u16 nbits][bitstream][80|01]` then
+  **unterminated** records `[len][text]`. The bitstream occupies
+  `2*ceil(nbits/16)` bytes (u16-padded) and is **not** a per-member presence map
+  (unlike the `[84 01]` footnote bitmap): measured on 98-10-0662's dense arrays,
+  `nbits` far exceeds the member count and the popcount equals the records-region
+  byte length + 1 — it is a per-**byte** map of the packed records region. So it
+  cannot supply member positions. Absent members are **skipped** in the record
+  run, so the values are re-aligned using the empty-slot pattern of a plain
+  sibling block from the same chunk.
+
+The generic run-scanner (`ivt_find_member_blocks()`) mis-handles both: it splits
+a plain array at every empty record (an absent member or the pow-2 pad) and
+fragments long records, and it cannot know a dense array skips members. The
+strict parse is therefore the primary read wherever a block directory addresses
+the entry; the scanner remains the classifier and the fallback.
+
+##### Footnotes
+
+Footnotes live just before the member arrays. Each is framed as
+`00? 01 01 <u16 length LE> [01] <text>` — the text is the footnote prose, the
+`<length>` is its byte length (±1), and the language is given by the leading
+`Footnote N` (EN) / `Renvoi N` (FR) marker (the `N` is always `1` and is **not**
+the StatCan Note ID; the IVT does not record the Note ID per footnote).
+
+NULs do **not** reliably separate footnotes — consecutive ones can be back to
+back with only `\r\n` + framing between them. Instead, the robust delimiter is
+that **footnote prose contains only "text bytes"** (printable ASCII, `\t\r\n`,
+or latin-1 `0xA0..0xFF`), while every record's framing contains a NUL or a
+sub-`0x09` control byte. So `canivt` extracts footnotes as **maximal runs of
+text bytes** (`is_text_byte()` + `rle()`), keeping the runs that begin — after
+optional leading whitespace — with a `Footnote`/`Renvoi` marker. The leading
+whitespace tolerance matters because the length prefix's high byte is itself a
+text byte when it is `\t`/`\n`/`\r` (e.g. a 2571-byte footnote has high byte
+`0x0a`), which prepends a stray newline to the run.
+
+This recovers all 10 EN + 10 FR footnotes for the reference table, each matching
+the StatCan metadata `Note` text exactly. Footnotes are returned in file order
+within each language (`number` = that position), since the IVT order differs from
+the metadata Note IDs (footnotes are stored next to their dimensions).
+
+**A second framing coexists across vintages**: `FOOTNOTE:<text>` /
+`RENVOI :<text>` — all-caps, colon-terminated, **no number**. It is the 1981
+profile's only footnote form, and it turns out to also carry real notes on the
+1996/2006/2011/2016 tables that the numbered scan had silently missed (e.g.
+98-400-X2016328's four commuting notes, the 2006 DA table's total-income
+definition, twelve immigrant-status notes on 95F0223XDB96001).
+`ivt_footnote_texts()` accepts both markers (case-sensitively, so the two
+shapes cannot cross-match); numbering remains the caller's job.
+
+##### Chunked member-label blocks (data dimensions > 256 members)
+
+A data dimension with more than 256 members stores its label blocks **chunked
+exactly like the chunked geography codebook**: 256-member chunks in growing
+groups of `G` chunks (`ivt_f2_geo_group_sizes()`: 1, 1, 2, 4, …), each group
+laid down as its `G` English chunk blocks then its `G` French blocks, in slot-
+directory order after the dimension's doubled-name marker; a trailing partial
+chunk can be a **dense** `81 01` block (the strict parser handles both).
+`ivt_f2_dim_dir_label_chunks()` (dimdir.R) assembles the runs, consuming a
+candidate entry only when its record count equals the next expected chunk size
+(interleaved framing blocks are skipped structurally). First instance:
+98-400-X2016203's "Selected characteristics (825)" — groups 1/1/2, runs of
+256 + 256 + 256 + 57 per language, all 825 EN labels exact against the B2020
+viewer's row list.
+
+#### The 1991 census variant (E9101 / `1003011.IVT`)
+
+The **1991 census** Beyond 20/20 format is the same container *family* as 2021.
+Reference table here is **E9101** (`1003011.IVT`, 26 MB) — "Population by Single
+Years of Age (110), Showing Sex (3)". 3 dimensions: Geography(41,859, incl.
+enumeration areas) × Age(110) × Sex(3) = 330 cells per geography.
+
+**Fully decoded** — `read_ivt()` reads it through the same shared path as every
+other vintage, and it is one of the six cell-exact reference tables. This section
+is kept as the byte-level record of *how* the variant differs; the section
+headings below are historical, and the one marked "not yet cracked" was solved in
+place (see the note in it). The findings were established by direct analysis
+against scraped per-geography ground truth (Canada + provinces, GIDs
+1,2,3,9,10,11,13,14 — see the sibling `censusmapper-import` repo).
+
+##### What is solved & verified
+- **Container / page directory.** Pages begin with marker `82 01 80 08` (a
+  sub-record marker `84 01 40 08` also occurs). The page directory lives at byte
+  **2023**: 8-byte records `[u16 size][u16 dup][u32 offset]` (sizes equal),
+  ~10,169 pages. Each page packs **~4 geographies** (not one geo per page as in
+  2021); their value runs are concatenated.
+- **Codebook.** Same end-of-file Pascal-string member arrays as 2021. Table
+  identity, the 3 dimension declarations, and all geography members decode;
+  geography **codes are inline** in the label as `"(code)"` + a trailing flag
+  (2021 stores DGUIDs in a separate array).
+- **Footnotes are a single text blob** (`ivt_f2_legacy_footnotes()`), not the modern
+  framed `Footnote N` / `Renvoi N` records. The notes block (header `01 01 <u16 len>`,
+  running to EOF, referenced from the header section table) holds sections
+  Note / Footnotes / Abbreviations / Special Notes; the footnotes are `(N) <text>`
+  lines under the **"Footnotes"** header, ending at the next section header.
+  Validated: 40 footnotes (1..40) for 1003011. `ivt_f2_metadata()` uses this for the
+  legacy format and the framed parser for the modern one.
+- **Geography codebook PORTED to canivt (then `ivt_f2_geo_inline()`; since 2026-12-03 the dictionary read, `ivt_f2_geo_dict()`), validated exact
+  for all 41,859 geographies.** Each entry packs `"<name> (<GEOUID>)   <dqf_code>"`:
+  a **bilingual** name (`"English | French"`, e.g. `Newfoundland | Terre-Neuve`),
+  the bare **GEOUID** (a shortened DGUID — the 2016+ DGUID prepends a year and a
+  statistical-area-type/schema prefix that pre-2016 tables lack; e.g. 1991 `10` ↔
+  2021 `2021A000210`), and the 5-digit **data-quality flag**. First-appearance
+  de-duplication on the unique GEOUID yields member order (the same idea as the
+  2021 DGUID stitch). For enumeration areas the name equals the code.
+
+###### Inline combined-block format variants
+
+The label's grammar is declared nowhere, but its code token is: on every
+parenthesised and code-first table of the corpus the code inside the label
+equals the member's identifier column, or its `Code` column where there is
+none. The reader checks each split against that and warns
+(`canivt_geo_label_code`) when a code is backed by no column (no corpus
+table: the `"<name> [<code>]"` labels of the Census of Agriculture tables
+belong to a dimension that declares no geography, and are kept whole). A custom
+extract's `"<name> <flag> (<rate>%)"` is cut where its declared quality flag
+begins.
+
+The inline geography "combined block" packs the member's name, code and (usually)
+a data-quality flag into one string, but the field ORDER differs by vintage. Two
+patterns cover the corpus, tried in order by `ivt_f2_parse_inline()`:
+
+- **Flag-trailing** (`IVT_F2_INLINE_PAT`), the common form — `"<name> (<code>)
+  [<type_abbr>] <flag>"` (1991/2006/2011) and its comma variant `"<name>
+  (<code>), <type_abbr> <flag>"` (a few unorganised CSDs, plus the 2016 tables'
+  trailing ` (<pct>%)` non-response rate). The code sits in the FIRST parentheses,
+  the numeric flag last.
+- **Code-trailing** (`IVT_F2_INLINE_PAT2`) — `"<name>[, <type_abbr>] (<code>)"`
+  with **no flag**, the code in the LAST parentheses (the 2006 custom-order
+  crosstabs `cro0172986_ct.7/8`: `"East Kootenay, RD (5901)"`, `"Elkford, DM
+  (5901003)"`; the name keeps its `, <type>` suffix as StatCan displays it).
+  Tried only after the flag-trailing form, so the older vintages are unaffected.
+
+The block is read **positionally** from the geography dimension's slot directory
+(historically `ivt_f2_geo_inline_dir()`; the same blocks are now the dictionary's label-column chunks), which lays down, per 256-member chunk, several runs:
+two combined runs (English then French — often near-identical, only province-level
+names translate) plus separate code / type / ordinal arrays. Both combined runs
+are parsed, giving `geo_name` (English, chosen by `ivt_f2_frscore()`) and
+`geo_name_fr`; the bare-code run supplies the `geouid`. Low-level geographies with
+no name (a code-only member) simply carry the code as the name — expected.
+
+###### The geography layout is NOT declared in the header
+
+Earlier notes read header `@40`/`@48` as out-of-line title pointers whose
+presence signalled the "legacy" format, and a u16 at `@32 + 52` as the
+geography count. Both were readings of the free list (see "Header layout
+map"): they held on the reference tables because a file written once frees
+those blocks first. The geography count is the geography dimension's record
+(`ivt_f2_geo_count()`); the geography itself is read from its field dictionary
+whatever the vintage; identity comes from the texts the language table names
+(master-directory entry 7), never from text found at a fixed position.
+
+###### The dimension descriptor (`ivt_f2_descriptor()`) — all dimensions
+
+The descriptor (the master directory's records block) declares **every** dimension, in both formats,
+so it is the file's own statement of the dimension structure (the legacy format
+has no inline "Variable List" to parse).
+
+**Superseded as the primary read (2026-11-10):** the records are a
+zero-suppressed table of fixed 82-byte records — see "Zero-suppressed records"
+above — and `ivt_f2_descriptor()` unpacks that. What follows describes the same
+bytes as the mask-less byte walk sees them; it is the loud fallback and the
+historical record of how the counts were first found. Layout as walked:
+
+```
+desc+16  u16   number of dimensions (3 / 3)
+desc+52        one record per dimension, back to back:
+               [count][marker = <type> 0x01][name][name]
+               • <type>: 0x10 = geography, 0x07 = the age-type dimension,
+                 0x02 = the gender/sex-type dimension
+               • count: u16 for geography (> 255), u8 otherwise
+               • the dimension name is stored TWICE and TRUNCATED to a fixed
+                 display width (~14 chars), so "Age (in single years)…" appears as
+                 "Age (in singleAge (in single"; 0x01 never occurs inside a name,
+                 so the markers delimit records unambiguously
+later    "FACET04" + the English title (legacy file appends e.g. "1991 Census …")
+```
+
+Decoded exact for both tables: counts `63404/128/3` (98-10-0023) and
+`41859/110/3` (1003011), the type markers, and the title (which gives the legacy
+file its **census year**). Names are the truncated display form; full names come
+from the Variable List (2021) or the codebook. `ivt_f2_descriptor()` returns
+`n_dim`, per-dimension `name`/`count`/`type`, and `title`.
+
+Two refinements (2026-07, the profile-lineage / 2016203 unlock):
+
+- **Count width is tagged by the type byte**: `0x10`, `0x0d`, `0x0a` and `0x0c`
+  carry a **u16** count, everything else a u8. The last two were found on the
+  profile lineage (98F0172X's Profile(529) `11 02 0a 01`, Geography(4063)
+  `df 0f 0c 01`) — and reading `0x0a` as u8 was exactly what had broken
+  98-400-X2016203: its "Selected characteristics" dimension is **825** members
+  (`0x0339`); the u8 read took the low byte (57), mis-nested the whole layout,
+  and made its `b2 == 0` pages look non-exact-fit. With the true count the
+  file is an ordinary supported container (viewer-validated cell-exact).
+- **Double-01 records are ambiguous and get reconciled against the codebook**
+  (`ivt_f2_dim_count_reconcile()`, dimdir.R). The reference-period record is
+  `[type][count][01][01]<name>` ("Year (2)": `0e 02 01 01`), but the profile
+  lineage's 1-member "Values" placeholder shares the byte shape
+  (`00 20 01 01 ValuesValues`) while its count is NOT at that position — the
+  naive read produced 32. For every double-01-framed record, the dimension's
+  own slot-directory member block decides: the descriptor count can never
+  exceed the block's stored slot count (slots only pad upward to the next
+  power of two), so a larger count is replaced by the block's real (last
+  non-empty) member count. Counts the codebook cannot contradict are left
+  untouched — every previously validated table is byte-identical through this.
+
+###### The geography dimension is not always dimension 1 (`ivt_f2_geo_dim_index()`)
+
+Geography is usually the first descriptor dimension; the profile-table lineage
+(97-570-X1981004, 98F0172X, 95F0170X) stores a 1-member "Values" placeholder
+first and **geography LAST**: `Values(1) × Profile(79) × Geography(5989)` on
+the 1981 profile; Business Patterns files put it second or third. The
+identification is by declaration (`ivt_f2_geo_dim_index()`, dimdir.R), tried
+per dimension in descriptor order:
+
+1. the dimension's field dictionary names a **geography-only column** — an
+   identifier, a level, a geocode, a quality flag, a non-response rate
+   (`ivt_f2_dim_geo_declared()`);
+2. its labels are combined records (`"<name> (<code>) <flag>"`,
+   `IVT_F2_INLINE_PAT`) **and** the code in each equals the member's declared
+   `Code` (first 64 members, all must agree);
+3. the older content probes, for a dictionary that cannot be reached: the same
+   combined records in `01 01` member arrays, or a codebook of bare numeric
+   GEOUIDs (Business Patterns).
+
+**A table where no dimension carries that evidence has no geography
+dimension** (index 0): 59 of 193 corpus tables. Its regional dimension is
+reported as the data dimension it is. There is no default — neither
+"dimension 1" nor a dimension whose name looks geographic is promoted (both
+were until 2026-12-04). The matching dimension takes the geography role
+(slug/labels/codebook anchoring). Nothing else changes: the cell decode is
+dimension-agnostic, and "geography-last" needs **no new nesting** — with the
+reconciled counts the ordinary unified layout describes the 1981 profile
+exactly (geography straddles the presence record, 3 windows of 2048 bits;
+Profile directory-paged at stride 4; Values(1) the trivial outermost entry
+dimension; the directory's period-4 valid/invalid entry pattern is the
+pow-2-padded window count). Viewer-validated: all 5,989 geography members in
+order, 1,264/1,264 sampled cells exact (incl. the 2048/2049 and 4096/4097
+window boundaries and member 5,989), absent cells render 0.
+
+###### The geography read is checked against the declared count
+
+The dimension record declares the geography **count** (`ivt_f2_geo_count()`),
+and there is one geography reader for every vintage: `ivt_f2_geo_read()`
+returns the dimension's field-dictionary columns (`ivt_f2_geo_dict()`, see
+"Geography is a dimension" above) only when their row count equals it, and
+`ivt_f2_check_geo_count()` reports a mismatch — so a dropped or duplicated
+codebook chunk is caught against the file's own count rather than trusted.
+`ivt_tidy()` and the metadata both key geography on `geo_uid`. (Until
+2026-12-03 a DGUID attribute parser and an inline parser were dispatched here
+behind `ivt_f2_geographies()`; both are gone.)
+
+###### How much of the 2021 code carries over (geography)
+
+| component | carries over? |
+|---|---|
+| `ivt_family()` / `ivt_f2_find_directory()` (container detection; the latter removed 2026-12-04 — the directory is declared, `ivt_page_dir()`) | **yes** — 1991 is detected as family 2, directory found (10,465 pages, marker `82 01 80 08`) |
+| `ivt_find_member_blocks()` (Pascal block scanner) | **yes** — reused unchanged |
+| first-appearance de-dup → member order | **yes** — concept reused (GEOUID instead of DGUID) |
+| the DGUID pattern scan (removed 2026-12-03) | **no** — pre-DGUID, returns empty |
+| the slotted DGUID-anchored group parser (removed 2026-12-03) | **no** — 1991 packs name+code+flag into one block, so a much simpler inline parser is used |
+| bilingual handling | **new** — 1991 names are one `"EN | FR"` string; 2021 stores EN and FR as separate blocks |
+| `ivt_f2_descriptor()` (header dimension metadata) | **yes** — same descriptor in both; gives 1991 its dimension counts/names/title without a Variable List |
+| `ivt_f2_dim_member_labels()` (Age/Sex labels; removed 2026-12-04 — labels are read by slot from the field dictionary) | **yes, unchanged** — 1991 Age(110)/Sex(3) labels decode exact (EN block precedes the `1..n` ordinal, same as 2021) |
+- **Value codec — same as 2021, PORTED to canivt and validated.** Dense little-
+  endian integers, age-major / sex-inner (`[Total, Male, Female]` per age). Cell
+  width is per-page via the marker low nibble: `0x84` → int32 (vstart 268), `0x82`
+  → int16 (vstart 276) — added to `IVT_F2_PAGE_PARAMS`. The generic `ivt_f2_decode`
+  (byte-pair-swap presence, 128-nibble record + presence filter) handles the
+  110-age record and the `{0..53,55}` pad with **no changes**. Validated **330/330
+  exact for all 8 scraped ground-truth geographies** (dense int32 + sparse int16);
+  the whole 1003011 file decodes to 8.67M non-zero cells in ~3 s.
+- **Dense geographies decode exactly.** Geos with all 330 cells present (Canada
+  and the largest provinces) are simply 330 consecutive ints and reproduce the
+  ground truth byte-for-byte (e.g. Canada int32 @316623 → 27,296,860 / …).
+  Consecutive dense geos are packed back-to-back with no inter-geo header.
+- **Dense presence bitmap.** For all-present geos the presence map is a positional
+  **64-byte block**, nibble-per-age, marker `0xE` (= 2^4−2; Sex padded to a
+  nibble, bit0 pad — the same "2^n−2 over the innermost dim" principle as 2021's
+  `0xFE` tenure byte). Data nibbles occupy byte positions **{0..53, 55}** within
+  the block; bytes **{54, 56..63}** are zero padding (an interspersed pad byte at
+  54, then 8 trailing). All-present blocks are all-`0xee`.
+
+##### Sparse-geo cell presence (solved: pair-swapped positional)
+Sparse geographies (every province that has *any* zero cell — i.e. most of them,
+GIDs 9/10/11/13/14 — and all enumeration areas) store **only their nonzero cells**
+(verified: GID9 = 279/330, GID11 = 222/330, GID10 = 55/330, each found as an exact
+contiguous int16 run), so reconstructing the 330-cell grid needs to know *which*
+cells are present.
+
+Presence is **positional after all** — the records are **byte-pair-swapped**, the
+same rule as 98100023 below. Each geo gets a 64-byte record (consecutive in the
+page's presence section, ages at byte positions {0..53,55}, marker `0xE`). Swap
+adjacent bytes (`B0↔B1, B2↔B3, …`), then read positional nibble-per-age with Sex
+bits `Total/Male/Female = 3/2/1`, `0` = absent. Verified against the 8 scraped
+GIDs: GID13/14 exact; GID9/10/11 (records at 314297/314361/314425, 64 bytes apart)
+exact except the very last age (idx 109) — an off-by-one because 1991's odd
+byte-55 data byte lands in byte 54 *after* the swap (do the `{0..53,55}`
+byte-position mapping AFTER swapping). With that, every geo decodes.
+
+*The dead end, kept as the record:* this was first framed as "the encoding is
+**not** a verbatim positional bitmap", because an exhaustive search matched no
+sparse geo's known present-pattern under contiguous nibble-per-age (any bit
+assignment, hi/lo nibble order, age-pair swap), the 64-byte interspersed-pad
+layout learned from the dense blocks, tight 3-bit-per-age packing, or
+nibble-padded packing. Every one of those searches read the bytes **unswapped**;
+the model was right and the byte order was wrong.
+
+#### 1991 vs 2021 — similarities & differences
+
+| aspect | 2021 (`98100241`) | 1991 (`1003011` / E9101) |
+|---|---|---|
+| file signature | `04 00 20 00` | `04 00 20 00` (**same**) |
+| dimensions | 7 (Geo×Age×HHtype×Period×Stat×HI×Tenure) | 3 (Geo×Age(110)×Sex(3)) |
+| geographies | 166 | 41,859 (incl. EAs) |
+| cells / geo | 235,872 | 330 |
+| codebook | Pascal strings, member-ordered, doubled dim names | **same** structure |
+| geo identifiers | DGUIDs in a separate array | inline `"(code)"` in the label + flag |
+| footnote length prefix | 2 bytes | 1 byte |
+| geo index | fixed table @37167, stride `0x1000`, one page-dir per geo | page directory @**2023**, `[u16 size][u16 dup][u32 off]`, ~10,169 pages |
+| page → geo | one page per (geo, age, hh, window) slice | one page packs ~4 geos, values concatenated |
+| page marker | header byte nibbles `84/a4/a2/82` | literal `82 01 80 08` (+ sub-marker `84 01 40 08`) |
+| value codec | unaligned LE int, base-5, dense over present | **same** |
+| cell width | per-page int16/int32 | per-geo int16/int32 |
+| innermost dim / presence unit | Tenure(7) → 1 byte, marker `0xFE` | Sex(3) → 1 nibble, marker `0xE` (**same 2^n−2 principle**) |
+| presence map (dense) | positional padded 256-byte bitmap | positional padded **64-byte** block, nibbles at bytes {0..53,55} |
+| presence (sparse) | n/a — every geo positional | positional **after byte-pair-swap** (only nonzero cells stored as values) |
+
+The 1991 sparse-presence "blocker" is resolved: the records are positional once you
+**swap adjacent bytes** — the same trick family-1 uses on its presence bytes
+(`bitwXor(housing,1)`) and the same rule that decodes 98100023 (next section). Both
+the 1991 file and the 2021 family-2 table now decode end-to-end.
+
+`read_ivt()` rejects unrecognised files via `ivt_is_supported()`; adding a format
+detector + dense-only 1991 decoder is straightforward, but a *complete* 1991
+decoder is blocked on the sparse-presence encoding above.
+
+#### Two B2020 container families (important)
+
+There are (at least) **two distinct container families** under the shared
+`04 00 20 00` signature:
+
+1. **Per-geo-directory family** — table **98-10-0241** (the one canivt decodes).
+   Per-geography page directories at `IVT_IDX0 + n*0x1000`; page header byte 0 is
+   the layout code (`84/a4/a2/82`); presence is a **positional padded bitmap** for
+   *every* geo, so all geos decode.
+2. **Single-directory / `XX 01 YY 08` family** — the 1991 table `1003011` **and**
+   the 2021 table **98-10-0023** ("Age (single years) (128) × Gender (3)"). One
+   contiguous page directory of `[u32 off][u16 size][u16 size]` records (98100023:
+   bytes 35950..162750, 15,851 pages, in geography member-id order); pages start
+   with markers `82/84/88/a2/a4/a8 01 .. 08|09` and pack **4 geos each**. Presence
+   is **positional after a byte-pair-swap** — fully cracked and ported (see below).
+
+`98100023` was pulled specifically to crack the family-2 presence with good ground
+truth (its companion CSV has an exact `Coordinate` = `geo.age` tuple per row and
+inline gender values — blanks/zeros give exact cell presence; 23k+ geos available).
+Findings (substantially revised — two earlier claims here were **wrong** and are
+corrected below):
+
+- **Values are ALL IEEE float64 LE** (the earlier "mix of int + float64" claim was
+  wrong). Verified exact by byte-search: Canada's 126 integer members form a
+  contiguous float64 run at file offset 554860, and 200 sparse geos were each
+  located by their float64 value stream. Values are **dense over present cells**, in
+  member-id order, gender-inner (`Total, Men, Women`). The Age dimension's member
+  ids are **1 = "Total - Age"**, **2..126 = single years 0..124**, **127 = Average
+  age**, **128 = Median age** — i.e. ids 127/128 are float *statistics* sharing the
+  same float64 storage as the counts.
+- **Page layout**: marker `88 01 20 08` (3rd byte `20` constant), then the presence
+  section, then an `ff ff[ ff ff]` separator, then the contiguous float64 value
+  runs. **Geos-per-page varies**: most pages hold 4 geos (256-byte presence section
+  = 4 × 64-byte records), but some pack ~150 geos (~9.6 KB presence). Presence-record
+  order == value-run order, so the *first* 64-byte record after a marker pairs with
+  the *first* value run after the separator.
+- **Presence records are ≈64 bytes** and use the **same gender-nibble scheme as the
+  decoded present/missing** (Gender(3) padded into a nibble; `Total,Men,Women` at
+  bits 3,2,1; `0xe` = 1110 = all three; the `2^n−2` principle). They store the
+  gender nibble of each **present** member **in member order**, with absent members
+  compressed out. Confirmed by: per-record present-member **count matches ground
+  truth exactly** (record 0 ↔ geo 229 = 104; geo 9 = 62), and the present-nibble
+  **sequence matches gt in order** (random rounding flips a handful of gender nibbles
+  → noise).
+- **Sparse presence is positional after a BYTE-PAIR-SWAP** (CRACKED). Each geo gets a
+  fixed **64-byte presence record**; the records sit back-to-back in a page's presence
+  section, one per geo, in value-run order. To decode a record: **swap adjacent bytes**
+  (`B0↔B1, B2↔B3, …`), then read it as a positional nibble-per-member bitmap — member
+  `m` (1..128) is nibble `m`, gender `Total/Men/Women` at bits `3/2/1`, nibble `0` =
+  member absent. This is the same pair-swap principle as family-1 (`bitwXor(housing,1)`),
+  just at byte granularity (each 4-member / 2-byte group has its two bytes swapped, i.e.
+  stored as `[m3,m4,m1,m2],[m7,m8,m5,m6],…`). Recovered via an empirical position→member
+  correlation over 48 geos (perfectly regular, 48/48). Earlier "non-positional / RLE"
+  notes were **wrong** — purely an artifact of reading the bytes unswapped.
+
+**Family-2 now decodes end-to-end** (validated on 98100023): page directory →
+per-geo 64-byte presence record (byte-swap → positional gender nibbles) → dense
+float64 value run assigned to the present `(member, gender)` cells in member-major /
+gender-inner order. Exact vs ground truth: 48/48 geos' presence (0 diffs), and a full
+cell decode of geo 9 = 133 cells, all 133 float64 values exact.
+
+##### Family-2 fully decoded and ported to `canivt` (98100023, validated cell-exact)
+
+`canivt` decodes family 2 end-to-end (`R/container-f2.R`, `R/decode-f2.R`,
+`R/read-f2.R`; auto-detected by `ivt_family()`). Validated **cell-for-cell against
+the StatCan CSV for all 63,404 geographies** of 98-10-0023 (presence membership and
+every value, float64 and int16). The complete spec:
+
+- **Page directory.** One contiguous run of 8-byte records
+  `[u32 page_offset][u16 size][u16 size]` (98100023: bytes 35950..162750, 15,851
+  records; `size` = the whole page's byte length, incl. trailing padding). The
+  directory is in **geography member-id order**, and each entry is a page holding a
+  fixed **4 geographies** → 15,851 × 4 = 63,404 geos. Locate the directory by
+  finding any page marker and the record that points at it, then growing the
+  maximal contiguous run of valid records (how it was first located; the
+  directory is a declared header slot — `ivt_page_dir()`, see "The header slot table").
+- **Page markers and the value-type code.** Markers are `[b0] 01 [b2] [b3]` with
+  `b0` ∈ `{0x82,0x84,0x88,0xa2,0xa4,0xa8}` and `b3` ∈ `{0x08,0x09,0x0a,0x0c}`. The
+  marker's **low nibble is the value-width code** (exactly the per-table type marker
+  that had to exist): `0x8` → 8-byte **float64**, `0x4` → int32, `0x2` → **int16**
+  (the int pages are base-5 random-rounded counts). 98100023 uses `88` (float64),
+  `a8` (float64) and `a2` (int16).
+- **Page layout.** `[4-byte marker][256-byte presence section][0xFF trailer][head
+  block][dense value run]`. The presence section is 4 × 64-byte records (one per
+  geo, in value order). The trailer is **encoded in the marker's `b2` byte** and
+  the auxiliary head block **in its `b3` byte**
+  (`ivt_value_trailer()`, decode.R): trailer = `b2 == 0x00` → none; otherwise
+  `2·(b2 >> 4) + 2·(low nibble(b2) > 0)` bytes; head = `32·(b3 − 8)` bytes (see
+  "The b3 head block and suppression tails" above). This reproduces the six
+  historically constant pairs (`88/20/08`→4, `a8/41/08`→10, `84/40/08`→8,
+  `82/80/08`→16, `a4/82/08`→18, `a2/03/09`→2+32=34 —
+  which had made the trailer look like a per-width constant) and the 18 varying
+  `b2` values of 98-10-0013 (each anchored byte-exact vs the StatCan CSV); an
+  unrecognised width code, high nibble or b3 aborts (`canivt_unknown_marker`)
+  instead of decoding with a guessed layout. Values are dense in the page's
+  width, one per present cell, in the presence order; the page is then
+  zero-padded up to `size`, and the computed value run must fit `size` (checked
+  per page, `canivt_page_overrun`).
+- **Presence record (the byte-pair-swap).** Each 64-byte record is **byte-pair
+  swapped** (`B0↔B1, B2↔B3, …` — the same principle as family 1's `bitwXor(housing,
+  1)`, at byte granularity), after which it is a positional nibble-per-member bitmap:
+  member `m` (1..128) is nibble `m`, genders `Total/Men/Women` at bits `3/2/1`, `0` =
+  absent, `0xE` = all three. Cells are emitted member-major, gender-inner.
+- **Only non-zero cells are stored** (the StatCan CSV publishes the zeros), so an
+  absent cell means a value of 0.
+
+**Family-2 codebook (last ~18 MB).** Geography attributes are stored in
+**member-ordered chunks of 256**, grouped attribute-major by member range, with a
+full **English copy followed by an identical-keyed French copy**. The two data
+dimensions (Age, Gender) sit at the very end as clean single blocks — an EN block,
+its FR twin, then a `1..n` member-ordinal block. `R/codebook-f2.R` decodes:
+
+- **Geography DGUIDs** — a fast vectorised scan for the Pascal-prefixed `2021…`
+  strings, deduplicated by first appearance (DGUIDs are globally unique and laid
+  down in member order, so this yields the geographies in 1-based member-id order).
+  Validated **exact for all 63,404** geographies vs the metadata (`DGUID`, attr 16).
+- **Age (128) / Gender (3) member labels** — the EN block is the one immediately
+  preceding each dimension's `1..n` ordinal block (a cheap tail scan). Validated
+  exact vs the metadata.
+
+So `ivt_tidy()` now returns `dguid, age, gender, value` for family 2 (geography
+labelled by its DGUID — the canonical StatCan key).
+
+##### The geography attribute schema (fully mapped)
+
+Each geography member carries **11 attributes**, identified by value-matching every
+codebook block against the StatCan metadata. In IVT declaration order the metadata
+lists them as `17;3;4;5;9;10;14;15;12;13;16`; the binary lays them out per group in
+this fixed order (text attributes as an **EN block then an FR block**, numeric/coded
+attributes as **two identical blocks**):
+
+| # | key | attribute | example (Canada) | notes |
+|---|-----|-----------|------------------|-------|
+| 1 | 12 | `GEO_NAME` | `Canada` | text for named places; **equals the geocode for DAs** |
+| 2 | 15 | `GEO_TYPE_DESC` | `Country` | EN+FR; small controlled vocab |
+| 3 | 5  | `GEO_TYPE_ABBR` | `Country`→`PR`/`DA` | EN+FR |
+| 4 | 4  | `GEO_LEVEL_DESC` | `Country` | EN+FR |
+| 5 | 9  | `PROV_ABBR` | `...`/`N.L.` | EN+FR |
+| 6 | 16 | `DGUID` | `2021A000011124` | unique; **decoded, 100 %** |
+| 7 | 3  | `ALT_GEO_CODE` | `01`/`1001105` | the classification geocode |
+| 8 | 10 | `PR_CODE` | `01`/`10` | province/territory geocode |
+| 9 | 13 | `DQF_CODE` | `20000` | **data-quality flag** (5-digit; `00000` = best) |
+| 10| 14 | `DQF_NOTE` | `Excludes census data…` | EN+FR data-quality note |
+| 11| 17 | `TNR_SHORT_FORM` | `3.1` | **total non-response rate %** (decimal `.` EN / `,` FR) |
+
+So the codebook encodes the geography **names, two geocodes, the geographic
+level/type (EN+FR), per-member data-quality flags and non-response rates** — all
+present and value-matched.
+
+##### Group structure — fully decoded (historical reader; the groups are the dictionary columns' chunk lists)
+
+The codebook is split into **groups** of growing size (`1, 1, 2, 4, 8, 16, 32, 64,
+120` 256-member chunks for 98-10-0023 — coarse geographies first, dissemination
+areas last). Within a group the layout is **attribute-major**: for each of the 11
+attributes in the slot order above, **G English blocks** (chunk `0..G-1`) **then G
+French blocks** (numeric/coded attributes store the French side as an identical
+duplicate). So a group is `22·G` blocks, with `DGUID` at slot 5.
+
+The parser anchors on the (100 %-validated) DGUID blocks:
+
+1. **Segment groups.** In file order the DGUID blocks for a group are G member-ids
+   ascending (English) then the same G (French); a maximal strictly-increasing run
+   is the English set (size G), the next G are its French copy → one group with
+   `d0` = the first DGUID-English block index and `starts` = the G chunk member-ids.
+2. **Locate slot 0.** `group_lo` (the NAME English chunk-0 block) `= d0 − 10·G`
+   (five attribute slots × 2 languages × G blocks precede DGUID).
+3. **Read each attribute.** Attribute slot `a`, English, chunk `c` is block
+   `group_lo + a·2G + c`.
+
+Two robustness fixes were needed: (a) the **first group** carries an extra leading
+NAME pair (a header table-of-contents), so its counted NAME-English block is at
+`group_lo + G`; (b) **`DQF_NOTE`** (slot 9) is long text that the block scanner
+splits into a variable number of blocks, so **`TNR_SHORT_FORM`** (slot 10) is found
+by content instead (blocks of decimal-point numbers). The block scan is also
+filtered to clean member arrays first (drop tiny garbage byte-runs and the
+consecutive-integer member-ordinal delimiter blocks).
+
+**Validated exact vs the metadata for all 63,404 geographies**: `GEO_NAME`,
+`GEO_TYPE_DESC`, `GEO_LEVEL_DESC`, `GEO_TYPE_ABBR`, `PROV_ABBR`, `DGUID`,
+`ALT_GEO_CODE`, `PR_CODE`, `DQF_CODE` and `TNR_SHORT_FORM` all 100 % (after the
+Windows-1252 `is_label_byte()` fix above). `DQF_NOTE` is also 100 %, recovered via
+its 1:1 relationship with `DQF_CODE` (its long concatenated text spans multiple
+blocks). `read_ivt()` returns the table and `ivt_tidy()` then
+labels by `geo_name` + `geo_level`; the default keeps the DGUID key.
+
+**1991 `1003011`** is the same family-2 container with int16/int32 values and an
+inline-code codebook; its sparse presence uses the **same byte-pair-swap** (verified
+against the scraped GIDs). Wiring it into `read_ivt()` is the remaining family-2 task.

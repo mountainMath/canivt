@@ -186,6 +186,49 @@ ivt_f2_languages_impl <- function(raw) {
              stringsAsFactors = FALSE)
 }
 
+# ---- the dimension name index ------------------------------------------------
+#
+# Master-directory entry 8 is `04 01 <ndim>` + one u32 per dimension: the entry
+# number, in that dimension's OWN directory, of its name-record block
+# (`81 02 <n languages> 00 56 00`, `ivt_f2_namerec()`; markers.md, D.0a). It is
+# 3 on 822 of the corpus's 834 dimensions -- dictionary, `Code` index, first
+# `Code` chunk, name records -- and elsewhere wherever the writer put the block
+# (27 on a dimension rewritten after its labels; 8 / 10 / 14 on SP3_GPVU3L_00060221,
+# whose entry 3 is a superseded copy). The entry names such a block on 834 of
+# 834, so the name records are a declared read, not "the directory row that
+# looks like a name marker".
+#
+# A data frame (entry -- 0-based, off, len), one row per dimension, or NULL
+# when the entry is not such a list, does not fit exactly, or names anything
+# but a name-record block.
+IVT_MASTER_NAMES <- 8L        # 0-based master-directory entry
+
+ivt_f2_name_entries <- function(raw)
+  ivt_memo(raw, "name_entries", function() ivt_f2_name_entries_impl(raw))
+
+ivt_f2_name_entries_impl <- function(raw) {
+  md <- tryCatch(ivt_slot_dir(raw, IVT_SLOT_MASTER), error = function(e) NULL)
+  if (is.null(md) || nrow(md) <= IVT_MASTER_NAMES) return(NULL)
+  off <- as.integer(md[IVT_MASTER_NAMES + 1L, "off"])
+  len <- as.integer(md[IVT_MASTER_NAMES + 1L, "len"])
+  if (is.na(off) || off < 1L || off + len > length(raw) || len < 8L) return(NULL)
+  if (raw[off + 1L] != as.raw(0x04) || raw[off + 2L] != as.raw(0x01)) return(NULL)
+  n <- rd_u16(raw, off + 2L)
+  if (n < 1L || len != 4L + 4L * n) return(NULL)
+  out <- data.frame(entry = integer(n), off = numeric(n), len = numeric(n))
+  for (k in seq_len(n)) {
+    e <- rd_u32(raw, off + 4L * k)
+    dir <- tryCatch(ivt_slot_dir(raw, IVT_SLOT_DIM0 + k - 1L), error = function(e) NULL)
+    if (is.null(dir) || e < 1 || e >= nrow(dir)) return(NULL)
+    o <- dir[e + 1L, "off"]
+    if (o < 1 || o + 6 > length(raw) ||
+        !identical(as.integer(raw[o + c(1L, 2L, 5L, 6L)]), c(0x81L, 0x02L, 0x56L, 0x00L)))
+      return(NULL)
+    out$entry[k] <- as.integer(e); out$off[k] <- o; out$len[k] <- dir[e + 1L, "len"]
+  }
+  out
+}
+
 # The declared text entries of every language, in record order then field order:
 # a data frame (language, entry, off, len) of the WRITTEN `01 01` text blobs the
 # language table names, or NULL. `off` is 0-based, `len` the entry's used length.
@@ -360,15 +403,16 @@ IVT_NAMEREC_BYTES <- 86L
 # and the name is returned as written.
 
 # The records of the doubled-name block at `off`: a data frame (lang, name,
-# short_name, description), or NULL when `off` is not such a block (two 86-byte
-# records) or the block does not end at `end` (when given). `lang` is the
-# record's POSITION: every one of the corpus's 803 blocks holds the pair in
-# English-French order.
+# short_name, description), or NULL when `off` is not such a block (one or two
+# 86-byte records) or the block does not end at `end` (when given). `lang` is
+# the record's POSITION: the block holds one record per language of the
+# language table (776 corpus blocks hold two, English then French; the 58 of
+# the eight single-language extracts hold the English one only).
 ivt_f2_namerec <- function(raw, off, end = NULL) {
   b <- ivt_zs_block(raw, off)
-  if (is.null(b) || b$recbytes != IVT_NAMEREC_BYTES || b$nrec != 2L) return(NULL)
+  if (is.null(b) || b$recbytes != IVT_NAMEREC_BYTES || !b$nrec %in% 1:2) return(NULL)
   if (!is.null(end) && b$end != end) return(NULL)
-  out <- lapply(1:2, function(k) {
+  out <- lapply(seq_len(b$nrec), function(k) {
     r <- b$m[, k]
     lang <- k
     short <- ivt_zs_string(r[1:18]); desc <- ivt_zs_string(r[35:84])
