@@ -17,12 +17,12 @@ Depends:
     R (>= 4.2.0)
 Imports:
     cli,
+    curl,
     stats,
     tibble,
     utils
 Suggests:
     arrow,
-    curl,
     dataverse,
     dplyr,
     ggplot2,

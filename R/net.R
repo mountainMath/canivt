@@ -110,12 +110,11 @@ ivt_fetch_file <- function(url, destfile, quiet = FALSE, headers = NULL,
 }
 
 # What the server answered to a request `download.file()` could not complete:
-# `list(status_code, type, content)` or NULL (no answer at all, or the `curl`
-# package is not installed -- base R discards the body of an error answer).
+# `list(status_code, type, content)` or NULL (no answer at all). Through
+# `curl` (Imports): base R discards the body of an error answer.
 # Asked for the first 2 KB only, so a request that succeeds this time does not
 # pull the file into memory. Isolated so tests can mock it.
 ivt_server_answer <- function(url, headers = NULL) {
-  if (!requireNamespace("curl", quietly = TRUE)) return(NULL)
   h <- curl::new_handle(range = "0-2047", timeout = 30L)
   if (length(headers)) do.call(curl::handle_setheaders, c(list(h), as.list(headers)))
   r <- tryCatch(curl::curl_fetch_memory(url, handle = h), error = function(e) NULL)
