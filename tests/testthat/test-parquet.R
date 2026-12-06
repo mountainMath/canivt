@@ -270,3 +270,47 @@ test_that("ivt_metadata() prints as a summary and stays a list", {
   full$geographies$has_data <- NULL
   expect_identical(unclass(m), full)
 })
+
+test_that("zstd is written at level 9 unless the caller says otherwise", {
+  skip_if_not_installed("arrow")
+  skip_if_not(arrow::codec_is_available("zstd"))
+  expect_identical(ivt_parquet_args()$compression_level, 9L)
+  expect_identical(ivt_parquet_args(compression_level = 3)$compression_level, 3)
+  a <- ivt_parquet_args(compression = "snappy")
+  expect_identical(a[["compression"]], "snappy")
+  expect_null(a[["compression_level"]])
+})
+
+test_that("rows are geography-major, and a table without a geography is left alone", {
+  td <- tibble::tibble(geo_id = rep(1:3, times = 4), k = rep(1:4, each = 3),
+                       value = as.numeric(1:12))
+  s <- ivt_rows_geo_major(td, "geo_id")
+  expect_identical(s$geo_id, rep(1:3, each = 4))
+  expect_identical(s$k, rep(1:4, times = 3))           # stable within a geography
+  expect_identical(ivt_rows_geo_major(td, NULL), td)
+  expect_identical(ivt_rows_geo_major(s, "geo_id"), s)
+})
+
+test_that("the sorting pass of a streamed file equals a stable sort of the table", {
+  skip_if_not_installed("arrow")
+  set.seed(1)
+  n <- 5000L
+  td <- tibble::tibble(geo_id = sample.int(40L, n, replace = TRUE),
+                       geo_name = paste("place", geo_id), k = seq_len(n),
+                       value = stats::runif(n),
+                       symbol = factor(sample(c("x", "F", NA), n, replace = TRUE)))
+  p <- tempfile(fileext = ".parquet")
+  on.exit(unlink(p), add = TRUE)
+  sink <- ivt_sink_open(p, "parquet")
+  for (i in 1:5)
+    ivt_sink_write(sink, td[(i - 1L) * 1000L + 1:1000, ],
+                   kv = if (i == 1L) list(canivt = "{\"layout\":1}"))
+  ivt_sink_close(sink)
+  ivt_parquet_resort(p, "geo_id", 700)
+  back <- arrow::read_parquet(p)
+  expect_identical(as.data.frame(back),
+                   as.data.frame(td[order(td$geo_id, method = "radix"), ]))
+  expect_gt(arrow::ParquetFileReader$create(p)$num_row_groups, 5L)
+  expect_identical(arrow::open_dataset(p)$schema$metadata$canivt, "{\"layout\":1}")
+  expect_false(file.exists(paste0(p, ".unsorted")))
+})

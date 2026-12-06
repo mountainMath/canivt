@@ -504,9 +504,11 @@ labels the values, and
 [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md)
 /
 [`ivt_write_csv()`](https://mountainmath.github.io/canivt/reference/ivt_write_csv.md)
-write them beside the data table as a `_missing` sidecar
-([`ivt_missing()`](https://mountainmath.github.io/canivt/reference/ivt_missing.md)
-reads it back from any of these).
+write them beside the store-only data table (a `_missing` sidecar, or
+`missing.csv` in the CSV archive;
+[`ivt_missing()`](https://mountainmath.github.io/canivt/reference/ivt_missing.md)
+reads the sidecar back). A conversion of the published table needs
+neither: its flagged cells are rows of the data.
 
 ### What is reported rather than hidden
 

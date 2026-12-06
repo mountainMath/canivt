@@ -39,9 +39,9 @@
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/getting-started.html">Getting started: reading an older census table</a></li>
+<li><a class="dropdown-item" href="../articles/getting-started.html">Getting started: reading and converting an .ivt file</a></li>
+    <li><a class="dropdown-item" href="../articles/statcan-tables.html">Statistics Canada census tables: find, download, query</a></li>
     <li><a class="dropdown-item" href="../articles/borealis.html">Custom tabulations from the Borealis Dataverse</a></li>
-    <li><a class="dropdown-item" href="../articles/custom-files.html">Onboarding custom IVT files</a></li>
     <li><a class="dropdown-item" href="../articles/ivt-format.html">The IVT file format</a></li>
   </ul>
 </li>
@@ -739,8 +739,11 @@ smaller, and then the old caveat is back in force, so pair it with
 <code>missing = TRUE</code>. <code><a href="../reference/ivt_tidy_missing.html">ivt_tidy_missing()</a></code> labels
 those coordinates exactly as <code><a href="../reference/ivt_tidy.html">ivt_tidy()</a></code> labels the values,
 and <code><a href="../reference/ivt_write_parquet.html">ivt_write_parquet()</a></code> / <code><a href="../reference/ivt_write_csv.html">ivt_write_csv()</a></code>
-write them beside the data table as a <code>_missing</code> sidecar
-(<code><a href="../reference/ivt_missing.html">ivt_missing()</a></code> reads it back from any of these).</p>
+write them beside the store-only data table (a <code>_missing</code>
+sidecar, or <code>missing.csv</code> in the CSV archive;
+<code><a href="../reference/ivt_missing.html">ivt_missing()</a></code> reads the sidecar back). A conversion of the
+published table needs neither: its flagged cells are rows of the
+data.</p>
 </div>
 <div class="section level3">
 <h3 id="what-is-reported-rather-than-hidden">What is reported rather than hidden<a class="anchor" aria-label="anchor" href="#what-is-reported-rather-than-hidden"></a>

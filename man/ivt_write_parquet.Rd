@@ -59,8 +59,8 @@ default) or write them as the file declares them (\code{FALSE}), in which
 case two members of a dimension can share a label and are told apart by
 their ids. See \code{\link[=ivt_tidy]{ivt_tidy()}}.}
 
-\item{...}{Passed to \code{\link[arrow:write_parquet]{arrow::write_parquet()}}. Compression is zstd unless
-\code{compression} is given.}
+\item{...}{Passed to \code{\link[arrow:write_parquet]{arrow::write_parquet()}}. Compression is zstd at level
+9 unless \code{compression} / \code{compression_level} are given.}
 }
 \value{
 \code{path}, invisibly.
@@ -95,12 +95,18 @@ What a geography column already determines is stored once, in the
 metadata, instead of on every row: the quality notes (by \code{dqf_code}), the
 area type (by \code{geo_level} and \code{geo_type_abbr}) and the other language's
 names. \code{\link[=ivt_parquet_geography]{ivt_parquet_geography()}} returns the complete geography table.
+
+Rows are written geography by geography, in member order, whatever the
+order of the dimensions in the \code{.ivt}: the geography's columns then form
+long runs, which makes the file several times smaller where the geography
+is the table's last dimension. A table without a geography is written in
+the order it decodes. A file too large to sort in memory is put in order
+by a second pass over the written file.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")
 ivt <- read_ivt(path)
-if (requireNamespace("arrow", quietly = TRUE) &&
-    requireNamespace("jsonlite", quietly = TRUE)) {
+if (requireNamespace("arrow", quietly = TRUE)) {
   out <- ivt_write_parquet(ivt, file.path(tempdir(), "98100044.parquet"))
   file.exists(out)
   # the same file, without holding the completed table in memory

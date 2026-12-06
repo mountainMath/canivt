@@ -17,8 +17,8 @@
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><link href="extra.css" rel="stylesheet">
 <meta property="og:title" content="Read .ivt Data Tables and Convert Them to Parquet and CSV">
-<meta name="description" content="Decodes data tables stored in the .ivt file format, the multidimensional table files that statistical agencies such as Statistics Canada distribute for the Beyond 20/20 table browser, into tidy data frames. Converts them to Parquet files, or to archives of CSV files, that keep the metadata of the table beside its cells: dimension members in every language the file declares, geographic identifiers, footnotes, and the flags of suppressed or unavailable cells. The format is undocumented; the decoder reads the declarations in the file itself and is described in the package vignettes. Helper functions find and download the tables Statistics Canada publishes under its Open Licence (&lt;https://www.statcan.gc.ca/en/reference/licence&gt;) and those held by the Borealis Dataverse.">
-<meta property="og:description" content="Decodes data tables stored in the .ivt file format, the multidimensional table files that statistical agencies such as Statistics Canada distribute for the Beyond 20/20 table browser, into tidy data frames. Converts them to Parquet files, or to archives of CSV files, that keep the metadata of the table beside its cells: dimension members in every language the file declares, geographic identifiers, footnotes, and the flags of suppressed or unavailable cells. The format is undocumented; the decoder reads the declarations in the file itself and is described in the package vignettes. Helper functions find and download the tables Statistics Canada publishes under its Open Licence (&lt;https://www.statcan.gc.ca/en/reference/licence&gt;) and those held by the Borealis Dataverse.">
+<meta name="description" content="Decodes data tables stored in the undocumented .ivt file format, the multidimensional table files that statistical agencies such as Statistics Canada distribute for the Beyond 20/20 table browser, into tidy data frames. Converts them faithfully to Parquet files, or to archives of CSV files without losing information. Helper functions find and download the tables Statistics Canada publishes under its Open Licence (&lt;https://www.statcan.gc.ca/en/reference/licence&gt;) and those held by the Borealis Dataverse.">
+<meta property="og:description" content="Decodes data tables stored in the undocumented .ivt file format, the multidimensional table files that statistical agencies such as Statistics Canada distribute for the Beyond 20/20 table browser, into tidy data frames. Converts them faithfully to Parquet files, or to archives of CSV files without losing information. Helper functions find and download the tables Statistics Canada publishes under its Open Licence (&lt;https://www.statcan.gc.ca/en/reference/licence&gt;) and those held by the Borealis Dataverse.">
 <meta property="og:image" content="https://mountainmath.github.io/canivt/logo.png">
 </head>
 <body>
@@ -42,9 +42,9 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="articles/getting-started.html">Getting started: reading an older census table</a></li>
+<li><a class="dropdown-item" href="articles/getting-started.html">Getting started: reading and converting an .ivt file</a></li>
+    <li><a class="dropdown-item" href="articles/statcan-tables.html">Statistics Canada census tables: find, download, query</a></li>
     <li><a class="dropdown-item" href="articles/borealis.html">Custom tabulations from the Borealis Dataverse</a></li>
-    <li><a class="dropdown-item" href="articles/custom-files.html">Onboarding custom IVT files</a></li>
     <li><a class="dropdown-item" href="articles/ivt-format.html">The IVT file format</a></li>
   </ul>
 </li>
@@ -82,7 +82,7 @@
 <p>An <code>.ivt</code> file holds one multidimensional table: the cells, and with them the dimensions and their members, often in two languages, geographic identifiers, footnotes, and the reason a cell has no value. Statistical agencies have distributed tables this way for decades, to be opened in the Beyond 20/20 table browser. The format is binary and undocumented. canivt decodes it, so that the data and its metadata can be used in R, or in any tool that reads Parquet or CSV.</p>
 <p>Statistics Canada is the largest publisher of <code>.ivt</code> tables, and the package includes helpers to find and download them from Statistics Canada and from the Borealis Dataverse. Tables from other publishers read the same way.</p>
 <p>canivt is an independent open-source project. It decodes a file format; it is not a table browser, and is not affiliated with or endorsed by the makers of the Beyond 20/20 software or by Statistics Canada.</p>
-<p>See the <a href="https://mountainmath.github.io/canivt/">documentation and articles</a> for more.</p>
+<p>See the <a href="https://mountainmath.github.io/canivt/">documentation</a> for more: <a href="https://mountainmath.github.io/canivt/articles/getting-started.html">getting started</a> reads and converts a file, and <a href="https://mountainmath.github.io/canivt/articles/statcan-tables.html">Statistics Canada census tables</a> covers finding and downloading them.</p>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
 </h2>

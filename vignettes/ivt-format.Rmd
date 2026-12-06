@@ -458,8 +458,10 @@ would mean writing external ground truth into the parse path.
 `read_ivt(complete = FALSE)` returns the store instead — smaller, and then the
 old caveat is back in force, so pair it with `missing = TRUE`.
 `ivt_tidy_missing()` labels those coordinates exactly as `ivt_tidy()` labels the
-values, and `ivt_write_parquet()` / `ivt_write_csv()` write them beside the data
-table as a `_missing` sidecar (`ivt_missing()` reads it back from any of these).
+values, and `ivt_write_parquet()` / `ivt_write_csv()` write them beside the
+store-only data table (a `_missing` sidecar, or `missing.csv` in the CSV
+archive; `ivt_missing()` reads the sidecar back). A conversion of the
+published table needs neither: its flagged cells are rows of the data.
 
 ### What is reported rather than hidden
 

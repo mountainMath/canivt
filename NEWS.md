@@ -4,6 +4,10 @@ The package is described as what it is: a decoder of the `.ivt` file format.
 The title, README and help pages lead with the format; finding and
 downloading Statistics Canada and Borealis tables is a convenience on top.
 
+* The articles follow the same order. "Getting started" now reads and
+  converts a local file (the bundled sample, no network); the Statistics
+  Canada walk-through it used to be is `vignette("statcan-tables")`; the
+  "custom files" article is folded into "Getting started".
 * **`ivt_write_csv()` writes a zip archive by default** (no path, or a path
   ending in `.zip`): `data.csv` with member ids beside the labels, the
   metadata as CSV files (`members.csv`, `geographies.csv`, `footnotes.csv`,
@@ -16,6 +20,20 @@ downloading Statistics Canada and Borealis tables is a convenience on top.
   before. **Changed default:** `ivt_write_csv(x)` with no path used to write
   `<pid>_<lang>.csv.gz` into the cache and now writes `<pid>_<lang>.zip`.
   Writing the archive needs the `zip` package or a `zip` program.
+* **Smaller Parquet files.** The rows of a Parquet file are now written
+  geography by geography (in member order; within a geography, the order they
+  had), instead of in the order of the dimensions in the `.ivt`. Where the
+  geography is the table's last dimension -- the census profiles -- every
+  geography column changed on every row and the file was five to eight times
+  the size it is now (the 1981 enumeration-area profile: 25.4 MB before,
+  3.3 MB now, from a 6.2 MB `.ivt`). Tables whose geography already came
+  first, and tables without one, are written in the order they were. A file
+  converted a chunk at a time whose chunks do not arrive in geography order
+  is put in order by a second pass over the written file. Compression is
+  zstd at level 9 where it was arrow's default level: 1-9% smaller, writing
+  up to a tenth slower, reading unchanged; `compression_level` overrides it.
+  **Changed:** the row order of a written Parquet file. The CSV archive's
+  `data.csv` is in the order it was.
 * **`unique_labels`**, a new argument of `ivt_tidy()`, `ivt_tidy_missing()`,
   `ivt_members()`, `collect_ivt()`, `ivt_write_parquet()` and
   `ivt_write_csv()`. The default, `TRUE`, is what was written before: a label

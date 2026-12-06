@@ -7,6 +7,11 @@ format. The title, README and help pages lead with the format; finding
 and downloading Statistics Canada and Borealis tables is a convenience
 on top.
 
+- The articles follow the same order. “Getting started” now reads and
+  converts a local file (the bundled sample, no network); the Statistics
+  Canada walk-through it used to be is
+  [`vignette("statcan-tables")`](https://mountainmath.github.io/canivt/articles/statcan-tables.md);
+  the “custom files” article is folded into “Getting started”.
 - **[`ivt_write_csv()`](https://mountainmath.github.io/canivt/reference/ivt_write_csv.md)
   writes a zip archive by default** (no path, or a path ending in
   `.zip`): `data.csv` with member ids beside the labels, the metadata as

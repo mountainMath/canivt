@@ -1,7 +1,7 @@
 # Custom tabulations from the Borealis Dataverse
 
 The StatCan census index (see
-[`vignette("getting-started")`](https://mountainmath.github.io/canivt/articles/getting-started.md))
+[`vignette("statcan-tables")`](https://mountainmath.github.io/canivt/articles/statcan-tables.md))
 is not the only place `.ivt` tables live. The [**Borealis
 Dataverse**](https://borealisdata.ca) hosts **custom StatCan
 tabulations**: cross-tabulations produced on order and deposited by
@@ -178,5 +178,5 @@ Vancouver is just above half and Victoria is below, the only city where
 renters outnumber owners.](borealis_files/figure-html/plot-1.png)
 
 Whichever source a table comes from, it is decoded through one path. See
-[`vignette("getting-started")`](https://mountainmath.github.io/canivt/articles/getting-started.md)
+[`vignette("statcan-tables")`](https://mountainmath.github.io/canivt/articles/statcan-tables.md)
 for the StatCan catalogue.

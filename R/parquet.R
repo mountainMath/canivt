@@ -218,8 +218,6 @@ ivt_to_json <- function(x) {
 # `language = "es"`), which `table$languages` lists.
 ivt_parquet_kv <- function(x, labels = TRUE, dim_names = "slug", language = "en",
                            source = NULL, geo = NULL, unique_labels = TRUE) {
-  if (!requireNamespace("jsonlite", quietly = TRUE))
-    cli::cli_abort("Package {.pkg jsonlite} is required to write the Parquet metadata.")
   meta <- x$metadata
   cells <- x$cells
   datacols <- setdiff(names(cells), c("geo", "value", "symbol", "status"))
@@ -297,12 +295,37 @@ ivt_parquet_kv <- function(x, labels = TRUE, dim_names = "slug", language = "en"
 }
 
 # The writer arguments: the caller's, with zstd as the compression where they
-# name none and this arrow build has the codec.
+# name none and this arrow build has the codec, at level 9 where they name no
+# level. Measured over the corpus, level 9 is 1-9% smaller than arrow's
+# default (1) for at most a tenth more writing time and no change in reading
+# time; higher levels gain little and cost several times the writing time.
 ivt_parquet_args <- function(...) {
   args <- list(...)
   if (is.null(args[["compression"]]) && arrow::codec_is_available("zstd"))
     args$compression <- "zstd"
+  if (identical(args[["compression"]], "zstd") &&
+      is.null(args[["compression_level"]]))
+    args$compression_level <- 9L
   args
+}
+
+# The Parquet file's rows are GEOGRAPHY-MAJOR: all rows of one geography
+# together, the geographies in member order, and within a geography the order
+# the decoder gave. The geography is the one dimension that carries many
+# columns (identifier, name, level, ...), each a function of `geo_id`; where
+# it is the fastest-varying dimension (the profile lineage) none of them forms
+# a run and the file is five to eight times the size. Sorting by member count
+# instead was measured and is worse: it moves a time dimension outward, which
+# costs 9-23% on time-series tables. A table without a geography is written
+# as decoded.
+ivt_parquet_geo_col <- function(x, labels = TRUE) {
+  if (is.null(x$cells[["geo"]])) return(NULL)
+  if (isTRUE(labels)) "geo_id" else "geo"
+}
+
+ivt_rows_geo_major <- function(td, col) {
+  if (is.null(col) || !is.unsorted(td[[col]])) return(td)
+  td[order(td[[col]], method = "radix"), , drop = FALSE]   # radix: stable
 }
 
 # A footer entry as r2parquet writes one: a single value as it is, anything
@@ -386,7 +409,7 @@ ivt_parquet_kv_read <- function(path) {
 # the single-file layout (or one that is not canivt's).
 ivt_parquet_layout <- function(path) {
   kv <- ivt_parquet_kv_read(path)
-  if (is.null(kv$canivt) || !requireNamespace("jsonlite", quietly = TRUE)) return(0L)
+  if (is.null(kv$canivt)) return(0L)
   l <- tryCatch(jsonlite::fromJSON(kv$canivt, simplifyVector = FALSE)$layout,
                 error = function(e) NULL)
   if (is.null(l)) 0L else as.integer(l)
@@ -424,8 +447,7 @@ ivt_parquet_layout <- function(path) {
 #' @seealso [ivt_write_parquet()], [ivt_parquet_geography()], [ivt_coordinate()]
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
-#' if (requireNamespace("arrow", quietly = TRUE) &&
-#'     requireNamespace("jsonlite", quietly = TRUE)) {
+#' if (requireNamespace("arrow", quietly = TRUE)) {
 #'   out <- ivt_write_parquet(path, file.path(tempdir(), "98100044.parquet"))
 #'   m <- ivt_parquet_metadata(out)
 #'   m
@@ -436,8 +458,6 @@ ivt_parquet_layout <- function(path) {
 ivt_parquet_metadata <- function(x) {
   kv <- ivt_parquet_kv_read(ivt_data_path(x))
   if (is.null(kv$canivt)) return(NULL)
-  if (!requireNamespace("jsonlite", quietly = TRUE))
-    cli::cli_abort("Package {.pkg jsonlite} is required to read the Parquet metadata.")
   out <- jsonlite::fromJSON(kv$canivt, simplifyVector = TRUE)
   dims <- jsonlite::fromJSON(kv$canivt_dimensions, simplifyVector = FALSE)
   out$dimensions <- lapply(dims, function(d) {
@@ -672,8 +692,7 @@ ivt_members_from_parquet <- function(path) {
 #' @seealso [ivt_parquet_metadata()]
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
-#' if (requireNamespace("arrow", quietly = TRUE) &&
-#'     requireNamespace("jsonlite", quietly = TRUE)) {
+#' if (requireNamespace("arrow", quietly = TRUE)) {
 #'   out <- ivt_write_parquet(path, file.path(tempdir(), "98100044.parquet"))
 #'   df <- arrow::read_parquet(out)
 #'   head(ivt_coordinate(df, ivt_parquet_metadata(out)$columns$coordinate))
@@ -711,8 +730,7 @@ ivt_coordinate <- function(x, columns = NULL) {
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
 #' if (requireNamespace("arrow", quietly = TRUE) &&
-#'     requireNamespace("dplyr", quietly = TRUE) &&
-#'     requireNamespace("jsonlite", quietly = TRUE)) {
+#'     requireNamespace("dplyr", quietly = TRUE)) {
 #'   out <- ivt_write_parquet(path, file.path(tempdir(), "98100044.parquet"))
 #'   ivt_parquet_geography(out)
 #' }

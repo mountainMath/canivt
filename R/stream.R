@@ -48,7 +48,7 @@ ivt_chunk_ivt <- function(raw, lay, meta, family, path, w) {
 
 # The streaming conversion itself. `format` picks the sink; everything else is
 # `ivt_write_parquet()` / `ivt_write_csv()`'s own arguments, applied per chunk
-# so the written table is byte-for-byte what the whole-table path would write.
+# so the written table is row for row what the whole-table path would write.
 ivt_write_stream <- function(file, path, format, labels, members, missing,
                              dim_names, language, chunk_cells, compress = TRUE,
                              source = NULL, unique_labels = TRUE, ids = FALSE,
@@ -100,6 +100,7 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
   }, add = TRUE)
 
   nrows <- 0
+  gcol <- NULL; geo_major <- TRUE; geo_last <- -Inf
   for (i in seq_along(plan)) {
     x <- ivt_chunk_ivt(raw, lay, meta, family, file, plan[[i]])
     td <- if (wide) ivt_parquet_table(x, labels = labels, dim_names = dim_names,
@@ -109,6 +110,17 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
                              language = language,
                              unique_labels = unique_labels)
     if (i == 1L && is.function(hook$first)) hook$first(x, geo)
+    # The Parquet file is geography-major (parquet.R). A chunk is sorted in
+    # memory; chunks that do not follow one another in geography order are
+    # put right in a second pass over the written file, below.
+    if (pq && nrow(td)) {
+      gcol <- ivt_parquet_geo_col(x, labels)
+      if (!is.null(gcol)) {
+        td <- ivt_rows_geo_major(td, gcol)
+        geo_major <- geo_major && td[[gcol]][[1L]] >= geo_last
+        geo_last <- td[[gcol]][[nrow(td)]]
+      }
+    }
     nrows <- nrows + nrow(td)
     ivt_sink_write(sink, td,
                    kv = if (pq && i == 1L)
@@ -144,6 +156,55 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
       "Streamed {nrows} row{?s} for a grid of {ngrid} -- the chunk plan did not",
       "cover the table."))
   if (is.function(hook$rows)) hook$rows(nrows)
+  if (!geo_major) {
+    ivt_sink_close(sink)
+    ivt_parquet_resort(path, gcol, chunk_cells, ...)
+  }
+  invisible(path)
+}
+
+# The second pass of a streamed Parquet conversion whose chunks were not in
+# geography order: the file is rewritten geography-major, `rows_max` rows at a
+# time, each batch a run of consecutive geography ids gathered from every row
+# group in file order -- so the rows of one geography keep the order they had,
+# which is what a stable sort of the whole table gives. The schema, and with
+# it the key-value metadata, is the first file's.
+ivt_parquet_resort <- function(path, col, rows_max, ...) {
+  tmp <- paste0(path, ".unsorted")
+  if (!file.rename(path, tmp))
+    cli::cli_abort("Cannot rename {.path {path}} for the sorting pass.")
+  done <- FALSE
+  on.exit(if (done) unlink(tmp) else { unlink(path); file.rename(tmp, path) },
+          add = TRUE)
+  rd <- arrow::ParquetFileReader$create(tmp)
+  ci <- match(col, names(rd$GetSchema())) - 1L
+  ng <- rd$num_row_groups
+  ids <- lapply(seq_len(ng) - 1L, function(g)
+    as.vector(rd$ReadRowGroup(g, column_indices = ci)[[1L]]))
+  n <- tabulate(unlist(ids))
+  if (!is.finite(rows_max) || rows_max <= 0) rows_max <- Inf
+  # consecutive ids, as many as fit `rows_max` rows (one id at the least)
+  batch <- integer(length(n)); b <- 1L; acc <- 0
+  for (k in seq_along(n)) {
+    if (acc > 0 && acc + n[[k]] > rows_max) { b <- b + 1L; acc <- 0 }
+    batch[[k]] <- b; acc <- acc + n[[k]]
+  }
+  sink <- ivt_sink_open(path, "parquet", ...)
+  on.exit(ivt_sink_close(sink), add = TRUE, after = FALSE)
+  for (b in unique(batch[n > 0])) {
+    parts <- list()
+    for (g in seq_len(ng)) {
+      keep <- which(batch[ids[[g]]] == b)
+      if (length(keep))
+        parts[[length(parts) + 1L]] <- rd$ReadRowGroup(g - 1L)$Take(keep - 1L)
+    }
+    tb <- do.call(arrow::concat_tables, parts)
+    tb <- tb$Take(order(as.vector(tb[[col]]), method = "radix") - 1L)
+    ivt_sink_write(sink, tb)
+    rm(tb, parts); gc(verbose = FALSE)
+  }
+  ivt_sink_close(sink)
+  done <- TRUE
   invisible(path)
 }
 
@@ -207,7 +268,9 @@ ivt_sink_write <- function(e, df, kv = NULL) {
                      sep = ",", qmethod = "double"), e$args))
     return(invisible(NULL))
   }
-  tbl <- if (is.null(kv)) arrow::as_arrow_table(df) else ivt_arrow_with_kv(df, kv)
+  tbl <- if (inherits(df, "ArrowTabular")) df
+         else if (is.null(kv)) arrow::as_arrow_table(df)
+         else ivt_arrow_with_kv(df, kv)
   if (is.null(e$writer)) {
     e$stream <- arrow::FileOutputStream$create(e$path)
     # `...` reaches `write_parquet()` on the in-memory path, so it is the
@@ -229,6 +292,7 @@ ivt_sink_close <- function(e) {
   } else if (!is.null(e$writer)) {
     e$writer$Close()
     e$stream$close()
+    e$writer <- NULL
   }
   invisible(NULL)
 }

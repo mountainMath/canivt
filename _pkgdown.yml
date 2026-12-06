@@ -58,6 +58,6 @@ articles:
   navbar: ~
   contents:
   - getting-started
+  - statcan-tables
   - borealis
-  - custom-files
   - ivt-format

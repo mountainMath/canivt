@@ -20,8 +20,12 @@ canivt is an independent open-source project. It decodes a file format;
 it is not a table browser, and is not affiliated with or endorsed by the
 makers of the Beyond 20/20 software or by Statistics Canada.
 
-See the [documentation and
-articles](https://mountainmath.github.io/canivt/) for more.
+See the [documentation](https://mountainmath.github.io/canivt/) for
+more: [getting
+started](https://mountainmath.github.io/canivt/articles/getting-started.html)
+reads and converts a file, and [Statistics Canada census
+tables](https://mountainmath.github.io/canivt/articles/statcan-tables.html)
+covers finding and downloading them.
 
 ## Installation
 
@@ -360,11 +364,11 @@ it.
 
 ### Articles
 
-- [Getting started: reading an older census
-  table](https://mountainmath.github.io/canivt/articles/getting-started.md):
+- [Getting started: reading and converting an .ivt
+  file](https://mountainmath.github.io/canivt/articles/getting-started.md):
+- [Statistics Canada census tables: find, download,
+  query](https://mountainmath.github.io/canivt/articles/statcan-tables.md):
 - [Custom tabulations from the Borealis
   Dataverse](https://mountainmath.github.io/canivt/articles/borealis.md):
-- [Onboarding custom IVT
-  files](https://mountainmath.github.io/canivt/articles/custom-files.md):
 - [The IVT file
   format](https://mountainmath.github.io/canivt/articles/ivt-format.md):
