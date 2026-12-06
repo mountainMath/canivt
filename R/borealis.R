@@ -41,7 +41,8 @@ BOREALIS_DOI_SHOULDER <- "10.5683/"
 #'   `<doi-token>/<file-stem>` address), `file` (the deposited filename),
 #'   `file_stem`, `file_id` (the numeric Borealis datafile id -- always unique),
 #'   `dataset_doi`, `dataset_name`, `download_url`, `size_in_bytes`, `md5`,
-#'   `published_at` and `file_type`.
+#'   `published_at` and `file_type`. `NULL` (invisibly, with a warning) if the
+#'   search could not reach Borealis.
 #' @seealso [statcan_ivt_catalogue()], [get_statcan_ivt()], [borealis_ivt_download()]
 #' @examples
 #' # Requires a Borealis API key (BOREALIS_DATAVERSE_KEY) and network access:
@@ -62,7 +63,8 @@ borealis_ivt_catalogue <- function(refresh = FALSE, quiet = FALSE) {
     return(catl)
   }
 
-  raw <- borealis_ivt_search(quiet = quiet)
+  raw <- ivt_offline_grace(borealis_ivt_search(quiet = quiet))
+  if (is.null(raw)) return(invisible(NULL))
   catl <- borealis_tidy_catalogue(raw)
   if (requireNamespace("arrow", quietly = TRUE)) {
     arrow::write_parquet(catl, cache_file)
@@ -79,9 +81,11 @@ borealis_ivt_search <- function(quiet = FALSE) {
   i <- 0L
   raw <- NULL
   repeat {
-    batch <- dataverse::dataverse_search(
+    batch <- tryCatch(dataverse::dataverse_search(
       c(name = "\\.IVT"), type = "file", key = key, server = BOREALIS_SERVER,
-      start = i * page_size, per_page = page_size, verbose = FALSE)
+      start = i * page_size, per_page = page_size, verbose = FALSE),
+      error = function(e) ivt_offline_abort(
+        paste0("https://", BOREALIS_SERVER, "/api/search"), parent = e))
     raw <- if (is.null(raw)) batch else rbind_common(raw, batch)
     i <- i + 1L
     if (!quiet) cli::cli_inform("Borealis search batch {i} ({nrow(batch)} files)")
@@ -139,7 +143,10 @@ borealis_tidy_catalogue <- function(raw) {
 #'   [get_statcan_ivt()] passes a temporary folder when `keep_ivt = FALSE`.
 #' @param overwrite Re-download even if a `.ivt` already exists.
 #' @param quiet Suppress the download message.
-#' @return Path to the local `.ivt` file.
+#' @return Path to the local `.ivt` file, or `NULL` (invisibly, with a warning
+#'   that carries the server's own message) if the file could not be fetched --
+#'   the server unreachable, or the file refused (restricted, or behind a
+#'   guestbook that has to be answered in a browser).
 #' @seealso [borealis_ivt_catalogue()], [get_statcan_ivt()]
 #' @examples
 #' # Requires a Borealis API key (BOREALIS_DATAVERSE_KEY) and network access:
@@ -150,6 +157,16 @@ borealis_tidy_catalogue <- function(raw) {
 #' @export
 borealis_ivt_download <- function(x, key = NULL, dest_dir = NULL,
                                   overwrite = FALSE, quiet = FALSE) {
+  ivt_offline_grace(
+    borealis_ivt_download_impl(x, key = key, dest_dir = dest_dir,
+                               overwrite = overwrite, quiet = quiet))
+}
+
+# Core Borealis download (raises `canivt_offline` on any transport failure);
+# the exported borealis_ivt_download() wraps this, get_statcan_ivt()'s resolver
+# calls it directly so the signal reaches that function's grace boundary.
+borealis_ivt_download_impl <- function(x, key = NULL, dest_dir = NULL,
+                                       overwrite = FALSE, quiet = FALSE) {
   borealis_require(needs_key = TRUE)
   if (is.data.frame(x)) {
     stopifnot(nrow(x) == 1L)

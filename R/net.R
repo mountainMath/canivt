@@ -43,6 +43,19 @@
 # scrapes the eleven index pages in ~3 minutes. Revisit when safeconduct
 # passes the check at the URL itself.
 
+# An error out of safeconduct, as `canivt_offline`. One of them is not a
+# transport failure at all: `safeconduct_unavailable` -- the host needs a
+# browser and none can be opened (no Chrome or Chromium installed, or opening
+# one switched off). safeconduct's message says what to install; it becomes
+# the headline reason, without the "check your internet connection" line.
+ivt_transport_abort <- function(url, e) {
+  if (!inherits(e, "safeconduct_unavailable"))
+    return(ivt_offline_abort(url, parent = e))
+  msg <- trimws(gsub("[[:space:]]+", " ", conditionMessage(e)))
+  msg <- gsub("}", "}}", gsub("{", "{{", msg, fixed = TRUE), fixed = TRUE)
+  ivt_offline_abort(url, connection = FALSE, hint = c(x = msg))
+}
+
 # Is safeconduct installed? Isolated so tests can mock either branch.
 ivt_has_safeconduct <- function() {
   requireNamespace("safeconduct", quietly = TRUE)
@@ -69,7 +82,7 @@ ivt_fetch_file <- function(url, destfile, quiet = FALSE, headers = NULL,
       # time, so the file comes back as a page read -- the bytes of the
       # response, which for `Download.cfm` is the bare .ivt
       resp <- tryCatch(ivt_read_page(url),
-                       error = function(e) ivt_offline_abort(url, parent = e))
+                       error = function(e) ivt_transport_abort(url, e))
       if (isTRUE(resp$status_code %in% c(403L, 429L))) {
         # every fresh browser was refused: last, the escorted download
         return(ivt_fetch_file_escorted(url, destfile, resp$status_code,
@@ -89,7 +102,7 @@ ivt_fetch_file <- function(url, destfile, quiet = FALSE, headers = NULL,
       return(invisible(destfile))
     }
     tryCatch(safeconduct::fetch(url, destfile, quiet = quiet),
-             error = function(e) ivt_offline_abort(url, parent = e))
+             error = function(e) ivt_transport_abort(url, e))
     if (!file.exists(destfile)) ivt_offline_abort(url)
     return(invisible(destfile))
   }
@@ -158,7 +171,7 @@ ivt_fetch_html <- function(url) {
   ivt_require_scrape_pkgs()
   if (ivt_has_safeconduct()) {
     return(tryCatch(safeconduct::page_html(ivt_read_page(url)),
-                    error = function(e) ivt_offline_abort(url, parent = e)))
+                    error = function(e) ivt_transport_abort(url, e)))
   }
   tryCatch(xml2::read_html(url),
            error = function(e) ivt_offline_abort(url, parent = e,
@@ -172,7 +185,7 @@ ivt_fetch_html <- function(url) {
 ivt_fetch_final_url <- function(url) {
   if (ivt_has_safeconduct()) {
     resp <- tryCatch(ivt_read_page(url),
-                     error = function(e) ivt_offline_abort(url, parent = e))
+                     error = function(e) ivt_transport_abort(url, e))
     final <- resp$url
     if (is.null(final) || identical(final, url)) {
       # a redirect the transport did not follow (the browser route may hand
@@ -215,6 +228,7 @@ ivt_fetch_file_escorted <- function(url, destfile, status, quiet = FALSE,
   }, error = function(e) e)
   if (isTRUE(got) && file.exists(destfile) && !ivt_file_is_html(destfile))
     return(invisible(destfile))
+  if (inherits(got, "safeconduct_unavailable")) ivt_transport_abort(url, got)
   page <- isTRUE(got) && file.exists(destfile)
   if (file.exists(destfile)) unlink(destfile)
   ivt_offline_abort(url, parent = if (!isTRUE(got)) got, connection = FALSE,

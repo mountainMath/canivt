@@ -16,7 +16,8 @@ A tibble with one row per \code{.ivt} file: \code{key} (the canonical
 \verb{<doi-token>/<file-stem>} address), \code{file} (the deposited filename),
 \code{file_stem}, \code{file_id} (the numeric Borealis datafile id -- always unique),
 \code{dataset_doi}, \code{dataset_name}, \code{download_url}, \code{size_in_bytes}, \code{md5},
-\code{published_at} and \code{file_type}.
+\code{published_at} and \code{file_type}. \code{NULL} (invisibly, with a warning) if the
+search could not reach Borealis.
 }
 \description{
 Searches the \href{https://borealisdata.ca}{Borealis Dataverse} for every deposited

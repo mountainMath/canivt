@@ -599,8 +599,8 @@ ivt_resolve_source <- function(catalogue, quiet = FALSE) {
   if (!is.null(brow)) {
     return(list(source = "borealis", row = brow,
       download = function(key, overwrite, quiet, dest_dir = NULL)
-        borealis_ivt_download(brow, key = key, dest_dir = dest_dir,
-                              overwrite = overwrite, quiet = quiet)))
+        borealis_ivt_download_impl(brow, key = key, dest_dir = dest_dir,
+                                   overwrite = overwrite, quiet = quiet)))
   }
   cli::cli_abort(c(
     "No IVT product matches {.val {catalogue}}.",
@@ -624,8 +624,8 @@ ivt_row_source <- function(row) {
   if (ivt_row_is_borealis(row)) {
     return(list(source = "borealis", row = row,
       download = function(key, overwrite, quiet, dest_dir = NULL)
-        borealis_ivt_download(row, key = key, dest_dir = dest_dir,
-                              overwrite = overwrite, quiet = quiet)))
+        borealis_ivt_download_impl(row, key = key, dest_dir = dest_dir,
+                                   overwrite = overwrite, quiet = quiet)))
   }
   if (all(c("catalogue", "download_url") %in% names(row))) {
     return(list(source = "statcan", row = row,

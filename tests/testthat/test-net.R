@@ -271,3 +271,47 @@ test_that("a refusal the server explains is reported in the server's words", {
   }
   expect_match(msg, "bad {.url x} {y}", fixed = TRUE)
 })
+
+test_that("a server message with braces survives the warning at the grace boundary", {
+  local_mocked_bindings(ivt_has_safeconduct = function() FALSE)
+  local_mocked_bindings(ivt_server_answer = function(url, headers = NULL)
+    list(status_code = 400L, type = "text/plain", content = charToRaw("bad {.url x} {y}")))
+  w <- NULL
+  out <- withCallingHandlers(
+    ivt_offline_grace(ivt_fetch_file("http://127.0.0.1:9/nothing", tempfile(),
+                                     quiet = TRUE, headers = c(a = "b"))),
+    canivt_offline_warning = function(c) { w <<- c; invokeRestart("muffleWarning") })
+  expect_null(out)
+  expect_match(paste(cli::ansi_strip(conditionMessage(w)), collapse = " "),
+               "answered HTTP status 400: bad {.url x} {y}", fixed = TRUE)
+})
+
+test_that("a host that needs a browser where none can be opened says to install one", {
+  no_chrome <- structure(class = c("safeconduct_unavailable", "error", "condition"),
+    list(message = paste("'www12.statcan.gc.ca' needs a browser, and no Chrome or",
+                         "Chromium was found. Install Google Chrome",
+                         "(https://www.google.com/chrome/) or Chromium."), call = NULL))
+  url <- "https://www12.statcan.gc.ca/datasets/Download.cfm?PID=1"
+  cnd <- tryCatch(ivt_transport_abort(url, no_chrome), canivt_offline = function(e) e)
+  expect_s3_class(cnd, "canivt_offline")
+  msg <- paste(cli::ansi_strip(conditionMessage(cnd)), collapse = " ")
+  expect_match(msg, "no Chrome or Chromium was found", fixed = TRUE)
+  expect_match(msg, "Install Google Chrome", fixed = TRUE)
+  expect_no_match(msg, "Check your internet connection", fixed = TRUE)
+  expect_null(cnd$parent)
+  # any other error stays a transport failure with its cause attached
+  other <- tryCatch(ivt_transport_abort(url, simpleError("boom")), canivt_offline = function(e) e)
+  expect_match(paste(cli::ansi_strip(conditionMessage(other)), collapse = " "),
+               "Check your internet connection", fixed = TRUE)
+
+  # through the real routes: a page read and a file, exported entry point degrades
+  skip_if_not_installed("xml2"); skip_if_not_installed("rvest")
+  local_mocked_bindings(ivt_has_safeconduct = function() TRUE)
+  local_mocked_bindings(ivt_read_page = function(url) stop(no_chrome))
+  expect_error(ivt_fetch_html(url), "no Chrome or Chromium", class = "canivt_offline")
+  expect_error(ivt_fetch_file(url, tempfile(), quiet = TRUE),
+               "no Chrome or Chromium", class = "canivt_offline")
+  expect_warning(out <- ivt_offline_grace(ivt_fetch_file(url, tempfile(), quiet = TRUE)),
+                 "Install Google Chrome", class = "canivt_offline_warning")
+  expect_null(out)
+})

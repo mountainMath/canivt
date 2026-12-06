@@ -89,3 +89,28 @@ test_that("catalogue rows are accepted as input (id/key derivation + source rout
   # a foreign data frame is rejected
   expect_error(ivt_row_source(tibble::tibble(x = 1)), "Unrecognised catalogue row")
 })
+
+test_that("a refused Borealis download is a warning with the server's reason, and NULL", {
+  skip_if_not_installed("dataverse")
+  withr::local_envvar(BOREALIS_DATAVERSE_KEY = "k")
+  local_mocked_bindings(ivt_fetch_file = function(url, destfile, ...)
+    ivt_offline_abort(url, connection = FALSE, hint = c(
+      x = "'borealisdata.ca' answered HTTP status 400: You may not download this file without the required Guestbook response for guestbookID 108.")))
+  d <- withr::local_tempdir()
+  expect_warning(out <- borealis_ivt_download("885545", dest_dir = d, quiet = TRUE),
+                 "Guestbook response", class = "canivt_offline_warning")
+  expect_null(out)
+  # the internal core keeps it an error, for get_statcan_ivt()'s own boundary
+  expect_error(borealis_ivt_download_impl("885545", dest_dir = d, quiet = TRUE),
+               class = "canivt_offline")
+})
+
+test_that("a Borealis search that cannot reach the server is a warning and NULL", {
+  skip_if_not_installed("dataverse")
+  withr::local_envvar(BOREALIS_DATAVERSE_KEY = "k")
+  withr::local_options(canivt.data_cache = withr::local_tempdir())
+  local_mocked_bindings(dataverse_search = function(...) stop("timeout"), .package = "dataverse")
+  expect_warning(out <- borealis_ivt_catalogue(refresh = TRUE, quiet = TRUE),
+                 class = "canivt_offline_warning")
+  expect_null(out)
+})

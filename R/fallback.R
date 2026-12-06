@@ -89,7 +89,12 @@ ivt_offline_grace <- function(expr) {
   tryCatch(
     expr,
     canivt_offline = function(cnd) {
-      cli::cli_warn(conditionMessage(cnd), class = "canivt_offline_warning")
+      # as a value, not a template: the message may quote a server's own
+      # words, which must not be read as cli markup a second time
+      lines <- strsplit(conditionMessage(cnd), "\n", fixed = TRUE)[[1]]
+      tmpl <- sprintf("{lines[%d]}", seq_along(lines))
+      names(tmpl) <- c("", rep(" ", length(lines) - 1L))
+      cli::cli_warn(tmpl, class = "canivt_offline_warning")
       invisible(NULL)
     })
 }

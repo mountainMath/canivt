@@ -4,6 +4,14 @@
   behind a guestbook, a restricted file or a rejected API key was reported as
   "could not reach … check your internet connection". The error now carries the
   server's HTTP status and its message. canivt now imports `curl` for this.
+* **Borealis functions fail gracefully.** `borealis_ivt_download()` and
+  `borealis_ivt_catalogue()` stopped with an error where their StatCan
+  counterparts warn; a file that cannot be fetched or a search that cannot
+  reach the server is now a warning and an invisible `NULL`.
+* A StatCan page or file that needs a browser where no Chrome or Chromium is
+  installed says so, with what to install, instead of "check your internet
+  connection".
+* A warning that quotes a server's message no longer fails on braces in it.
 * **A note whose language the file does not declare has `language = NA`.**
   Three English-only custom extracts carry the French notes of their bilingual
   source in a column no name record names; they were labelled `"fr"` on the

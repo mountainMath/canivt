@@ -28,7 +28,10 @@ folder under the ivt cache (\link[=ivt_cache_dir]{ivt_cache_dir("ivt")});
 \item{quiet}{Suppress the download message.}
 }
 \value{
-Path to the local \code{.ivt} file.
+Path to the local \code{.ivt} file, or \code{NULL} (invisibly, with a warning
+that carries the server's own message) if the file could not be fetched --
+the server unreachable, or the file refused (restricted, or behind a
+guestbook that has to be answered in a browser).
 }
 \description{
 Downloads one Borealis \code{.ivt} (identified by a one-row \code{\link[=borealis_ivt_catalogue]{borealis_ivt_catalogue()}}
