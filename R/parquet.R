@@ -420,6 +420,10 @@ ivt_parquet_layout <- function(path) {
 #'     `geo_id`), `dropped` (French copies that were the English number with
 #'     a decimal comma) and `dqf_legend`. [ivt_parquet_geography()] puts the
 #'     whole geography table back together.
+#'
+#'   The list has a print method that shows the table, its dimensions and
+#'   its columns a line each and says where the rest is; it is otherwise an
+#'   ordinary list.
 #' @seealso [ivt_write_parquet()], [ivt_parquet_geography()], [ivt_coordinate()]
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
@@ -427,6 +431,7 @@ ivt_parquet_layout <- function(path) {
 #'     requireNamespace("jsonlite", quietly = TRUE)) {
 #'   out <- ivt_write_parquet(path, file.path(tempdir(), "98100044.parquet"))
 #'   m <- ivt_parquet_metadata(out)
+#'   m
 #'   m$canivt_version
 #'   m$table$title_en
 #' }
@@ -458,7 +463,132 @@ ivt_parquet_metadata <- function(x) {
     if (!is.null(geo$dropped)) geo$dropped <- unlist(geo$dropped)
     out$geography <- geo
   }
-  out
+  structure(out, class = c("ivt_parquet_metadata", "list"))
+}
+
+# A string cut to a display width, with an ellipsis where it was cut.
+ivt_cut_width <- function(x, width) {
+  x <- gsub("[[:space:]]+", " ", as.character(x))
+  x[is.na(x)] <- ""
+  long <- nchar(x, type = "width") > width
+  x[long] <- paste0(substr(x[long], 1L, max(0L, width - 3L)), "...")
+  x
+}
+
+# Rows of left-aligned cells, each column as wide as its widest cell; the last
+# column takes what is left of `width` and is cut to it.
+ivt_text_table <- function(cols, width, indent = "  ") {
+  cols <- lapply(cols, function(v) { v <- as.character(v); v[is.na(v)] <- ""; v })
+  w <- vapply(cols, function(v) max(nchar(v, type = "width")), 1L)
+  n <- length(cols)
+  left <- nchar(indent) + sum(w[-n]) + 2L * (n - 1L)
+  cols[[n]] <- ivt_cut_width(cols[[n]], max(10L, width - left))
+  pad <- function(v, k) paste0(v, strrep(" ", pmax(0L, k - nchar(v, type = "width"))))
+  out <- indent
+  for (j in seq_len(n))
+    out <- paste0(out, if (j < n) pad(cols[[j]], w[j]) else cols[[j]],
+                  if (j < n) "  " else "")
+  sub("\\s+$", "", out)
+}
+
+#' @rdname ivt_parquet_metadata
+#' @param width Width of the printed lines; longer text is cut to it.
+#' @param ... Passed from `print()` to `format()`; otherwise unused.
+#' @return `format()` returns the printed lines as a character vector,
+#'   `print()` its argument, invisibly.
+#' @export
+format.ivt_parquet_metadata <- function(x, width = getOption("width"), ...) {
+  x <- unclass(x)
+  tb <- x$table
+  one <- function(v) if (length(v) && !is.na(v[[1]])) as.character(v[[1]]) else NULL
+  lines <- paste0("<canivt Parquet metadata",
+                  if (!is.null(one(tb$product_id))) paste0(": ", one(tb$product_id)), ">")
+
+  # the table: one labelled entry per fact, English and French on their own
+  facts <- list(
+    title       = one(tb$title_en),
+    `title (fr)` = one(tb$title_fr),
+    universe    = one(tb$universe),
+    source      = if (!is.null(x$source$file)) paste0(
+      x$source$file$name, " (", format(x$source$file$bytes, big.mark = ","),
+      " bytes, md5 ", x$source$file$md5, ")"),
+    written     = paste0(
+      "canivt ", one(x$canivt_version), ", layout ", one(x$layout),
+      if (!is.null(one(x$written))) paste0(", ", one(x$written))),
+    contents    = paste0(
+      if (isTRUE(x$complete)) "the published table (zeros and flagged cells written out)"
+      else "the stored cells only",
+      "; ", if (isTRUE(x$labels)) paste0("labels in ", one(x$language)) else "ids only, no labels",
+      "; columns named by ", one(x$dim_names)),
+    decimals    = one(tb$decimals),
+    period      = if (length(tb$reference_period)) paste(
+      vapply(tb$reference_period, function(v) paste(format(v), collapse = " "), ""),
+      collapse = " / "))
+  facts <- Filter(Negate(is.null), facts)
+  # wrapped, not cut: the title is what the reader came for
+  key <- max(nchar(names(facts))) + 2L
+  for (k in names(facts)) {
+    txt <- strwrap(gsub("[[:space:]]+", " ", facts[[k]]), width = max(20L, width - key))
+    lines <- c(lines, paste0(formatC(c(k, rep("", length(txt) - 1L)), width = -key), txt))
+  }
+
+  # the dimensions, one row each
+  d <- x$dimensions
+  if (length(d)) {
+    f <- function(k) vapply(d, function(e) {
+      v <- e[[k]]; if (is.null(v) || !length(v) || is.na(v[[1]])) "" else as.character(v[[1]])
+    }, "")
+    geo <- vapply(d, function(e) isTRUE(e$is_geography), NA)
+    name <- f("name"); fr <- f("name_fr")
+    both <- ifelse(nzchar(fr) & fr != name, paste0(name, " / ", fr), name)
+    lines <- c(lines, "", paste0("dimensions (", length(d), "), in `$dimensions`"),
+      ivt_text_table(list(
+        c("", f("index")),
+        c("members", format(as.integer(f("count")), big.mark = ",")),
+        c("column", ifelse(geo & !nzchar(f("column")), "(geography)", f("column"))),
+        c("id column", f("id_column")),
+        c("name", both)), width))
+  }
+
+  # the columns of the data
+  cl <- x$columns
+  if (length(cl)) {
+    rows <- list(
+      geography  = cl$geography,
+      value      = cl$value,
+      coordinate = if (length(cl$coordinate)) paste(cl$coordinate, collapse = " . "))
+    rows <- Filter(length, rows)
+    if (length(rows))
+      lines <- c(lines, "", "columns, in `$columns`",
+        ivt_text_table(list(names(rows),
+          vapply(rows, paste, "", collapse = ", ")), width))
+  }
+
+  # everything else, by where to look and how much is there
+  n <- function(v) if (is.data.frame(v)) nrow(v) else length(v)
+  more <- c(
+    if (n(x$footnotes)) paste0("`$footnotes` (", n(x$footnotes), ")"),
+    if (length(x$status_legend)) paste0("`$status_legend` (",
+      length(x$status_legend[[1]]), " codes)"),
+    if (length(x$geography)) {
+      g <- x$geography[setdiff(names(x$geography), "language")]
+      g <- g[vapply(g, n, 1L) > 0L]
+      if (length(g)) paste0("`$geography`: ", paste0(names(g), " (", vapply(g, n, 1L), ")",
+                                                    collapse = ", "))
+    },
+    if (length(tb$view)) "`$table$view`",
+    if (length(d)) "`$dimensions[[k]]$members`")
+  if (length(more))
+    lines <- c(lines, "", strwrap(paste0("also: ", paste(more, collapse = "; ")),
+                                  width = width, exdent = 6L))
+  lines
+}
+
+#' @rdname ivt_parquet_metadata
+#' @export
+print.ivt_parquet_metadata <- function(x, ...) {
+  cat(format(x, ...), sep = "\n")
+  invisible(x)
 }
 
 # A JSON column store (a list of equal-length columns, `null` for NA) as a

@@ -2,15 +2,35 @@
 % Please edit documentation in R/read.R
 \name{ivt_metadata}
 \alias{ivt_metadata}
+\alias{format.ivt_metadata}
+\alias{print.ivt_metadata}
 \title{Read only the metadata of an IVT file (no value decoding)}
 \usage{
 ivt_metadata(path)
+
+\method{format}{ivt_metadata}(x, width = getOption("width"), max_members = 4L, ...)
+
+\method{print}{ivt_metadata}(x, ...)
 }
 \arguments{
 \item{path}{Path to an \code{.ivt} file.}
+
+\item{x}{The metadata list \code{\link[=ivt_metadata]{ivt_metadata()}} returned.}
+
+\item{width}{Width of the printed lines; longer rows are cut to it.}
+
+\item{max_members}{How many of a dimension's first members to list.}
+
+\item{...}{Passed from \code{print()} to \code{format()}; otherwise unused.}
 }
 \value{
-A list of metadata (see \code{\link[=read_ivt]{read_ivt()}}).
+A list of metadata (see \code{\link[=read_ivt]{read_ivt()}}). It prints as a summary --
+titles, the size of the published grid, one row per dimension with its
+first members, the geography's levels and columns -- a cheap way to see
+what a file holds before converting it; it is otherwise an ordinary list.
+
+\code{format()} returns the printed lines as a character vector,
+\code{print()} its argument, invisibly.
 }
 \description{
 Much faster than \code{\link[=read_ivt]{read_ivt()}} when you only need the codebook: table
@@ -20,5 +40,6 @@ footnotes.
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")
 meta <- ivt_metadata(path)
+meta
 meta$dimensions
 }

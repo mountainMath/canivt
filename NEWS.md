@@ -1,5 +1,14 @@
 # canivt (development version)
 
+* **`ivt_metadata()` prints as a summary.** Titles, the reference period, the
+  size of the published grid, one row per dimension with its first members,
+  and the geography's levels and columns -- a quick look at what a file holds
+  before converting it, with no cell decoded. The result is still an ordinary
+  list.
+* **`ivt_parquet_metadata()` prints legibly.** Its result is still an ordinary
+  list, now with a print method: title and universe, the source file, what
+  the file holds, one line per dimension (members, column, id column, names
+  in both languages), the data's columns, and where the rest is.
 * **A download the server refuses says what the server said.** A Borealis file
   behind a guestbook, a restricted file or a rejected API key was reported as
   "could not reach … check your internet connection". The error now carries the

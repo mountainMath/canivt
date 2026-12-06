@@ -224,3 +224,49 @@ test_that("an empty JSON column store reads back as a zero-row table", {
   expect_identical(names(t), c("en", "fr"))
   expect_identical(nrow(t), 0L)
 })
+
+test_that("the Parquet metadata prints as a summary and stays a list", {
+  skip_if_not_installed("arrow"); skip_if_not_installed("jsonlite")
+  p <- ivt_write_parquet(bundled_ivt(), tempfile(fileext = ".parquet"))
+  m <- ivt_parquet_metadata(p)
+  expect_s3_class(m, "ivt_parquet_metadata")
+  expect_true(is.list(m))
+  expect_identical(m$table$product_id, "98100044")
+  out <- format(m, width = 80)
+  expect_true(all(nchar(out, type = "width") <= 80))
+  expect_match(out[1], "98100044", fixed = TRUE)
+  # the title is wrapped, never cut
+  ti <- paste(trimws(sub("^title +", "", out[2:4])), collapse = " ")
+  expect_identical(ti, m$table$title_en)
+  expect_true(any(grepl("^dimensions \\(3\\)", out)))
+  expect_true(any(grepl("(geography)", out, fixed = TRUE)))
+  expect_true(any(grepl("geo_id . type_id . collective_id", out, fixed = TRUE)))
+  expect_true(any(grepl("`$footnotes` (10)", out, fixed = TRUE)))
+  expect_output(expect_invisible(print(m)), "canivt Parquet metadata")
+  # a narrow console cuts the table rows, not the layout
+  expect_true(all(nchar(format(m, width = 60), type = "width") <= 60))
+})
+
+test_that("ivt_metadata() prints as a summary and stays a list", {
+  f <- system.file("extdata", "98100044.ivt", package = "canivt")
+  m <- ivt_metadata(f)
+  expect_s3_class(m, "ivt_metadata")
+  expect_true(is.list(m))
+  expect_identical(m$dimension_counts, c(14L, 16L, 2L))
+  out <- format(m, width = 80)
+  expect_true(all(nchar(out, type = "width") <= 80))
+  expect_match(out[1], "98100044", fixed = TRUE)
+  ti <- paste(trimws(sub("^title +", "", out[2:4])), collapse = " ")
+  expect_identical(ti, m$title_en)
+  expect_true(any(grepl("14 x 16 x 2 = 448 cells", out, fixed = TRUE)))
+  expect_true(any(grepl("Country (1), Province or territory", out, fixed = TRUE)))
+  expect_true(any(grepl("Total - Type of collective dwelling; Health care", out, fixed = TRUE)))
+  expect_false(any(grepl("first members", format(m, max_members = 0), fixed = TRUE)))
+  expect_output(expect_invisible(print(m)), "IVT metadata")
+  # read_ivt()'s metadata is the same list, unclassed, plus what only the
+  # cells can say (`has_data`)
+  full <- read_ivt(f)$metadata
+  expect_null(oldClass(full))
+  full$geographies$has_data <- NULL
+  expect_identical(unclass(m), full)
+})

@@ -327,10 +327,14 @@ read_ivt <- function(path, missing = FALSE, complete = TRUE,
 #' footnotes.
 #'
 #' @param path Path to an `.ivt` file.
-#' @return A list of metadata (see [read_ivt()]).
+#' @return A list of metadata (see [read_ivt()]). It prints as a summary --
+#'   titles, the size of the published grid, one row per dimension with its
+#'   first members, the geography's levels and columns -- a cheap way to see
+#'   what a file holds before converting it; it is otherwise an ordinary list.
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
 #' meta <- ivt_metadata(path)
+#' meta
 #' meta$dimensions
 #' @export
 ivt_metadata <- function(path) {
@@ -340,7 +344,105 @@ ivt_metadata <- function(path) {
   if (is.na(family)) {
     cli::cli_abort("Unsupported or unrecognised IVT format in {.path {path}}.")
   }
-  ivt_f2_metadata(raw)
+  structure(ivt_f2_metadata(raw), class = c("ivt_metadata", "list"))
+}
+
+#' @rdname ivt_metadata
+#' @param x The metadata list [ivt_metadata()] returned.
+#' @param width Width of the printed lines; longer rows are cut to it.
+#' @param max_members How many of a dimension's first members to list.
+#' @param ... Passed from `print()` to `format()`; otherwise unused.
+#' @return `format()` returns the printed lines as a character vector,
+#'   `print()` its argument, invisibly.
+#' @export
+format.ivt_metadata <- function(x, width = getOption("width"), max_members = 4L, ...) {
+  x <- unclass(x)
+  one <- function(v) if (length(v) && !is.na(v[[1]]) && nzchar(as.character(v[[1]])))
+    as.character(v[[1]]) else NULL
+  lines <- paste0("<IVT metadata", if (!is.null(one(x$product_id)))
+    paste0(": ", one(x$product_id)), ">")
+  d <- x$dimensions
+  counts <- vapply(d, function(e) as.numeric(e$count %||% length(e$members)), 0)
+  rp <- x$reference_period
+  facts <- list(
+    title        = one(x$title_en),
+    `title (fr)` = one(x$title_fr),
+    universe     = one(x$universe),
+    period       = if (length(rp)) paste0(
+      format(rp$first), " to ", format(rp$last),
+      if (length(rp$periods_per_year)) paste0(", ", rp$periods_per_year, " per year")),
+    decimals     = one(x$decimals),
+    grid         = if (length(d)) paste0(
+      paste(format(counts, big.mark = ",", trim = TRUE), collapse = " x "), " = ",
+      format(prod(counts), big.mark = ",", scientific = FALSE),
+      " cells in the published table"))
+  facts <- Filter(Negate(is.null), facts)
+  key <- max(nchar(names(facts)), 0L) + 2L
+  for (k in names(facts)) {
+    txt <- strwrap(gsub("[[:space:]]+", " ", facts[[k]]), width = max(20L, width - key))
+    lines <- c(lines, paste0(formatC(c(k, rep("", length(txt) - 1L)), width = -key), txt))
+  }
+
+  if (length(d)) {
+    f <- function(k) vapply(d, function(e) one(e[[k]]) %||% "", "")
+    geo <- vapply(d, function(e) isTRUE(e$is_geography), NA)
+    name <- f("name"); fr <- f("name_fr")
+    both <- ifelse(nzchar(fr) & fr != name, paste0(name, " / ", fr), name)
+    lines <- c(lines, "", paste0("dimensions (", length(d), "), in `$dimensions`"),
+      ivt_text_table(list(
+        c("", seq_along(d)),
+        c("members", format(counts, big.mark = ",", trim = TRUE)),
+        c("", ifelse(geo, "geography", "")),
+        c("name", both)), width))
+    # the first members of each data dimension, as the file labels them
+    first <- vapply(d, function(e) {
+      m <- trimws(as.character(e$members))
+      m <- m[!is.na(m)]
+      if (isTRUE(e$is_geography) || !length(m)) return("")
+      paste0(paste(utils::head(m, max_members), collapse = "; "),
+             if (length(m) > max_members) paste0("; ... (", length(m) - max_members, " more)"))
+    }, "")
+    if (max_members > 0L && any(nzchar(first)))
+      lines <- c(lines, "", "first members",
+        ivt_text_table(list(which(nzchar(first)), first[nzchar(first)]), width))
+  }
+
+  g <- x$geographies
+  ng <- length(g$member_id)
+  if (ng) {
+    lv <- g[["geo_level"]]
+    levels <- if (!is.null(lv) && !all(is.na(lv))) {
+      t <- table(factor(lv, levels = unique(lv[!is.na(lv)])))
+      paste0(": ", paste0(names(t), " (", format(as.integer(t), big.mark = ",", trim = TRUE),
+                          ")", collapse = ", "))
+    }
+    lines <- c(lines, "", strwrap(paste0(
+      "geography, in `$geographies`: ", format(ng, big.mark = ","), " members", levels),
+      width = width, exdent = 2L),
+      ivt_text_table(list("columns", paste(setdiff(names(g), "member_id"), collapse = ", ")),
+                     width))
+  } else if (length(d)) {
+    lines <- c(lines, "", "no geography dimension declared")
+  }
+
+  n <- function(v) if (is.data.frame(v)) nrow(v) else length(v)
+  more <- c(
+    if (n(x$footnotes)) paste0("`$footnotes` (", n(x$footnotes), ")"),
+    if (n(x$dqf_legend)) paste0("`$dqf_legend` (", n(x$dqf_legend), ")"),
+    if (n(x$title_undeclared)) paste0("`$title_undeclared` (", n(x$title_undeclared), ")"),
+    if (n(x$view)) "`$view`",
+    if (length(d)) "`$dimensions[[k]]$members`")
+  if (length(more))
+    lines <- c(lines, "", strwrap(paste0("also: ", paste(more, collapse = "; ")),
+                                  width = width, exdent = 6L))
+  lines
+}
+
+#' @rdname ivt_metadata
+#' @export
+print.ivt_metadata <- function(x, ...) {
+  cat(format(x, ...), sep = "\n")
+  invisible(x)
 }
 
 #' Tidy an `ivt` object into a labelled data frame

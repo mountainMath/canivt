@@ -114,7 +114,7 @@ Key semantics:
 | `geography.R` | **geography from the dimension's field dictionary**: `ivt_f2_dim_field_table()` (every text column by slot), `ivt_f2_geo_dict()` — the only geography reader |
 | `codebook-f2.R` | the descriptor (records block, or the `02` generation's codebook), slot/time declarations, combined-label parsing helpers, slugs, the detection gate |
 | `read-f2.R` | unified metadata + tidy, dimensions, footnotes |
-| `read.R` | public `read_ivt()` / `ivt_metadata()` / `ivt_tidy()`, family detector + support gate |
+| `read.R` | public `read_ivt()` / `ivt_metadata()` / `ivt_tidy()`, family detector + support gate; `print.ivt_metadata()` — a summary of a file without decoding a cell |
 | `net.R` | the one network transport: `ivt_fetch_file()` / `ivt_fetch_html()` / `ivt_fetch_final_url()` — through `safeconduct` when installed (www12 is behind a Cloudflare browser check that a cleared browser passes ONCE per browser; page reads AND file downloads there get a fresh browser per request, retried on a 403/429, `ivt_read_page()`; needs safeconduct ≥ 0.1.1, whose read spills a body over 16 MB to a download; older hangs above ~24 MB), base R otherwise; failures are `canivt_offline`, a warning + `NULL` at every exported entry point, carrying the server's own status and message where it answered (`ivt_server_answer()`, through `curl`) and safeconduct's install advice where no Chrome can be opened (`ivt_transport_abort()`) |
 | `stream.R` | chunked conversion — the published grid written a slice at a time |
 | `collect.R` | `ivt_members()` / `collect_ivt()` factor levels + the `_missing` sidecar resolver |

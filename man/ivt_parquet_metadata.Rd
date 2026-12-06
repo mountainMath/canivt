@@ -2,14 +2,24 @@
 % Please edit documentation in R/parquet.R
 \name{ivt_parquet_metadata}
 \alias{ivt_parquet_metadata}
+\alias{format.ivt_parquet_metadata}
+\alias{print.ivt_parquet_metadata}
 \title{Read the metadata a canivt Parquet file carries}
 \usage{
 ivt_parquet_metadata(x)
+
+\method{format}{ivt_parquet_metadata}(x, width = getOption("width"), ...)
+
+\method{print}{ivt_parquet_metadata}(x, ...)
 }
 \arguments{
 \item{x}{A Parquet path, or the Arrow connection \code{\link[=get_statcan_ivt]{get_statcan_ivt()}}
 returns (or a dplyr query on it, or a collected table that still carries
 its \code{path} attribute).}
+
+\item{width}{Width of the printed lines; longer text is cut to it.}
+
+\item{...}{Passed from \code{print()} to \code{format()}; otherwise unused.}
 }
 \value{
 A list, or \code{NULL} for a file without this metadata (one written by
@@ -43,6 +53,13 @@ geography columns: only the values that differ, by value or by
 a decimal comma) and \code{dqf_legend}. \code{\link[=ivt_parquet_geography]{ivt_parquet_geography()}} puts the
 whole geography table back together.
 }
+
+The list has a print method that shows the table, its dimensions and
+its columns a line each and says where the rest is; it is otherwise an
+ordinary list.
+
+\code{format()} returns the printed lines as a character vector,
+\code{print()} its argument, invisibly.
 }
 \description{
 \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} and \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} write one Parquet file that
@@ -57,6 +74,7 @@ if (requireNamespace("arrow", quietly = TRUE) &&
     requireNamespace("jsonlite", quietly = TRUE)) {
   out <- ivt_write_parquet(path, file.path(tempdir(), "98100044.parquet"))
   m <- ivt_parquet_metadata(out)
+  m
   m$canivt_version
   m$table$title_en
 }
