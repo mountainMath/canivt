@@ -237,6 +237,12 @@ throughout; what changed is metadata, the Parquet layout and three arguments.
 * A valid page-directory entry that does not land on a decodable page is
   always counted in `canivt_skipped_pages`.
 
+## Packaging
+
+* The development notes (`inst/notes/`: byte-format spec, marker catalog,
+  code map, decode history) are no longer installed with the package. They
+  stay in the repository, and the file-format vignette links to them.
+
 # canivt 0.5.3
 
 * **Full dimension names on the 2021-era tables.** The writer cuts every

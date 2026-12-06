@@ -18,10 +18,11 @@ This vignette describes the Statistics Canada *Beyond 20/20* `.ivt` binary
 format as reverse-engineered for `canivt`, and how the package's functions map
 onto each part of the file. It is for anyone who wants to understand, validate
 or extend the parser; for day-to-day use see `?read_ivt`. Two fuller references
-ship with the package: the byte-format spec
-(`system.file("notes/ivt-format.md", package = "canivt")`) and a catalog of
-every byte marker the decoder keys on (`notes/markers.md`, self-checked by the
-test suite).
+are kept with the source, in the repository's
+[`inst/notes/`](https://github.com/mountainMath/canivt/tree/main/inst/notes)
+folder (they are not installed): the byte-format spec (`ivt-format.md`) and a
+catalog of every byte marker the decoder keys on (`markers.md`, self-checked
+by the test suite). The `inst/notes/` paths below refer to that folder.
 
 ## One layout, one decoder
 

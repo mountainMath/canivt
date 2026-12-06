@@ -128,10 +128,10 @@ the offending IVT and a brief description of the failure.
 The [file format article](https://mountainmath.github.io/canivt/articles/ivt-format.html)
 walks through the reverse-engineered format and how the package maps onto it;
 `vignette("ivt-format", package = "canivt")` is the same text offline. The
-authoritative byte-level spec and the byte-marker catalog ship with the package as
-`system.file("notes/ivt-format.md", package = "canivt")` and
-`system.file("notes/markers.md", package = "canivt")`, alongside the per-file
-code map (`notes/code-map.md`) and the dev workflow (`notes/testing.md`). See
+authoritative byte-level spec, the byte-marker catalog, the per-file code map
+and the dev workflow are development notes kept in the repository, under
+[`inst/notes/`](https://github.com/mountainMath/canivt/tree/main/inst/notes);
+they are not part of the installed package. See
 [`CLAUDE.md`](https://github.com/mountainMath/canivt/blob/main/.claude/CLAUDE.md) for the key invariants and an index of those notes.
 
 ## Related packages

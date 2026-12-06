@@ -17,3 +17,4 @@
 ^pkgdown$
 ^canivt\.png$
 ^tools$
+^inst/notes$
