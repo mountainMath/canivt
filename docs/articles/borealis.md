@@ -14,6 +14,18 @@ catalogue, downloads one custom tabulation and draws a graph from it.
 library(canivt)
 ```
 
+## A note of caution
+
+Data on the Borealis Dataverse is of mixed quality. It is deposited by
+researchers and can be incorrect for a variety of reasons. For example,
+`95F0491XCB2001003` in the
+[`doi:10.5683/SP3/NIQKF5`](https://doi.org/10.5683/SP3/NIQKF5) series
+distributed by ODESI (catalogue key `SP3/NIQKF5/95f0491xcb01003`)
+contains data that is incorrect and differs from the latest version
+available from StatCan. Whenever possible, data should be obtained from
+StatCan instead of secondary data services that might host corrupted or
+outdated data.
+
 ## An API key
 
 Building the catalogue and downloading a file need a free API key.
