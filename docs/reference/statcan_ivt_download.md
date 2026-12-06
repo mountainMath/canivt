@@ -58,5 +58,11 @@ the endpoint could not be reached.
 url <- statcan_ivt_resolve_url("Alternative.cfm?PID=55701&EXT=IVT")
 path <- statcan_ivt_download(url, key = "97-570-X1981004", dest_dir = tempdir())
 #> Downloading <https://www12.statcan.gc.ca/datasets/Download.cfm?PID=55701>
+#> Warning: Could not reach
+#>   <https://www12.statcan.gc.ca/datasets/Download.cfm?PID=55701>.
+#>   ✖ 'www12.statcan.gc.ca' answered with a page, not the file.
+#>   ℹ StatCan is redirecting `Download.cfm` to the datasets index, for a real
+#>   browser as well: the file is not being served at the moment. This has come
+#>   and gone before; try again later.
 # }
 ```

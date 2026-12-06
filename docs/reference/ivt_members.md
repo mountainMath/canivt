@@ -35,6 +35,13 @@ ivt_members(
   always returned; `language` only sets the language of `column` under
   `dim_names = "label"`.
 
+- unique_labels:
+
+  As for
+  [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md):
+  `TRUE` (default) makes `level` unique within its dimension, `FALSE`
+  gives the label as the file declares it, trimmed.
+
 ## Value
 
 A tibble:

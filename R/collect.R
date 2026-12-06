@@ -18,6 +18,9 @@
 #'   the levels are joined to. Both languages' labels are always returned;
 #'   `language` only sets the language of `column` under
 #'   `dim_names = "label"`.
+#' @param unique_labels As for [ivt_tidy()]: `TRUE` (default) makes `level`
+#'   unique within its dimension, `FALSE` gives the label as the file declares
+#'   it, trimmed.
 #' @return A tibble:
 #'   * `column`, `dimension`, `dimension_fr` -- the tidy column name and the
 #'     dimension's name;

@@ -19,6 +19,10 @@ ivt_members(
 the levels are joined to. Both languages' labels are always returned;
 \code{language} only sets the language of \code{column} under
 \code{dim_names = "label"}.}
+
+\item{unique_labels}{As for \code{\link[=ivt_tidy]{ivt_tidy()}}: \code{TRUE} (default) makes \code{level}
+unique within its dimension, \code{FALSE} gives the label as the file declares
+it, trimmed.}
 }
 \value{
 A tibble:
