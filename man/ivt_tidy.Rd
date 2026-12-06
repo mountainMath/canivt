@@ -29,7 +29,11 @@ keep the compact integer-id table.}
 \code{\link[=label_ivt_columns]{label_ivt_columns()}} relabels slug columns afterwards.}
 
 \item{language}{Language of labels and label-derived column names: \code{"en"}
-(default) or \code{"fr"}. English is used wherever the file has no French.}
+(default) or the table's second language -- \code{"fr"} on a Statistics
+Canada table, otherwise the code in \code{metadata$languages} (\code{"es"}). The
+file's own name for the language is accepted too. The first language is
+used wherever the file has no second-language copy; a language the table
+does not declare is an error.}
 
 \item{depth}{Add a \verb{<column>_depth} column after each data-dimension
 column: the member's depth in the hierarchy its label indentation

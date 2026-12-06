@@ -12,7 +12,8 @@ label_ivt_columns(x, members = NULL, language = NULL)
 \item{members}{A level table from \code{\link[=ivt_members]{ivt_members()}}. Default: the one \code{x}
 carries (its \code{members} attribute or the Parquet's metadata).}
 
-\item{language}{\code{"en"} or \code{"fr"}. \code{NULL} (default) is the language the
+\item{language}{\code{"en"}, \code{"fr"} or the code of the table's own second
+language. \code{NULL} (default) is the language the
 Parquet was written in (\code{\link[=ivt_parquet_language]{ivt_parquet_language()}}).}
 }
 \value{

@@ -440,6 +440,16 @@ ivt_geo_col_order <- function(nms)
 # `geographies` is a uniform list with `member_id`, an optional `geo_name`, and an
 # optional `geo_uid` (the DGUID, or the bare GEOUID for pre-DGUID tables).
 ivt_f2_metadata <- function(raw, dir = NULL) {
+  out <- ivt_f2_metadata_slots(raw, dir)
+  # the languages the file declares, and the metadata named by them: `_fr` is
+  # only the second language's slot (lang.R)
+  out$languages <- ivt_f2_language_names(raw, length(out$dimensions))
+  ivt_lang_declare(out, out$languages)
+}
+
+# The metadata under the two language SLOTS ("en" / "fr" = first / second
+# declared language), as every reader below files it.
+ivt_f2_metadata_slots <- function(raw, dir = NULL) {
   # Identity comes from the text blobs the language table names, in every
   # generation (`ivt_f2_master_identity()`); a file without one states none.
   info <- ivt_f2_master_identity(raw)
@@ -675,15 +685,33 @@ ivt_data_colnames <- function(datacols, meta, dim_names = c("slug", "label"),
   make.unique(nm, sep = "")
 }
 
-# Normalise a language argument to "en" or "fr". Accepts en/eng/english and
-# fr/fra/fre/french/francais (case-insensitive); errors on anything else.
-ivt_norm_lang <- function(language = "en") {
+# Normalise a language argument to its SLOT, "en" or "fr" (lang.R). `langs` is
+# the table's `metadata$languages`: the argument may be a declared code
+# ("es"), the file's own name for the language ("Español") or a common alias
+# (en/eng/english, fr/fra/fre/french/francais, es/spa/spanish/espanol),
+# case-insensitive. Without `langs`, or on an English / French table, the
+# slots are the languages. A language the table does not declare is an error
+# -- never a quiet answer in another one.
+IVT_LANG_ALIAS <- list(
+  en = c("eng", "english"),
+  fr = c("fra", "fre", "french", "francais", "fran\u00e7ais"),
+  es = c("spa", "esp", "spanish", "espanol", "espa\u00f1ol"))
+ivt_norm_lang <- function(language = "en", langs = NULL) {
+  codes <- ivt_lang_codes(langs)
   l <- tolower(trimws(as.character(language)[1]))
-  if (l %in% c("en", "eng", "english")) return("en")
-  if (l %in% c("fr", "fra", "fre", "french", "francais", "fran\u00e7ais")) return("fr")
+  for (i in seq_along(codes)) {
+    own <- if (is.null(langs)) NULL else
+      tolower(as.character(langs$name[as.character(langs$code) == codes[i]]))
+    if (l %in% c(codes[i], IVT_LANG_ALIAS[[codes[i]]], own[!is.na(own)]))
+      return(IVT_LANG_SLOTS[i])
+  }
+  if (identical(codes, IVT_LANG_SLOTS))
+    cli::cli_abort(c(
+      "Unknown {.arg language} value {.val {language}}.",
+      i = 'Use {.val en} / {.val eng} for English or {.val fr} / {.val fra} for French.'))
   cli::cli_abort(c(
     "Unknown {.arg language} value {.val {language}}.",
-    i = 'Use {.val en} / {.val eng} for English or {.val fr} / {.val fra} for French.'))
+    i = "This table declares {.val {codes}}."))
 }
 
 # Label a decoded cell table (any family): geography by name and/or uid, each data

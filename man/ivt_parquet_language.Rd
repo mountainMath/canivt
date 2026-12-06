@@ -10,12 +10,12 @@ ivt_parquet_language(x)
 \item{x}{A \code{.parquet} path, an Arrow dataset or a dplyr-on-Arrow query.}
 }
 \value{
-\code{"en"} or \code{"fr"}.
+The language code, e.g. \code{"en"} or \code{"fr"}.
 }
 \description{
-Reads the language marker (\verb{_en} / \verb{_fr} before \code{.parquet})
-\code{\link[=ivt_write_parquet]{ivt_write_parquet()}} and \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} put in the file name; \code{"en"}
-when there is none.
+Reads the language marker (\verb{_en} / \verb{_fr}, or another declared language's
+code such as \verb{_es}, before \code{.parquet}) \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} and
+\code{\link[=get_statcan_ivt]{get_statcan_ivt()}} put in the file name; \code{"en"} when there is none.
 }
 \examples{
 ivt_parquet_language("98-10-0044_fr.parquet")

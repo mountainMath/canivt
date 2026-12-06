@@ -51,7 +51,7 @@ byte range                 size     contents
                                      Sujets/Corrections/Renvois labels).
 3,182      .. 35,949       ~32 KB ✗ zeroed released block (see the free list, below).
 35,950     .. 162,750      127 KB → page directory: 15,851 × 8-byte records
-                                     [u32 page_offset][u16 size][u16 size].
+                                     [u32 page_offset][u16 used][u16 allocated].
 167,038    .. 124,562,k    119 MB → value pages (one per directory record; physically
                                      UNSORTED — directory[1]=Canada is at 554,596 while
                                      the lowest page sits at 167,038). Each page:
@@ -326,8 +326,10 @@ empty with a warning.
 ### One nesting, two address spaces
 
 Slot 1 of the slot table is the page directory: `n` 8-byte entries
-`[u32 offset][u16 size][u16 size]`, the two sizes equal, an unwritten entry
-zero. There is **one layout** (`ivt_layout()`, decode.R): every dimension is
+`[u32 offset][u16 used][u16 allocated]` (`used ≤ allocated`; equal on most
+files, apart by up to 6,736 bytes where a page was rewritten shorter), an
+unwritten entry zero. A written entry that does not validate is reported
+(`canivt_dir_entry_rejected`), never read as an absence. There is **one layout** (`ivt_layout()`, decode.R): every dimension is
 padded to `2^bits` — the coordinate width in its 82-byte record — and nested
 positionally, geography outermost, the data dimensions inside it in descriptor
 order, the last fastest. A page's presence record holds a fixed **2048 bits**,
@@ -394,7 +396,7 @@ Rules that follow, each of which was once a bug:
   `2·(b2 >> 4) + 2·(low nibble(b2) > 0)` bytes (`ivt_value_trailer()`).
   Derived on 98-10-0013, whose 22 pages carry 18 distinct `b2` values, each
   anchored byte-exact against the published CSV.
-- **`b3`** ∈ `08..0e` encodes the head block, `32·(b3 − 8)` bytes.
+- **`b3`** ∈ `08..0f` encodes the head block, `32·(b3 − 8)` bytes.
 - So `value run start = 4 + 256 + trailer(b2) + 32·(b3 − 8)`. Trailer and
   head are not padding: together they are one bitmap, the index of the status
   tail, read only under `missing = TRUE`.
@@ -1075,6 +1077,14 @@ which title block is the French one and which text blobs hold which
 language's identity and notes — nothing is paired by position or scored for
 its language. A title block no record names is reported as
 `metadata$title_undeclared`. Fields and corpus counts in `markers.md` §D.0a.
+The language id is the file's: 1 is English and 2 French on every Statistics
+Canada table, and the JODI oil tables declare 1 and 6, English and Spanish.
+The reader files a table's text under two slots — its first and second
+declared language — and names what it returns by the declared code
+(`lang.R`): `title_es`, `members_es`, `language = "es"`, with the languages
+themselves in `metadata$languages` (code, the file's own name for the
+language, id). An id the package has no code for is `l<id>`; a table
+declaring more than two languages is declined.
 The slot-2 blocks are records of the same storage: the view the table opens
 in (one 14-byte record per dimension: row, column or other, and its order),
 also §D.0a, not read.

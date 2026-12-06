@@ -23,7 +23,8 @@ carries (its \code{members} attribute or the Parquet's metadata).}
 \item{dim_names}{Name the data-dimension columns by slug (\code{"slug"},
 default) or by full dimension name (\code{"label"}), as in \code{\link[=ivt_tidy]{ivt_tidy()}}.}
 
-\item{language}{Language of the factor levels: \code{"en"} or \code{"fr"}. \code{NULL}
+\item{language}{Language of the factor levels: \code{"en"}, \code{"fr"} or the
+code of the table's own second language (see \code{\link[=ivt_tidy]{ivt_tidy()}}). \code{NULL}
 (default) is \code{"en"} for an \code{ivt} object and the language the Parquet was
 written in otherwise (\code{\link[=ivt_parquet_language]{ivt_parquet_language()}}).}
 

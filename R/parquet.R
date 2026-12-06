@@ -145,7 +145,7 @@ ivt_parquet_geo <- function(meta, language = "en") {
 # compact id table, which is ids already and is written as it is.
 ivt_parquet_table <- function(x, labels = TRUE, dim_names = "slug",
                               language = "en", geo = NULL) {
-  td <- ivt_tidy(x, labels = labels, dim_names = dim_names, language = language)
+  td <- ivt_tidy_impl(x, labels = labels, dim_names = dim_names, language = language)
   if (!isTRUE(labels)) return(td)
   cells <- x$cells
   tail_cols <- intersect(c("value", "symbol", "status"), names(td))
@@ -211,6 +211,9 @@ ivt_to_json <- function(x) {
 }
 
 # The key-value metadata of the Parquet file: a named list of JSON strings.
+# `x`'s metadata and `language` are under the language slots (lang.R); every
+# entry is written under the DECLARED languages (`title_es`, `label_es`,
+# `language = "es"`), which `table$languages` lists.
 ivt_parquet_kv <- function(x, labels = TRUE, dim_names = "slug", language = "en",
                            source = NULL, geo = NULL) {
   if (!requireNamespace("jsonlite", quietly = TRUE))
@@ -227,7 +230,8 @@ ivt_parquet_kv <- function(x, labels = TRUE, dim_names = "slug", language = "en"
   else outnames
   geo_id <- if (!has_geo) NULL else if (isTRUE(labels)) "geo_id" else "geo"
 
-  mem <- ivt_members(x, dim_names = dim_names, language = language)
+  mem <- ivt_members_impl(x, dim_names = dim_names, language = language)
+  dl <- function(v) ivt_lang_declare(v, meta$languages)
   data_dims <- Filter(function(d) !isTRUE(d$is_geography), meta$dimensions)
   k_data <- 0L
   dims <- lapply(seq_along(meta$dimensions), function(k) {
@@ -278,9 +282,9 @@ ivt_parquet_kv <- function(x, labels = TRUE, dim_names = "slug", language = "en"
       coordinate = c(geo_id, idn),
       value = tail_cols))
   c(ivt_parquet_conventional(meta, dims, head$columns, language, head$source),
-    list(canivt = ivt_to_json(head),
-       canivt_dimensions = ivt_to_json(dims),
-       canivt_footnotes = ivt_to_json(lapply(meta$footnotes, function(r) {
+    list(canivt = ivt_to_json(dl(head)),
+       canivt_dimensions = ivt_to_json(dl(dims)),
+       canivt_footnotes = ivt_to_json(lapply(dl(meta$footnotes), function(r) {
          # always an array, however many members a note refers to
          if (is.list(r) && !is.null(r$member_refs)) r$member_refs <- I(r$member_refs)
          r
@@ -346,7 +350,11 @@ ivt_parquet_conventional <- function(meta, dims, cols, language, source) {
   }
   out$languages <- I(unique(c(language, if (has_fr || identical(language, "fr"))
     c("en", "fr"))))
-  if (length(columns)) out$columns <- columns
+  # named by the declared languages (lang.R); the keys of `columns` are column
+  # names and stay as they are
+  dl <- function(v) ivt_lang_declare(v, meta$languages)
+  out <- dl(out)
+  if (length(columns)) out$columns <- lapply(columns, dl)
   if (length(cols$coordinate)) out$primary_key <- I(cols$coordinate)
   out <- out[!vapply(out, is.null, NA)]
   lapply(out, ivt_kv_entry)
@@ -484,6 +492,8 @@ ivt_text_table <- function(cols, width, indent = "  ") {
 #' @export
 format.ivt_parquet_metadata <- function(x, width = getOption("width"), ...) {
   x <- unclass(x)
+  second <- ivt_lang_codes(x$table$languages)[2L]
+  x <- ivt_lang_slots(x, x$table$languages)
   tb <- x$table
   one <- function(v) if (length(v) && !is.na(v[[1]])) as.character(v[[1]]) else NULL
   lines <- paste0("<canivt Parquet metadata",
@@ -503,13 +513,14 @@ format.ivt_parquet_metadata <- function(x, width = getOption("width"), ...) {
     contents    = paste0(
       if (isTRUE(x$complete)) "the published table (zeros and flagged cells written out)"
       else "the stored cells only",
-      "; ", if (isTRUE(x$labels)) paste0("labels in ", one(x$language)) else "ids only, no labels",
+      "; ", if (isTRUE(x$labels)) paste0("labels in ", ivt_lang_code(one(x$language), tb$languages)) else "ids only, no labels",
       "; columns named by ", one(x$dim_names)),
     decimals    = one(tb$decimals),
     period      = if (length(tb$reference_period)) paste(
       vapply(tb$reference_period, function(v) paste(format(v), collapse = " "), ""),
       collapse = " / "))
   facts <- Filter(Negate(is.null), facts)
+  names(facts)[names(facts) == "title (fr)"] <- paste0("title (", second, ")")
   # wrapped, not cut: the title is what the reader came for
   key <- max(nchar(names(facts))) + 2L
   for (k in names(facts)) {
@@ -610,6 +621,9 @@ ivt_json_records <- function(x) {
 ivt_members_from_parquet <- function(path) {
   m <- tryCatch(ivt_parquet_metadata(path), error = function(e) NULL)
   if (is.null(m)) return(NULL)
+  # the file names its text by the languages it declares; work under the slots
+  langs <- m$table$languages
+  m <- ivt_lang_slots(unclass(m), langs)
   parts <- lapply(m$dimensions, function(d) {
     if (is.null(d$members) || isTRUE(d$is_geography)) return(NULL)
     col <- if (is.null(d$column)) d$id_column else d$column
@@ -635,7 +649,7 @@ ivt_members_from_parquet <- function(path) {
   out <- tibble::as_tibble(do.call(rbind, parts))
   for (c in c("member_id", "ordinal", "depth", "parent_id", "decimals", "sort", "order"))
     out[[c]] <- as.integer(out[[c]])
-  out
+  ivt_lang_declare(out, langs)
 }
 
 #' StatCan's coordinate of each row

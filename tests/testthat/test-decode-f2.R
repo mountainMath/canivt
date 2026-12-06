@@ -811,7 +811,7 @@ test_that("directory entries with unrecognised page markers are skipped LOUDLY",
   }
   expect_false(is.na(off))
   doctored <- raw
-  doctored[off + 4L] <- as.raw(0x0f)
+  doctored[off + 4L] <- as.raw(0x10)       # one past the head codes (08..0f)
   expect_warning(cells2 <- ivt_decode(doctored), class = "canivt_skipped_pages")
   expect_lt(nrow(cells2), nrow(cells))
   withr::local_options(canivt.strict = TRUE)

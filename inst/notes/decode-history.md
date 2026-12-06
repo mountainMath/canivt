@@ -3441,3 +3441,43 @@ labels by `geo_name` + `geo_level`; the default keeps the DGUID key.
 **1991 `1003011`** is the same family-2 container with int16/int32 values and an
 inline-code codebook; its sparse presence uses the **same byte-pair-swap** (verified
 against the scraped GIDs). Wiring it into `read_ivt()` is the remaining family-2 task.
+
+## The first files from outside the corpus (2026-12-06)
+
+Two sources were tried to see whether the reader is a reader of the format or
+of Statistics Canada's files: the JODI world oil database (two tables,
+English / Spanish — the only non-StatCan `.ivt` found in the open) and the
+126 `.ivt` resources of Alberta's open-data portal (all StatCan-derived,
+many subsetted and re-saved). The declared reads held: dimensions, members,
+the monthly time axis, descriptions and JODI's own status legend came through
+with no warning. What failed were three numeric limits fitted to files that
+were written once and never edited, and one naming assumption.
+
+- **The entry is `[used][allocated]`, and 256 was not a property of the
+  format.** `ivt_dir_entry()` required the two u16s to agree to within 256
+  bytes. A page rewritten shorter keeps its block (264 bytes used of 6,976),
+  so the entry failed — and a failed entry was indistinguishable from an
+  unwritten one, which is an absence. Two files decoded "cleanly" and short
+  (56,155 of 59,727; 11,026 of 11,064). The fix is the rule the block
+  directories already had (`used ≤ allocated`), and the lesson is the second
+  half: **a rejected WRITTEN entry is not an absence**, and is now counted
+  (`canivt_dir_entry_rejected`).
+- **`b3 = 0x0f`.** The head is a run of 32-byte blocks; the set was the
+  observed span, and JODI's int16 pages need one more.
+- **The pre-flight's windows.** It validated pages among the first 4,096
+  entry slots and searched for the top entry within 65,535 of the last. A
+  subset whose leading outer members were deleted opens with 8,192 unwritten
+  entries; a nine-dimension table strides 131,072. Both are now walks over
+  the written entries (the "search window is unchanged" note above, under
+  the overflow fix, is superseded).
+- **The second language is declared.** The language table's id was read as
+  "1 English, 2 French" because nothing else occurred. JODI declares 1 and 6.
+  The readers keep two slots; what is returned is named by the declared code
+  (`lang.R`), with the file's own word for each language in
+  `metadata$languages$name` — the name of the dictionary column its name
+  record points at ("English", "Español"; "English Desc" / "Desc Français"
+  on a census table).
+
+Per-table records are in `coverage.md`, "Files from outside the corpus".
+The other 119 Alberta files were decoded once in the survey and are not in
+the corpus.

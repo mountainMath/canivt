@@ -152,14 +152,29 @@ ivt_f2_title_blocks_impl <- function(raw) {
 # language: four single-language extracts still list a second title block, and
 # one survey file a superseded French copy.
 #
-# A data frame (language = "en" / "fr", title, text, text2 -- 0-based entry
-# numbers, NA for none), one row per record, or NULL when the entry is not such
-# a block, does not unpack on an exact fit, names a language twice or one this
-# reader does not know, or addresses an entry the directory does not hold. There is no second
-# reader behind a NULL: such a file reports no declared title or identity.
+# The language word is an id of the writer's, not a name: 1 is English and 2
+# French on every StatCan file, 6 Spanish on the JODI oil tables (whose label
+# columns are named "English" / "Espa\u00f1ol"). `IVT_LANG_IDS` holds the ids seen;
+# any other is reported as `l<id>` -- the file says there is such a language
+# and which blocks are its, and the reader does not guess what it is called
+# (the name of its label column, `ivt_f2_language_names()`, is the file's own
+# word for it).
+#
+# A data frame, one row per record:
+#   language  the SLOT the readers file this language's text under, "en" or
+#             "fr" -- by id where the table holds only English / French, else
+#             by record position (first record "en", second "fr"). The slots
+#             are internal names for "first" and "second" language; what the
+#             user sees is named by `code` (lang.R)
+#   id, code  the declared id and its language code
+#   title, text, text2   0-based entry numbers, NA for none
+# or NULL when the entry is not such a block, does not unpack on an exact fit,
+# names a language twice, holds more than two records (the name records hold
+# two at most) or addresses an entry the directory does not hold. There is no
+# second reader behind a NULL: such a file reports no declared title or identity.
 IVT_MASTER_LANGS <- 7L        # 0-based master-directory entry
 IVT_LANGREC_BYTES <- 32L
-IVT_LANG_IDS <- c(en = 1, fr = 2)
+IVT_LANG_IDS <- c(en = 1, fr = 2, es = 6)
 
 ivt_f2_languages <- function(raw)
   ivt_memo(raw, "languages", function() ivt_f2_languages_impl(raw))
@@ -176,13 +191,17 @@ ivt_f2_languages_impl <- function(raw) {
     return(NULL)
   u32 <- function(i) colSums(b$m[i + 0:3, , drop = FALSE] * 256^(0:3))
   lang <- u32(1L); title <- u32(5L); text <- u32(9L); text2 <- u32(13L)
-  if (anyDuplicated(lang) || !all(lang %in% IVT_LANG_IDS)) return(NULL)
+  if (anyDuplicated(lang) || any(lang < 1) || length(lang) > 2L) return(NULL)
   # an entry number must address a WRITTEN entry of this directory, except the
   # texts, which may name an entry the file left unwritten (no notes)
   if (any(c(title, text, text2) >= nrow(md)) || any(md[title + 1L, "off"] == 0))
     return(NULL)
   none <- function(e) { e[e == 0] <- NA; as.integer(e) }
-  data.frame(language = names(IVT_LANG_IDS)[match(lang, IVT_LANG_IDS)],
+  code <- names(IVT_LANG_IDS)[match(lang, IVT_LANG_IDS)]
+  code[is.na(code)] <- paste0("l", lang[is.na(code)])
+  data.frame(language = if (all(code %in% IVT_LANG_SLOTS)) code
+                        else IVT_LANG_SLOTS[seq_along(code)],
+             id = as.integer(lang), code = code,
              title = as.integer(title), text = none(text), text2 = none(text2),
              stringsAsFactors = FALSE)
 }

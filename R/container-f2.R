@@ -1,7 +1,7 @@
 # The page directory's entries and the page-marker byte model.
 #
 # The page directory (`ivt_page_dir()`, slots.R) is one table of 8-byte records
-# `[u32 page_offset][u16 size][u16 size]`; a page is
+# `[u32 page_offset][u16 used][u16 allocated]`; a page is
 # `[4-byte marker][presence record][index][value run][cell-status tail]`
 # (decode.R, status.R). Which entry holds which coordinates is the layout's
 # business (`ivt_layout()`), never a fixed geographies-per-page.
@@ -33,7 +33,10 @@
 IVT_MARKER_WIDTHS <- c(2L, 4L, 8L)
 ivt_f2_marker_b0 <- as.integer(outer(IVT_MARKER_WIDTHS, c(0x80L, 0xa0L), "+"))
 ivt_f2_marker_b0_dense <- IVT_MARKER_WIDTHS
-ivt_f2_marker_b3 <- c(0x08L, 0x09L, 0x0aL, 0x0bL, 0x0cL, 0x0dL, 0x0eL)
+# The head is a contiguous run of 32-byte blocks, so this is the observed span:
+# `0x0f` (224 bytes) is the JODI oil tables' int16 pages, whose status tail
+# needs that many index bits (ivt-format.md, "The cell-status block").
+ivt_f2_marker_b3 <- 0x08L:0x0fL
 # Whole-marker test at a 0-based page offset.
 ivt_f2_is_marker <- function(raw, off) {
   b0 <- as.integer(raw[off + 1L])
@@ -48,31 +51,35 @@ ivt_f2_is_marker <- function(raw, off) {
 # former hard-coded six-marker trailer table lived here; the formula reproduces
 # it exactly.
 
-# Read + validate the 8-byte directory entry at 0-based offset `o`:
-# `[u32 off][u16 size][u16 size]`, the two sizes agreeing and positive, the
-# offset in range. THE entry shape shared by the page directory, the
-# per-dimension block directories and the master directory. Returns
-# list(off, size, marker) -- `marker` telling whether `off` points at a page
-# marker, which callers that must distinguish "invalid entry" from "valid
-# entry at an undecodable page" (`ivt_decode()`'s loud skip) check separately
-# -- or NULL when the entry does not validate.
+# Read + validate the 8-byte page-directory entry at 0-based offset `o`:
+# `[u32 off][u16 used][u16 allocated]`, both sizes positive, used <= allocated,
+# the offset in range. Returns list(off, size, marker) -- `size` the USED size
+# (the extent the decoder checks a page against), `marker` telling whether
+# `off` points at a page marker, which callers that must distinguish "invalid
+# entry" from "valid entry at an undecodable page" (`ivt_decode()`'s loud skip)
+# check separately -- or NULL when the entry does not validate.
+#
+# The two sizes are equal on most files (the writer allocates what it uses),
+# which is why they were long read as "[size][size], agreeing". They are the
+# same `[used][allocated]` pair as every other directory's entries
+# (`ivt_slot_dir()`): the `02` generation, the UCR survey crosstabs (16-32 bytes
+# of slack) and the Business Register establishment counts (up to 6,736 bytes --
+# a page rewritten shorter keeps its block) all write used < allocated. A bound
+# on the slack (256 bytes until 2026-12-06) dropped every page past it WITHOUT A
+# WORD: an entry that failed here read as an unwritten one. Only used >
+# allocated is not an entry, and the decode walk reports a written entry that
+# fails (`ivt_dir_entry_written()`, `canivt_dir_entry_rejected`).
 ivt_dir_entry <- function(raw, o, n = length(raw)) {
   if (o + 8L > n) return(NULL)
   off <- rd_u32(raw, o)
   s1 <- rd_u16(raw, o + 4L); s2 <- rd_u16(raw, o + 6L)
   if (is.na(off) || s1 <= 0L || s2 <= 0L || off < 1L || off + 4L > n) return(NULL)
-  # The two u16 sizes normally AGREE (used == allocated). The older `02 00 20 00`
-  # survey generation (file byte 0 == 0x02) writes them as [used][allocated] with
-  # used <= allocated (e.g. tb111996's single dense page: 1508 used, 1716
-  # allocated), so accept the pair there and take the USED size (the smaller --
-  # the exact-fit extent the decoder checks against). Some `04`-gen survey
-  # crosstabs pad the allocation per page too: the UCR crime lineage
-  # (table_5_c-ivt-2008) stores every data page with a small 16-byte-aligned
-  # allocation slack (16-32 bytes over the used size). Accept used <= allocated
-  # there as well, but bound the slack so a coincidental [x][y] pair cannot pass
-  # as a directory record (the strict `04` families keep s1 == s2, so this only
-  # engages where a real page carries padding).
-  is02 <- as.integer(raw[1L]) == 0x02L
-  if (s1 != s2 && !is02 && abs(s1 - s2) > 256L) return(NULL)
-  list(off = off, size = min(s1, s2), marker = ivt_f2_is_marker(raw, off))
+  if (s1 > s2) return(NULL)
+  list(off = off, size = s1, marker = ivt_f2_is_marker(raw, off))
 }
+
+# Is the entry at `o` WRITTEN -- any of its eight bytes non-zero? An unwritten
+# entry is an absence (a window the file holds no page for); a written one that
+# `ivt_dir_entry()` rejects is a page the reader cannot reach, and is counted.
+ivt_dir_entry_written <- function(raw, o, n = length(raw))
+  o + 8L <= n && any(raw[o + 1:8] != as.raw(0L))

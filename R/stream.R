@@ -61,8 +61,13 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
     cli::cli_abort("Unsupported or unrecognised IVT format in {.path {file}}.")
   lay <- ivt_layout(raw)
   meta <- ivt_f2_metadata(raw)
+  # the metadata and `language` under the language slots from here on; the
+  # file name carries the declared code (lang.R)
+  langs <- meta$languages
+  language <- ivt_norm_lang(language, langs)
+  meta <- ivt_lang_slots(meta, langs)
   if (is.null(path))
-    path <- ivt_data_cache_file(meta, paste0("_", language,
+    path <- ivt_data_cache_file(meta, paste0("_", ivt_lang_code(language, langs),
                                              if (format == "parquet") ".parquet"
                                              else ".csv"))
   if (format == "csv") path <- ivt_csv_path(path, compress)
@@ -92,8 +97,8 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
     x <- ivt_chunk_ivt(raw, lay, meta, family, file, plan[[i]])
     td <- if (pq) ivt_parquet_table(x, labels = labels, dim_names = dim_names,
                                     language = language, geo = geo)
-          else ivt_tidy(x, labels = labels, dim_names = dim_names,
-                        language = language)
+          else ivt_tidy_impl(x, labels = labels, dim_names = dim_names,
+                             language = language)
     nrows <- nrows + nrow(td)
     ivt_sink_write(sink, td,
                    kv = if (pq && i == 1L)
@@ -104,7 +109,8 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
     # which is simply the first `ivt` object in hand (`ivt_members()` reads the
     # metadata, and takes the data-column names from `cells`).
     if (i == 1L && isTRUE(members) && format == "parquet") {
-      mem <- ivt_members(x, dim_names = dim_names, language = language)
+      mem <- ivt_lang_declare(
+        ivt_members_impl(x, dim_names = dim_names, language = language), langs)
       if (nrow(mem)) arrow::write_parquet(mem, ivt_members_path(path))
     }
     # The sidecar is written even when no chunk flags a cell: an empty one says
@@ -115,9 +121,9 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
       if (is.null(msink))
         msink <- ivt_sink_open(ivt_stream_missing_path(path, format), format,
                                ...)
-      ivt_sink_write(msink, ivt_tidy_missing(x, labels = labels,
-                                             dim_names = dim_names,
-                                             language = language))
+      ivt_sink_write(msink, ivt_tidy_missing_impl(x, labels = labels,
+                                                  dim_names = dim_names,
+                                                  language = language))
     }
     rm(x, td); gc(verbose = FALSE)
   }

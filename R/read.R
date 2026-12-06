@@ -96,6 +96,11 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 #'   * `product_id`, `title_en`, `title_fr` (`NA` for a table in one
 #'     language), `universe`, and `title_undeclared` (titles the file assigns
 #'     no language);
+#'   * `languages` -- the languages the file declares: `code`, the file's own
+#'     `name` for the language, and its `id` in the file. Every `_fr` name
+#'     here and in the functions that take the result is the SECOND declared
+#'     language: for a table in English and Spanish it is `title_es`,
+#'     `members_es`, `level_es`, and `language = "es"` selects it;
 #'   * `dimensions` -- per dimension its name and its members' labels in both
 #'     languages and, where declared, its definition (`text` / `text_fr`),
 #'     per-member `description`, `decimals` and `sort`, further text columns
@@ -176,6 +181,9 @@ read_ivt <- function(path, missing = FALSE, complete = TRUE,
           else cells$geo
     meta$geographies$has_data <- tabulate(gv, nbins = n_geo) > 0L
   }
+  # the status legend is named by the declared languages, like the metadata
+  cells <- ivt_lang_legend(cells, meta$languages)
+  if (!is.null(miss)) miss <- ivt_lang_legend(miss, meta$languages)
   out <- list(cells = cells, metadata = meta, path = path, family = family)
   if (isTRUE(missing)) out$missing <- miss
   # The table-level reading of the status tails, whenever they were read: which
@@ -225,6 +233,8 @@ ivt_metadata <- function(path) {
 #' @export
 format.ivt_metadata <- function(x, width = getOption("width"), max_members = 4L, ...) {
   x <- unclass(x)
+  second <- ivt_lang_codes(x$languages)[2L]
+  x <- ivt_lang_slots(x, x$languages)
   one <- function(v) if (length(v) && !is.na(v[[1]]) && nzchar(as.character(v[[1]])))
     as.character(v[[1]]) else NULL
   lines <- paste0("<IVT metadata", if (!is.null(one(x$product_id)))
@@ -245,6 +255,7 @@ format.ivt_metadata <- function(x, width = getOption("width"), max_members = 4L,
       format(prod(counts), big.mark = ",", scientific = FALSE),
       " cells in the published table"))
   facts <- Filter(Negate(is.null), facts)
+  names(facts)[names(facts) == "title (fr)"] <- paste0("title (", second, ")")
   key <- max(nchar(names(facts)), 0L) + 2L
   for (k in names(facts)) {
     txt <- strwrap(gsub("[[:space:]]+", " ", facts[[k]]), width = max(20L, width - key))
@@ -329,7 +340,11 @@ print.ivt_metadata <- function(x, ...) {
 #'   (`"label"`, e.g. `Age of primary household maintainer`).
 #'   [label_ivt_columns()] relabels slug columns afterwards.
 #' @param language Language of labels and label-derived column names: `"en"`
-#'   (default) or `"fr"`. English is used wherever the file has no French.
+#'   (default) or the table's second language -- `"fr"` on a Statistics
+#'   Canada table, otherwise the code in `metadata$languages` (`"es"`). The
+#'   file's own name for the language is accepted too. The first language is
+#'   used wherever the file has no second-language copy; a language the table
+#'   does not declare is an error.
 #' @param depth Add a `<column>_depth` column after each data-dimension
 #'   column: the member's depth in the hierarchy its label indentation
 #'   implies. Default `FALSE`.
@@ -349,7 +364,17 @@ ivt_tidy <- function(x, labels = TRUE, trim_labels = TRUE,
                      depth = FALSE, missing = FALSE) {
   stopifnot(inherits(x, "ivt"))
   dim_names <- match.arg(dim_names)
-  language <- ivt_norm_lang(language)
+  langs <- x$metadata$languages
+  ivt_lang_legend(
+    ivt_tidy_impl(ivt_slot_meta(x), labels, trim_labels, dim_names,
+                  ivt_norm_lang(language, langs), depth, missing), langs)
+}
+
+# `ivt_tidy()` on an object whose metadata is under the language slots, with
+# `language` a slot (lang.R) -- what the package's own callers use.
+ivt_tidy_impl <- function(x, labels = TRUE, trim_labels = TRUE,
+                          dim_names = "slug", language = "en",
+                          depth = FALSE, missing = FALSE) {
   # On the published table (`read_ivt(complete = TRUE)`) the missing cells are
   # already rows of `cells`, carrying `symbol`/`status`: `missing = TRUE` asks
   # for a shape it already has, so binding again would duplicate them.
@@ -398,11 +423,11 @@ ivt_tidy_status <- function(out, x, language) {
 # halves cannot drift apart.
 ivt_tidy_bind_missing <- function(x, labels, trim_labels, dim_names, language,
                                   depth) {
-  val <- ivt_tidy(x, labels = labels, trim_labels = trim_labels,
-                  dim_names = dim_names, language = language, depth = depth)
-  mis <- ivt_tidy_missing(x, labels = labels, trim_labels = trim_labels,
-                          dim_names = dim_names, language = language,
-                          depth = depth)
+  val <- ivt_tidy_impl(x, labels = labels, trim_labels = trim_labels,
+                       dim_names = dim_names, language = language, depth = depth)
+  mis <- ivt_tidy_missing_impl(x, labels = labels, trim_labels = trim_labels,
+                               dim_names = dim_names, language = language,
+                               depth = depth)
   val$symbol <- NA_character_
   val$status <- NA_character_
   mis$value <- NA_real_
@@ -431,7 +456,15 @@ ivt_tidy_missing <- function(x, labels = TRUE, trim_labels = TRUE,
                              depth = FALSE) {
   stopifnot(inherits(x, "ivt"))
   dim_names <- match.arg(dim_names)
-  language <- ivt_norm_lang(language)
+  langs <- x$metadata$languages
+  ivt_lang_legend(
+    ivt_tidy_missing_impl(ivt_slot_meta(x), labels, trim_labels, dim_names,
+                          ivt_norm_lang(language, langs), depth), langs)
+}
+
+ivt_tidy_missing_impl <- function(x, labels = TRUE, trim_labels = TRUE,
+                                  dim_names = "slug", language = "en",
+                                  depth = FALSE) {
   miss <- x$missing
   if (is.null(miss)) {
     cli::cli_abort(c(
@@ -447,7 +480,7 @@ ivt_tidy_missing <- function(x, labels = TRUE, trim_labels = TRUE,
   y <- x
   y$cells <- miss[setdiff(names(miss), status_cols)]
   y$cells$value <- NA_real_
-  out <- ivt_tidy(y, labels = labels, trim_labels = trim_labels,
+  out <- ivt_tidy_impl(y, labels = labels, trim_labels = trim_labels,
                   dim_names = dim_names, language = language, depth = depth)
   out$value <- NULL
   for (nm in status_cols) out[[nm]] <- miss[[nm]]
@@ -493,7 +526,7 @@ ivt_tidy_add_depth <- function(cells, out_names, meta, language) {
 
 #' @export
 print.ivt <- function(x, ...) {
-  m <- x$metadata
+  m <- ivt_lang_slots(x$metadata, x$metadata$languages)
   cli::cli_h1("IVT table {m$product_id}")
   cli::cli_text(m$title_en)
   cli::cli_text("{nrow(x$cells)} cells | {m$n_geographies} geographies | {length(m$dimensions)} dimensions | {length(m$footnotes)} footnotes")

@@ -183,7 +183,7 @@ decoded (see below).
   ordinals are the identity.
 - [x] **Page-marker bytes `b2`/`b3` as size fields**: `b2` → the pad/`0xFF`
   trailer (`2·(b2>>4) + 2·(lo>0)`, 0 when `b2==0`), `b3` → an auxiliary head block
-  of `32·(b3−8)` bytes (`b3 ∈ {08..0e}`); value run starts at
+  of `32·(b3−8)` bytes (`b3 ∈ {08..0f}`); value run starts at
   `4 + presence_len + trailer + head` (`ivt_value_trailer()`).
 
 ## [x] The descriptor and the title are records, not text (2026-11-10)
@@ -452,6 +452,23 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
 
 ## [ ] Open gaps
 
+- [ ] **A NAICS dimension can be read as the geography** (found 2026-12-06,
+  not fixed). `AB_est_esr_canada_2016` (a Business Register extract: region
+  × NAICS × employment size) has a one-member regional dimension with plain
+  labels and a NAICS dimension labelled `"111110 - Soybean farming"` whose
+  code token equals the member's declared `Code`. That is the
+  combined-label evidence `ivt_f2_dim_geo_declared()` accepts, so the 925
+  industries are reported as `metadata$geographies` and their column is
+  `geo`. The cells are right; the name is wrong. The rule cannot tell a
+  classification code from a geographic one — nothing in the dictionary
+  does — so tightening it is a decision about the 63 tables where the same
+  evidence is correct, not a bug fix. Frozen as it reads today in
+  `geo-snapshot.csv`.
+- [ ] **More than two languages.** The readers hold two language slots
+  (`lang.R`); a language table with a third record is declined. No file
+  seen declares one. The Parquet geography translation columns are likewise
+  only exercised on English / French tables — neither Spanish table
+  declares a geography.
 - [x] **The `0xa` status array's reason codes `≥ 4`** — CLOSED 2026-07-27, the
   same day the gap was narrowed to it, and **not** by the published ground truth
   it was thought to be blocked on. **The codes are numbered by the FILE**: header
@@ -599,7 +616,7 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   declares its members and slots, and its label columns are read at those slots
   (`fields.R`). `R/suba.R` and `canivt_suba` / `canivt_suba_labels` are gone;
   all eight files are strict-clean.
-- [x] The remaining **UNSUPPORTED** files — none: all 194 ledger rows are
+- [x] The remaining **UNSUPPORTED** files — none: all 203 ledger rows are
   `supported = TRUE` (what the gate once refused is in
   [`decode-history.md`](decode-history.md)).
 
@@ -615,7 +632,7 @@ every supported table:
   like per-width constants because b2 never varied within a marker family before
   0013. Unknown width codes / high nibbles abort (`canivt_unknown_marker`).
 - **b3 head formula** — `32·(b3 − 8)` bytes before the value run,
-  `b3 ∈ {08..0e}`. Generalises the former "+32 on `0xa2` pages" constant and
+  `b3 ∈ {08..0f}`. Generalises the former "+32 on `0xa2` pages" constant and
   is what unlocked the 2006 vintage (b3 = 0a/0c, 64/128-byte heads). The head is a
   contiguous run of 32-byte blocks, so the set is the observed *span*: `0b/0d/0e`
   were added for the SLID-era income lineage (2026-07-25), where the head grows
@@ -634,7 +651,9 @@ every supported table:
   over-walked sparse directory; that over-walk was a wrong member count, no
   corpus directory produces one any more, and the screen was deleted
   2026-12-04.
-- **Pre-flight** (`ivt_page_preflight()`) applies the above to the first pages plus
+- **Pre-flight** (`ivt_page_preflight()`) applies the above to the first WRITTEN
+  entries' pages (`ivt_dir_written()` — not the first 4,096 entry slots, which a
+  subset table can leave wholly unwritten) plus
   a **capacity rule** (presence bits ≤ the page's real cell count) and a **span
   rule** (the highest valid directory entry must sit in the outer dimension's
   upper half), and is part of `ivt_f2_decodable()` — so same-signature containers
@@ -901,6 +920,8 @@ each lineage (narrative + validation records in
 | commuting flows (99-012-X2011032, 98-400-X2016325/391/327, 2021) | three encodings — `0x0f` packed, residence×work crosstab, single-dim `"origin / dest"` labels; flow = TWO geographies (POR/POW) |
 | CMHC movers (2016 Table 1/2/3) | ordinary containers once the descriptor walk generalised |
 | Canadian Business Patterns (Dec07DA … December 2015) | descriptor signature ending `80 ff`; geo record with no `01` separator, position varies by year; bare 8-digit DA GEOUIDs |
+| JODI world oil database (`JODI_World_Primary` / `_Secondary`) — not a Statistics Canada product | `b3 = 0x0f` head code; language id 6 (Spanish) as the second declared language |
+| Alberta open-data extracts of the Business Register and the LFS (`AB_*`, seven files) | page-directory entries with any `used ≤ allocated`; pre-flight over written entries |
 | `02 00 20 00` survey generation (Health Statistics 1999, Agriculture/Small Area Business 1996, tb-series — 23 files, strict-clean) | `ivt_f2_descriptor_02()` rebuilds the descriptor from the codebook; the `08 00` time-series member table (slot flags + u24 dates, epoch 0000-03-01); slot-aware layout; NO geography dimension |
 | no-descriptor-block surveys (LFHR Table-051, justice h2530002, UCR table_5_c/6_c) | `ivt_f2_descriptor_from_slots()` synthesises the descriptor from the `@824` slot table |
 | LFHR long series (Table-023) | u16 `alloc` read + the declared slot allocation rule (see below); `0x20` post-bitmap dense-array marker → Hours = 10 |
@@ -1765,3 +1786,37 @@ the file backs, and are quiet now. **193 of 194 strict-clean.**
   value for value, and Total equals the sum of the 77 industries on all 154
   groups without them — but nothing in the file says so, so they are dropped
   and counted.
+
+## Files from outside the corpus: three limits and a language (2026-12-06)
+
+The first tables not written by Statistics Canada (JODI's world oil database,
+English / Spanish) and seven Statistics Canada extracts republished on
+Alberta's open-data portal, most of them cut down and saved again in the
+Beyond 20/20 browser. Nine ledger rows; **201 of 203 strict-clean** (the new
+exception is `AB_lfs_employees_2016`: two member descriptions in a note
+column whose language no record declares, `canivt_description_language`).
+The 194 earlier rows are unchanged in all four fixtures.
+
+| what the corpus never showed | tables | now |
+|---|---|---|
+| a page-directory entry with more than 256 bytes between used and allocated size (a page rewritten shorter keeps its block; up to 6,736 bytes) — read as an UNWRITTEN entry, so the page's cells vanished with no warning | `AB_dec2018_est_csd` (1,766 entries), `AB_dec17_canprov_est` (28), `AB_est_5csds` (106), `AB_est_esr_canada_2016` (2) | any `used ≤ allocated` is an entry; a written entry that still fails is counted and reported, `canivt_dir_entry_rejected` (0 corpus-wide) |
+| head code `b3 = 0x0f` (224-byte index) | the two JODI tables (1,006 and 1,226 pages) — skipped loudly before | in `ivt_f2_marker_b3`; every one of the 19,500 status pages reads, 0 unreadable |
+| a page directory that OPENS with thousands of unwritten entries (first written entry at 8,192) — the pre-flight sampled the first 4,096 slots and refused | `AB_dec2018_est_csd` | the pre-flight samples written entries |
+| an outer stride above 65,536 — the span check walked back at most 65,535 entries from the top and refused | `AB_lfs_employees_2016` (nine dimensions, directory of 1,048,576) | the walk is over written entries, unbounded |
+| a language id other than 1 / 2 | the two JODI tables (1 and 6: English, Spanish) — Spanish text was reported under `_fr` names | `metadata$languages`; names and the `language` argument follow the declared code (`_es`) |
+
+Validation, with no published CSV for the Alberta extracts:
+
+- **JODI** against JODI's own yearly CSVs: for 2015, 77,900 (primary) and
+  294,407 (secondary) values compared, every difference in Peru; for 2024 the
+  differences sit in five countries. The CSVs are a year older than the
+  `.ivt`, so these read as revisions. Every `x` and `..` cell agrees.
+- **`AB_dec2018_est_csd`**: 126,816 stored cells (77,563 before); the size
+  ranges sum to their total on 45,178 of 45,178 coordinates.
+  `AB_dec17_canprov_est`: 59,727 (56,155 before, silently).
+  `AB_est_esr_canada_2016`: 11,064 (11,026 before, silently).
+  `AB_Jun15_Est_CSD_NAICS6`: totals reconcile on 852,227 of 852,227.
+- `canivt_status_unreadable` under `missing = TRUE` on the six Business
+  Register extracts is the existing report for pages with no status tail
+  (`no_tail_pages` in the status ledger), as on the Canadian Business
+  Patterns tables.

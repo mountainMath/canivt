@@ -131,11 +131,12 @@ The 4-byte header opening every data page. **Byte 1 is always `0x01`.**
     masked ⇒ genuine zero, unmasked ⇒ missing), `0xa` → self-describing status
     array. Correlation is exact over the sampled corpus.
 - **`b3` — auxiliary head block** (`ivt_f2_marker_b3`): head length = `32·(b3−8)`,
-  `b3 ∈ {0x08 … 0x0e}`. On `0x8` pages the head is not auxiliary at all — it is
+  `b3 ∈ {0x08 … 0x0f}`. On `0x8` pages the head is not auxiliary at all — it is
   part of the tail's **index bitmap** (§C.2), so `b3` is in effect an index-size
   code: a page needs a bigger index exactly when it has more tail words to
   address. The head is a *contiguous run of
   32-byte blocks*, so the set is the observed span, not a sparse enumeration:
+  `0x0f` (224 bytes) is the JODI oil tables' int16 pages (2026-12-06);
   `0x0b`/`0x0d`/`0x0e` were added for the SP3/RHUXA9 income lineage, where the
   head grows with the geography dimension's slot allocation. Those pages carry
   allocation slack, so the size equation only bounds them (`≤`); the head length
@@ -259,10 +260,11 @@ the loud fallback for a file with no records block.
 **The language table** (master-directory entries 6–8). Entry 6 is
 `04 01 02 00` + two u32, always `7, 8`: an index naming the next two entries.
 Entry 7 is `81 02 <n> 00 20 00`, one 32-byte record per language (all 193
-unpack on an exact fit):
+unpack on an exact fit; at most two records — a third is declined):
 
 ```
- 0– 3  u32  language: 1 (English), 2 (French)
+ 0– 3  u32  language id: 1 (English), 2 (French), 6 (Spanish — the JODI
+            oil tables, the one non-StatCan source measured)
  4– 7  u32  master-directory entry of that language's title block
  8–11  u32  master-directory entry of its notes / identity text (`01 01`)
 12–15  u32  master-directory entry of a second text, or 0
@@ -754,15 +756,23 @@ rather than filling it. Recognizer `ivt_f2_status_legend()`.
 
 ## I. Directory entry shape (8 bytes)
 
-`[u32 off][u16 size][u16 size]` — the shared entry of the **page directory**, the
-per-dimension **block directories** and the **master directory**; the two u16 size
-fields agree (equality is the end-of-table sentinel), the offset is in range.
-Recognizer `ivt_dir_entry()` (page dir) / `ivt_slot_dir()` (block dirs: the
-slot record declares the entry count, so no sentinel is consulted).
+`[u32 off][u16 used][u16 allocated]` — the shared entry of the **page
+directory**, the per-dimension **block directories** and the **master
+directory**: `used ≤ allocated`, both positive, the offset in range; an
+unwritten entry is all zero. The two sizes are equal wherever the writer
+allocated what it used, which is most pages — hence the old reading
+"`[size][size]`, agreeing". They differ on a block rewritten shorter than its
+allocation: the `02` generation, the UCR survey crosstabs (16–32 bytes) and
+the Business Register establishment counts (up to 6,736 bytes of slack).
+Recognizer `ivt_dir_entry()` (page dir; its `size` is the USED size, the
+extent a page is checked against) / `ivt_slot_dir()` (block dirs). A WRITTEN
+page-directory entry that does not validate (`ivt_dir_entry_written()`) is
+counted by the decode walk and reported, `canivt_dir_entry_rejected` — until
+2026-12-06 a bound of 256 bytes on the slack made such an entry read as an
+unwritten one, and its page's cells went missing without a word.
 
-The **master directory** (`@544`) is the exception to the sentinel: it is a fixed
-table of **16 slots**, null slots `(0, 0)`, and its two u16s are `[used]
-[allocated]`, which differ on a block written short of its allocation. It is read
+The **master directory** (`@544`) is a fixed
+table of **16 slots**, null slots `(0, 0)`. It is read
 through its slot record like every other block directory (`ivt_f2_master_dir()`
 = `ivt_slot_blocks(raw, IVT_SLOT_MASTER)`, the record's `n` being 16); a
 sentinel read stopped early on 77 of 192 tables (#9).
@@ -779,6 +789,12 @@ layout.
 
 ## Change log
 
+- **2026-12-06** — **Three limits lifted, found on the first non-StatCan
+  files** (JODI oil tables, and Statistics Canada extracts republished by
+  Alberta). §I: a page-directory entry is `[used][allocated]` with any slack,
+  and a written entry that fails is loud (`canivt_dir_entry_rejected`). §C:
+  `b3 = 0x0f` joins the head codes. §D.0a: the language id is not only 1 / 2
+  — 6 is Spanish; a table's two languages are whichever its records declare.
 - **2026-12-04** — **Per-member notes and descriptions are read from their
   columns** (§G): the `84 01` "member bitmap" is one chunk of a dictionary
   column and carries the entry numbers of its texts after the bits; a dense

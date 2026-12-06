@@ -39,7 +39,6 @@ test_that("the value trailer is derived structurally from the marker's b2/b3 byt
   expect_error(ivt_value_trailer(0x81L, 0x01L), class = "canivt_unknown_marker")
   expect_error(ivt_value_trailer(0x48L, 0x01L), class = "canivt_unknown_marker")
   expect_error(ivt_value_trailer(0x84L, 0x00L, 0x07L), class = "canivt_unknown_marker")
-  expect_error(ivt_value_trailer(0x84L, 0x00L, 0x0fL), class = "canivt_unknown_marker")
   expect_error(ivt_value_trailer(0x84L, 0x00L, 0x10L), class = "canivt_unknown_marker")
 })
 

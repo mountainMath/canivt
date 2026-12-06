@@ -79,15 +79,20 @@ ivt_write_parquet <- function(x, path = NULL, labels = TRUE, members = FALSE,
     cli::cli_abort("Package {.pkg arrow} is required to write Parquet.")
   }
   dim_names <- match.arg(dim_names)
-  language <- ivt_norm_lang(language)
   if (is.character(x))
     return(ivt_write_stream(x, path, "parquet", labels = labels,
                             members = members, missing = missing,
                             dim_names = dim_names, language = language,
                             chunk_cells = chunk_cells, source = source, ...))
+  # from here on the metadata and `language` are under the language slots
+  # (lang.R); what is written is named by the declared languages
+  langs <- x$metadata$languages
+  language <- ivt_norm_lang(language, langs)
+  x <- ivt_slot_meta(x)
   # the default cache path carries the language marker so the English and French
   # Parquets of one table coexist (`<pid>_en.parquet` / `<pid>_fr.parquet`).
-  if (is.null(path)) path <- ivt_data_cache_file(x, paste0("_", language, ".parquet"))
+  if (is.null(path))
+    path <- ivt_data_cache_file(x, paste0("_", ivt_lang_code(language, langs), ".parquet"))
   geo <- ivt_parquet_geo(x$metadata, language)
   kv <- ivt_parquet_kv(x, labels = labels, dim_names = dim_names,
                        language = language, source = source, geo = geo)
@@ -96,15 +101,16 @@ ivt_write_parquet <- function(x, path = NULL, labels = TRUE, members = FALSE,
   do.call(arrow::write_parquet,
           c(list(ivt_arrow_with_kv(tab, kv), path), ivt_parquet_args(...)))
   if (isTRUE(members)) {
-    mem <- ivt_members(x, dim_names = dim_names, language = language)
+    mem <- ivt_lang_declare(
+      ivt_members_impl(x, dim_names = dim_names, language = language), langs)
     if (nrow(mem)) arrow::write_parquet(mem, ivt_members_path(path))
   }
   # The published table holds its flagged cells as rows (`value = NA` with
   # `symbol` / `status`); only the store-only table needs them beside it.
   if (isTRUE(missing) && !is.null(x$missing) && is.null(x$cells[["symbol"]])) {
     arrow::write_parquet(
-      ivt_tidy_missing(x, labels = labels, dim_names = dim_names,
-                       language = language),
+      ivt_tidy_missing_impl(x, labels = labels, dim_names = dim_names,
+                            language = language),
       ivt_missing_path(path))
   }
   invisible(path)
@@ -144,13 +150,16 @@ ivt_write_csv <- function(x, path = NULL, labels = TRUE, missing = TRUE,
                           ...) {
   ivt_local_options(options)
   dim_names <- match.arg(dim_names)
-  language <- ivt_norm_lang(language)
   if (is.character(x))
     return(ivt_write_stream(x, path, "csv", labels = labels, members = FALSE,
                             missing = missing, dim_names = dim_names,
                             language = language, compress = compress,
                             chunk_cells = chunk_cells, ...))
-  if (is.null(path)) path <- ivt_data_cache_file(x, paste0("_", language, ".csv"))
+  langs <- x$metadata$languages
+  language <- ivt_norm_lang(language, langs)
+  x <- ivt_slot_meta(x)
+  if (is.null(path))
+    path <- ivt_data_cache_file(x, paste0("_", ivt_lang_code(language, langs), ".csv"))
   path <- ivt_csv_path(path, compress)
   # Both the whole-table and the chunked path write through the same sink, so
   # the two files are identical by construction rather than by agreement.
@@ -159,11 +168,11 @@ ivt_write_csv <- function(x, path = NULL, labels = TRUE, missing = TRUE,
     on.exit(ivt_sink_close(s), add = TRUE)
     ivt_sink_write(s, df)
   }
-  wr(ivt_tidy(x, labels = labels, dim_names = dim_names, language = language),
+  wr(ivt_tidy_impl(x, labels = labels, dim_names = dim_names, language = language),
      path)
   if (isTRUE(missing) && !is.null(x$missing)) {
-    wr(ivt_tidy_missing(x, labels = labels, dim_names = dim_names,
-                        language = language),
+    wr(ivt_tidy_missing_impl(x, labels = labels, dim_names = dim_names,
+                             language = language),
        ivt_csv_missing_path(path))
   }
   invisible(path)
@@ -192,9 +201,22 @@ ivt_write_metadata <- function(x, dir = NULL) {
   meta <- if (inherits(x, "ivt")) x$metadata else x
   if (is.null(dir)) dir <- ivt_data_cache_file(meta, "_metadata")
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
+  # worked on under the language slots, written under the declared languages
+  # (lang.R): `label_fr` is `label_es` on an English / Spanish table
+  langs <- meta$languages
+  meta <- ivt_lang_slots(meta, langs)
+  codes <- ivt_lang_codes(langs)
 
-  wr <- function(df, name) utils::write.csv(df, file.path(dir, name),
-                                            row.names = FALSE)
+  wr <- function(df, name) {
+    df <- ivt_lang_declare(df, langs)
+    for (c in intersect(c("field", "language"), names(df))) {
+      v <- as.character(df[[c]])
+      for (i in seq_along(codes))
+        v <- sub(paste0("(^|_)", IVT_LANG_SLOTS[i], "$"), paste0("\\1", codes[i]), v)
+      df[[c]] <- v
+    }
+    utils::write.csv(df, file.path(dir, name), row.names = FALSE)
+  }
 
   members <- lapply(meta$dimensions, function(d) {
     if (!length(d$members)) return(NULL)

@@ -43,6 +43,11 @@ status blocks were read);
 \item \code{product_id}, \code{title_en}, \code{title_fr} (\code{NA} for a table in one
 language), \code{universe}, and \code{title_undeclared} (titles the file assigns
 no language);
+\item \code{languages} -- the languages the file declares: \code{code}, the file's own
+\code{name} for the language, and its \code{id} in the file. Every \verb{_fr} name
+here and in the functions that take the result is the SECOND declared
+language: for a table in English and Spanish it is \code{title_es},
+\code{members_es}, \code{level_es}, and \code{language = "es"} selects it;
 \item \code{dimensions} -- per dimension its name and its members' labels in both
 languages and, where declared, its definition (\code{text} / \code{text_fr}),
 per-member \code{description}, \code{decimals} and \code{sort}, further text columns

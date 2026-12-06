@@ -46,7 +46,16 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
                         language = "en") {
   stopifnot(inherits(x, "ivt"))
   dim_names <- match.arg(dim_names)
-  language <- ivt_norm_lang(language)
+  langs <- x$metadata$languages
+  ivt_lang_declare(
+    ivt_members_impl(ivt_slot_meta(x), trim_labels, dim_names,
+                     ivt_norm_lang(language, langs)), langs)
+}
+
+# `ivt_members()` under the language slots (lang.R): `x`'s metadata and
+# `language` are slots, and so are the `_fr` columns of the result.
+ivt_members_impl <- function(x, trim_labels = TRUE, dim_names = "slug",
+                             language = "en") {
   meta <- x$metadata
   # the levels are the labels as `ivt_tidy()` writes them: trimmed and made
   # unique (`ivt_unique_labels()`), so every member is its own factor level
@@ -141,7 +150,8 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
 #'   carries (its `members` attribute or the Parquet's metadata).
 #' @param dim_names Name the data-dimension columns by slug (`"slug"`,
 #'   default) or by full dimension name (`"label"`), as in [ivt_tidy()].
-#' @param language Language of the factor levels: `"en"` or `"fr"`. `NULL`
+#' @param language Language of the factor levels: `"en"`, `"fr"` or the
+#'   code of the table's own second language (see [ivt_tidy()]). `NULL`
 #'   (default) is `"en"` for an `ivt` object and the language the Parquet was
 #'   written in otherwise ([ivt_parquet_language()]).
 #' @param ... For `ivt` objects, passed to [ivt_tidy()].
@@ -161,7 +171,6 @@ collect_ivt <- function(x, members = NULL,
   # auto-detect the language: "en" for ivt objects, else the file-name marker.
   if (is.null(language))
     language <- if (inherits(x, "ivt")) "en" else ivt_parquet_language(x)
-  language <- ivt_norm_lang(language)
   if (inherits(x, "ivt")) {
     if (is.null(members)) {
       dots <- list(...)
@@ -193,17 +202,23 @@ collect_ivt <- function(x, members = NULL,
   # An older sidecar may still carry geography rows; drop them once here so the
   # factorizing, the labelling and the attached table all see the same members.
   members <- members[!ivt_legacy_geo_rows(members), , drop = FALSE]
+  # the member table says which languages it holds (`level_<code>`); from here
+  # on `language` is a slot and the working copy is under slot names
+  langs <- ivt_members_langs(members)
+  language <- ivt_norm_lang(language, langs)
+  declared <- members
+  members <- ivt_lang_slots(members, langs)
   df <- ivt_factorize(df, members, language = language)
   # On the ivt path the column names came from ivt_tidy(dim_names = ), which has
   # already applied this; the Arrow / Parquet forms are named by however the
   # Parquet was written, so honour it here instead of silently ignoring it.
   # Renaming after factorizing keeps both the labels and the full member levels.
   if (!inherits(x, "ivt") && dim_names == "label")
-    df <- label_ivt_columns(df, members = members, language = language)
+    df <- ivt_label_columns_impl(df, members, language)
   # Carry the member table (and the data path it came from) on the result, so
   # label_ivt_columns() and ivt_parquet_language() still work once the data has
   # been collected and the Arrow connection is gone.
-  attr(df, "members") <- members
+  attr(df, "members") <- declared
   p <- ivt_data_path(x)
   if (!is.na(p)) attr(df, "path") <- p
   df
@@ -215,7 +230,8 @@ collect_ivt <- function(x, members = NULL,
 # single language-neutral sidecar (it carries both `level` and `level_fr`).
 ivt_members_path <- function(path) {
   stem <- sub("\\.parquet$", "", path, ignore.case = TRUE)
-  stem <- sub("_(en|fr)$", "", stem, ignore.case = TRUE)
+  stem <- sub(paste0("_(", paste(names(IVT_LANG_IDS), collapse = "|"), "|l[0-9]+)$"),
+              "", stem, ignore.case = TRUE)
   paste0(stem, "_members.parquet")
 }
 
@@ -276,12 +292,12 @@ ivt_missing_path <- function(path) {
 
 #' Detect the language of an IVT Parquet
 #'
-#' Reads the language marker (`_en` / `_fr` before `.parquet`)
-#' [ivt_write_parquet()] and [get_statcan_ivt()] put in the file name; `"en"`
-#' when there is none.
+#' Reads the language marker (`_en` / `_fr`, or another declared language's
+#' code such as `_es`, before `.parquet`) [ivt_write_parquet()] and
+#' [get_statcan_ivt()] put in the file name; `"en"` when there is none.
 #'
 #' @param x A `.parquet` path, an Arrow dataset or a dplyr-on-Arrow query.
-#' @return `"en"` or `"fr"`.
+#' @return The language code, e.g. `"en"` or `"fr"`.
 #' @examples
 #' ivt_parquet_language("98-10-0044_fr.parquet")
 #' ivt_parquet_language("98-10-0044_en.parquet")
@@ -290,7 +306,10 @@ ivt_parquet_language <- function(x) {
   path <- ivt_data_path(x)
   if (is.na(path)) return("en")
   fn <- basename(path)
-  if (grepl("_fr\\.parquet$", fn, ignore.case = TRUE)) return("fr")
+  m <- regmatches(fn, regexec("_([a-z]{2}|l[0-9]+)\\.parquet$", tolower(fn)))[[1L]]
+  # a marker is a language code this package knows, or a declared numeric id
+  if (length(m) == 2L && (m[2L] %in% names(IVT_LANG_IDS) || grepl("^l[0-9]", m[2L])))
+    return(m[2L])
   "en"
 }
 
@@ -369,7 +388,8 @@ ivt_locate_members <- function(x) {
 #' @param x An Arrow dataset, a dplyr-on-Arrow query, or a data frame.
 #' @param members A level table from [ivt_members()]. Default: the one `x`
 #'   carries (its `members` attribute or the Parquet's metadata).
-#' @param language `"en"` or `"fr"`. `NULL` (default) is the language the
+#' @param language `"en"`, `"fr"` or the code of the table's own second
+#'   language. `NULL` (default) is the language the
 #'   Parquet was written in ([ivt_parquet_language()]).
 #' @return `x` with its data-dimension columns renamed.
 #' @seealso [collect_ivt()], [ivt_parquet_language()]
@@ -387,7 +407,6 @@ label_ivt_columns <- function(x, members = NULL, language = NULL) {
     cli::cli_abort("Package {.pkg dplyr} is required to rename columns.")
   }
   if (is.null(language)) language <- ivt_parquet_language(x)
-  language <- ivt_norm_lang(language)
   if (is.null(members)) {
     members <- if (is.character(x) && length(x) == 1L)
       ivt_parquet_members(x) else ivt_locate_members(x)
@@ -398,6 +417,14 @@ label_ivt_columns <- function(x, members = NULL, language = NULL) {
       i = "Pass {.arg members} (see {.fn ivt_members}), or write the Parquet with
            {.fn ivt_write_parquet}, which carries its member table."))
   }
+  langs <- ivt_members_langs(members)
+  ivt_label_columns_impl(x, ivt_lang_slots(members, langs),
+                         ivt_norm_lang(language, langs))
+}
+
+# `label_ivt_columns()` with the member table and `language` under the
+# language slots (lang.R).
+ivt_label_columns_impl <- function(x, members, language) {
   # slug -> full label, one row per data-dimension column
   md <- members[!ivt_legacy_geo_rows(members) & !is.na(members$column), ,
                 drop = FALSE]

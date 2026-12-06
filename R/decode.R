@@ -81,7 +81,7 @@ ivt_entry_addressable <- function(k, idx0) {
 # exact-fit; see ivt_page_preflight() and ivt-format.md.
 #
 # `ivt_f2_marker_b3` is the observed SPAN of that 32-byte-block count, not a
-# sparse enumeration: 0x0b/0x0d/0x0e were added for the SLID-era income lineage
+# sparse enumeration: 0x0f is the JODI oil tables'; 0x0b/0x0d/0x0e were added for the SLID-era income lineage
 # (SP3_RHUXA9 103/404/405/501/701/703), where the head grows with the geography
 # dimension's slot allocation. Those files over-allocate every page (1,528-2,344
 # bytes of slack on b3 = 0x0a/0x0c pages too), so the page-size equation only
@@ -384,7 +384,12 @@ ivt_page_preflight <- function(raw, lay = NULL, max_pages = 8L) {
     return(FALSE)
   cap <- min(lay$ipc[1L], lay$counts[lay$straddle]) * prod(lay$ipc[-1L])
   seen <- 0L; valid <- 0L
-  for (k in 0:min(4095L, dn - 1L)) {
+  # Only WRITTEN entries can hold a page, and a directory may open with any
+  # number of unwritten ones (a 9-dimension survey extract's first page sits at
+  # entry 131,072), so the walk is over the written entries -- the first 4096
+  # of them, not the first 4096 slots.
+  wr <- ivt_dir_written(raw, idx0, dn)
+  for (k in utils::head(wr, 4096L)) {
     o <- idx0 + 8L * k
     if (o + 8L > n) break
     en <- ivt_dir_entry(raw, o, n)
@@ -466,8 +471,11 @@ ivt_page_preflight <- function(raw, lay = NULL, max_pages = 8L) {
   ktop <- as.numeric(ocount) * as.numeric(ostride) - 1
   if (!ivt_entry_addressable(ktop, idx0)) return(FALSE)
   ktop <- as.integer(ktop)
+  # (walked over the written entries at or below `ktop`, highest first: a
+  # 65,536-entry window stopped short of the last page of a sparse directory
+  # whose outer stride is larger than that.)
   hi_k <- -1L
-  for (k in ktop:max(0L, ktop - 65535L)) {
+  for (k in rev(wr[wr <= ktop])) {
     en <- ivt_dir_entry(raw, idx0 + 8L * k, n)
     if (!is.null(en) && en$marker) { hi_k <- k; break }
   }
@@ -492,6 +500,16 @@ ivt_page_preflight <- function(raw, lay = NULL, max_pages = 8L) {
     if (!is.null(ov) && ov$marker) return(FALSE)
   }
   TRUE
+}
+
+# The 0-based indices of the page directory's WRITTEN entries (non-zero
+# offset), ascending: one vectorised read of the `dn` declared entries.
+ivt_dir_written <- function(raw, idx0, dn) {
+  dn <- min(dn, (length(raw) - idx0) %/% 8L)
+  if (is.na(dn) || dn < 1L) return(integer(0))
+  w <- readBin(raw[(idx0 + 1L):(idx0 + 8L * dn)], "integer", 2L * dn, 4L,
+               endian = "little")
+  which(w[c(TRUE, FALSE)] != 0L) - 1L
 }
 
 #' Decode every cell of an IVT into a tibble of one value per row.
@@ -697,6 +715,7 @@ ivt_decode <- function(raw, lay = NULL, missing = FALSE, complete = FALSE,
     out_v <- numeric(nout); out_cd <- integer(nout)
   }
   skipped_off <- integer(0); skipped_ex <- character(); hole_vals <- 0L
+  rejected <- 0L
   extra_vals <- 0L; extra_nz <- 0L
   miss_acc <- list(); miss_st <- list(); miss_sy <- list(); mi <- 0L
   st_tally <- c(mask = 0L, none = 0L, status = 0L, unreadable = 0L,
@@ -725,7 +744,15 @@ ivt_decode <- function(raw, lay = NULL, missing = FALSE, complete = FALSE,
     nvf <- NULL                       # ... and its popcount
     repeat {
     en <- ivt_dir_entry(raw, idx0 + eidx[r] * 8L, n)
-    if (is.null(en)) break
+    if (is.null(en)) {
+      # An unwritten entry is an absence. A WRITTEN one that does not validate
+      # is a page this reader cannot reach: counted, and its coordinates left
+      # unclassified, never read as "the file wrote nothing here".
+      if (ivt_dir_entry_written(raw, idx0 + eidx[r] * 8L, n)) {
+        rejected <- rejected + 1L; undet <- TRUE
+      }
+      break
+    }
     off <- en$off; s1 <- en$size
     if (!en$marker) {
       # A valid directory entry whose target is not a page we can decode is
@@ -933,6 +960,13 @@ ivt_decode <- function(raw, lay = NULL, missing = FALSE, complete = FALSE,
       "{skipped} page-directory entr{?y/ies} point{?s/} at unrecognised page",
       "markers ({.val {skipped_ex}}); the cells of {skipped} page{?s} are",
       "MISSING from the decode."), class = "canivt_skipped_pages")
+  }
+  if (rejected > 0L) {
+    ivt_fallback(paste(
+      "{rejected} written page-directory entr{?y/ies} {?does/do} not validate",
+      "(offset outside the file, a zero size, or used > allocated); the cells",
+      "of {?that page/those pages} are MISSING from the decode."),
+      class = "canivt_dir_entry_rejected")
   }
   if (hole_vals > 0L) {
     ivt_fallback(paste(

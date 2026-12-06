@@ -25,13 +25,17 @@ test suite has not seen, and warn loudly on every fallback.
 ## What works today
 
 **Every `.ivt` in the corpus decodes**, and **the refusal ledger is empty**
-(2026-07-26) — all 194 rows `supported = TRUE`, with no gate relaxed to get
+(2026-07-26) — all 203 rows `supported = TRUE`, with no gate relaxed to get
 there. One descriptor-driven, name/type-agnostic decoder (`decode.R`) plus one
 shared metadata path (`ivt_f2_metadata()`) handle every vintage: 1981–2021
 census and profiles, 2001/2006 F-series, 2016 `98-400-X` crosstabs, custom
-cro/ord extracts, Canadian Business Patterns, and the `02 00 20 00` survey
-generation (byte 0 == `0x02`). **A table has a geography only where a
-dimension declares one** — 59 of 194 do not (`ivt_f2_geo_dim_index()` returns
+cro/ord extracts, Canadian Business Patterns, the `02 00 20 00` survey
+generation (byte 0 == `0x02`), and — since 2026-12-06 — the first files from
+outside StatCan's own releases: the JODI world oil database (English /
+Spanish) and extracts re-saved by Alberta's open-data portal, which lifted
+three limits fitted to never-edited files (`coverage.md`, "Files from
+outside the corpus"). **A table has a geography only where a
+dimension declares one** — 65 of 203 do not (`ivt_f2_geo_dim_index()` returns
 0, no `geo` column, the regional dimension is a data dimension). Whole-file pure-R decode
 of the 7.5 M-cell reference table: ~3 s (~6.5 s completed to its 39.2 M
 published rows). Per-table validation records: `decode-history.md`; what is and
@@ -99,11 +103,12 @@ Key semantics:
 |------|----------|
 | `utils-bytes.R` | low-level readers; **all offsets 0-based** |
 | `options.R` | `ivt_options()` — the readers' one `options` argument (`quieted_bit`, `max_cells`, `chunk_cells`, `strict`); `ivt_local_options()` applies it per call |
+| `lang.R` | which language is which: the readers hold two SLOTS (`en` / `fr` = the first / second DECLARED language); `metadata$languages` names them, `ivt_lang_declare()` / `ivt_lang_slots()` rename between slot names and declared codes (`title_es`, `members_es`). Internals take slots; every exported function renames at entry and declares what it returns |
 | `fallback.R` | `ivt_fallback()` — every heuristic raises a classed `canivt_fallback`; `canivt.strict` upgrades to error; `ivt_quietly()` for probes |
 | `slots.R` | **the header slot table** (`@544`, 32 × 14 B): every block directory the file declares — `ivt_slot_dir()`, and `ivt_page_dir()` (slot 1, base + entry count). The header's other table (`@32`) is the writer's free list — never read by the package |
 | `container.R` | `ivt_idx0()` / `ivt_dir_n()` — the declared page directory's base and length |
 | `decode.R` | **the unified cell decoder**: `ivt_layout()` + `ivt_decode()` |
-| `container-f2.R` | the page-marker byte model + `ivt_dir_entry()` (one 8-byte directory entry) |
+| `container-f2.R` | the page-marker byte model + `ivt_dir_entry()` (one 8-byte directory entry, `[u32 off][u16 used][u16 allocated]`) |
 | `decode-f2.R` | presence-bitmap primitives; the grid carries its bit addressing precomputed |
 | `status.R` | the page cell-status tail + the `@698` reason-code legend |
 | `complete.R` | the published table: grid fold, code → `symbol`/`status` factors |
@@ -150,7 +155,11 @@ and [`coverage.md`](../inst/notes/coverage.md).
 - **Value run start** = `4 + presence_len + trailer(b2) + 32·(b3 − 8)`
   (`ivt_value_trailer()`). Unknown markers **abort**
   (`canivt_unknown_marker`); valid entries pointing at them are skipped loudly
-  (`canivt_skipped_pages`). Every page is extent-checked against its directory
+  (`canivt_skipped_pages`). **A page-directory entry is `[off][used]
+  [allocated]`, `used ≤ allocated` with ANY slack** (a page rewritten shorter
+  keeps its block — up to 6,736 bytes on re-saved extracts); a WRITTEN entry
+  that fails is never an absence — it is counted and loud
+  (`canivt_dir_entry_rejected`). Every page is extent-checked against its directory
   entry's u16 size, with **equality only when `b2 == 0` and `b3 == 08`**
   (`canivt_page_overrun`). Decoding stays presence-authoritative, so a tail never
   affects it.
@@ -281,6 +290,12 @@ and [`coverage.md`](../inst/notes/coverage.md).
 - **The title is the title block's field, not text after a literal**: the
   signature is `FACET0<digit>` (a revision digit), and `metadata$title_en` /
   `title_fr` fall back to the block where the identity text has none.
+- **The second language is whichever the file declares, not French.** The
+  language table's id is 1 (English) / 2 (French) on StatCan files, 1 / 6
+  (Spanish) on the JODI oil tables. Internals keep two slots; user-facing
+  names follow the declared code (`lang.R`). More than two languages are
+  declined. Never write a new `_fr` name into returned metadata without
+  passing it through `ivt_lang_declare()`.
 - **Which title block and which text is which language's is DECLARED** by the
   language table (master-directory entry 7, `ivt_f2_languages()`): one 32-byte
   record per language naming its title block and its notes / identity texts.
