@@ -2,6 +2,7 @@
 
 <!-- badges: start -->
 [![Version](https://img.shields.io/github/r-package/v/mountainMath/canivt?label=version)](https://github.com/mountainMath/canivt/blob/main/NEWS.md)
+[![R-CMD-check](https://github.com/mountainMath/canivt/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/mountainMath/canivt/actions/workflows/R-CMD-check.yaml)
 <!-- badges: end -->
 
 **canivt** downloads and parses [Statistics Canada *Beyond 20/20* `.ivt` data

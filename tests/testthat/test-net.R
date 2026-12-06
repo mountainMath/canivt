@@ -315,3 +315,23 @@ test_that("a host that needs a browser where none can be opened says to install 
                  "Install Google Chrome", class = "canivt_offline_warning")
   expect_null(out)
 })
+
+test_that("a download into a named folder reuses only the requested table's file", {
+  d <- withr::local_tempdir()
+  other <- file.path(d, "something-else.ivt"); writeLines("x", other)
+  # a caller's folder: another table's file is not this table's
+  expect_identical(ivt_existing_ivt(d, own = FALSE, "98100044"), character(0))
+  mine <- file.path(d, "98100044.IVT"); writeLines("x", mine)
+  expect_identical(basename(ivt_existing_ivt(d, own = FALSE, "98100044.ivt")), "98100044.IVT")
+  # a file the kept archive lists counts, whatever it is called
+  z <- file.path(d, "t.zip")
+  withr::with_dir(d, utils::zip(z, "something-else.ivt", flags = "-q"))
+  expect_setequal(basename(ivt_existing_ivt(d, own = FALSE, "98100044", zip = z)),
+                  c("98100044.IVT", "something-else.ivt"))
+  # the package's own per-table folder: any .ivt there is the table's
+  expect_length(ivt_existing_ivt(d, own = TRUE, "nomatch"), 2L)
+  # end to end: the stray file is not returned, the download is attempted
+  unlink(c(mine, z))
+  local_mocked_bindings(ivt_download_to = function(...) stop("asked the network"))
+  expect_error(ivt_download_impl("98100044", dest_dir = d, quiet = TRUE), "asked the network")
+})

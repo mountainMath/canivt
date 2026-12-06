@@ -117,7 +117,7 @@ picks it up from there.
 # Downloads, decodes and caches. Returns NULL with a warning if offline
 # (no error), so no try() is needed.
 \donttest{
-ds <- get_statcan_ivt("98-10-0241-01")
+ds <- get_statcan_ivt("98-10-0044-01")
 # `ds` is an Arrow connection; query it lazily and then collect:
 if (!is.null(ds) && requireNamespace("dplyr", quietly = TRUE)) {
   print(dplyr::collect(head(ds)))

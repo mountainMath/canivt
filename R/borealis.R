@@ -44,9 +44,9 @@ BOREALIS_DOI_SHOULDER <- "10.5683/"
 #'   `published_at` and `file_type`. `NULL` (invisibly, with a warning) if the
 #'   search could not reach Borealis.
 #' @seealso [statcan_ivt_catalogue()], [get_statcan_ivt()], [borealis_ivt_download()]
-#' @examples
-#' # Requires a Borealis API key (BOREALIS_DATAVERSE_KEY) and network access:
-#' \dontrun{
+#' @examplesIf nzchar(Sys.getenv("BOREALIS_DATAVERSE_KEY"))
+#' # Runs only where a Borealis API key (BOREALIS_DATAVERSE_KEY) is set
+#' \donttest{
 #' catl <- borealis_ivt_catalogue()
 #' head(catl)
 #' }
@@ -148,11 +148,14 @@ borealis_tidy_catalogue <- function(raw) {
 #'   the server unreachable, or the file refused (restricted, or behind a
 #'   guestbook that has to be answered in a browser).
 #' @seealso [borealis_ivt_catalogue()], [get_statcan_ivt()]
-#' @examples
-#' # Requires a Borealis API key (BOREALIS_DATAVERSE_KEY) and network access:
-#' \dontrun{
+#' @examplesIf nzchar(Sys.getenv("BOREALIS_DATAVERSE_KEY"))
+#' # Runs only where a Borealis API key (BOREALIS_DATAVERSE_KEY) is set
+#' \donttest{
 #' hits <- borealis_ivt_catalogue()
-#' path <- borealis_ivt_download(hits[1, ], dest_dir = tempdir())
+#' if (!is.null(hits)) {
+#'   smallest <- hits[which.min(hits$size_in_bytes), ]
+#'   path <- borealis_ivt_download(smallest, dest_dir = tempdir())
+#' }
 #' }
 #' @export
 borealis_ivt_download <- function(x, key = NULL, dest_dir = NULL,
@@ -166,7 +169,7 @@ borealis_ivt_download <- function(x, key = NULL, dest_dir = NULL,
 # the exported borealis_ivt_download() wraps this, get_statcan_ivt()'s resolver
 # calls it directly so the signal reaches that function's grace boundary.
 borealis_ivt_download_impl <- function(x, key = NULL, dest_dir = NULL,
-                                       overwrite = FALSE, quiet = FALSE) {
+                                       overwrite = FALSE, quiet = FALSE, own_dir = NULL) {
   borealis_require(needs_key = TRUE)
   if (is.data.frame(x)) {
     stopifnot(nrow(x) == 1L)
@@ -181,11 +184,11 @@ borealis_ivt_download_impl <- function(x, key = NULL, dest_dir = NULL,
     if (is.null(key)) key <- file_id
   }
 
-  if (is.null(dest_dir)) dest_dir <- file.path(ivt_cache_dir("ivt"), ivt_catalogue_key(key))
+  own <- own_dir %||% is.null(dest_dir)
+  if (own) dest_dir <- file.path(ivt_cache_dir("ivt"), ivt_catalogue_key(key))
   dir.create(dest_dir, showWarnings = FALSE, recursive = TRUE)
 
-  existing <- list.files(dest_dir, pattern = "\\.ivt$", full.names = TRUE,
-                         ignore.case = TRUE)
+  existing <- ivt_existing_ivt(dest_dir, own, basename(out_name))
   if (length(existing) && !overwrite) return(existing[1])
 
   if (!quiet) cli::cli_inform("Downloading Borealis file {.val {file_id}} ({.url {url}})")

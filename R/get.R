@@ -92,7 +92,7 @@
 #' # Downloads, decodes and caches. Returns NULL with a warning if offline
 #' # (no error), so no try() is needed.
 #' \donttest{
-#' ds <- get_statcan_ivt("98-10-0241-01")
+#' ds <- get_statcan_ivt("98-10-0044-01")
 #' # `ds` is an Arrow connection; query it lazily and then collect:
 #' if (!is.null(ds) && requireNamespace("dplyr", quietly = TRUE)) {
 #'   print(dplyr::collect(head(ds)))
@@ -148,7 +148,8 @@ get_statcan_ivt <- function(catalogue, labels = TRUE,
       list(kind = "url", url = manual$source) else list(kind = "local file")
     # Manual source: fetch/copy the given URL or local path into dest_dir.
     ivt_path <- ivt_manual_download(manual$source, key, dest_dir = dest_dir,
-                                    overwrite = refresh, quiet = quiet)
+                                    overwrite = refresh, quiet = quiet,
+                                    own_dir = TRUE)
   } else {
     # 1. A raw .ivt already in the ivt cache takes precedence (reused even when
     #    keep_ivt is FALSE -- it is already on disk).
@@ -532,12 +533,13 @@ ivt_manual_input <- function(x) {
 # a local file is passed through directly (copied/unzipped in place, never
 # moved). Reuses an existing .ivt in `dest_dir` unless `overwrite`.
 ivt_manual_download <- function(source, key, dest_dir = NULL, overwrite = FALSE,
-                                quiet = FALSE) {
-  if (is.null(dest_dir)) dest_dir <- file.path(ivt_cache_dir("ivt"), key)
+                                quiet = FALSE, own_dir = NULL) {
+  # `own_dir`: the caller vouches that `dest_dir` holds this table only
+  own <- own_dir %||% is.null(dest_dir)
+  if (own) dest_dir <- file.path(ivt_cache_dir("ivt"), key)
   dir.create(dest_dir, showWarnings = FALSE, recursive = TRUE)
 
-  existing <- list.files(dest_dir, pattern = "\\.ivt$", full.names = TRUE,
-                         ignore.case = TRUE)
+  existing <- ivt_existing_ivt(dest_dir, own, key)
   if (length(existing) && !overwrite) return(existing[1])
 
   out_name <- paste0(key, ".ivt")
@@ -593,14 +595,16 @@ ivt_resolve_source <- function(catalogue, quiet = FALSE) {
     return(list(source = "statcan", row = row,
       download = function(key, overwrite, quiet, dest_dir = NULL)
         ivt_statcan_download_impl(row$download_url, key = key, dest_dir = dest_dir,
-                                  overwrite = overwrite, quiet = quiet)))
+                                  overwrite = overwrite, quiet = quiet,
+                                  own_dir = TRUE)))
   }
   brow <- ivt_lookup_borealis(catalogue, quiet = quiet)
   if (!is.null(brow)) {
     return(list(source = "borealis", row = brow,
       download = function(key, overwrite, quiet, dest_dir = NULL)
         borealis_ivt_download_impl(brow, key = key, dest_dir = dest_dir,
-                                   overwrite = overwrite, quiet = quiet)))
+                                   overwrite = overwrite, quiet = quiet,
+                                   own_dir = TRUE)))
   }
   cli::cli_abort(c(
     "No IVT product matches {.val {catalogue}}.",
@@ -625,13 +629,15 @@ ivt_row_source <- function(row) {
     return(list(source = "borealis", row = row,
       download = function(key, overwrite, quiet, dest_dir = NULL)
         borealis_ivt_download_impl(row, key = key, dest_dir = dest_dir,
-                                   overwrite = overwrite, quiet = quiet)))
+                                   overwrite = overwrite, quiet = quiet,
+                                   own_dir = TRUE)))
   }
   if (all(c("catalogue", "download_url") %in% names(row))) {
     return(list(source = "statcan", row = row,
       download = function(key, overwrite, quiet, dest_dir = NULL)
         ivt_statcan_download_impl(row$download_url, key = key, dest_dir = dest_dir,
-                                  overwrite = overwrite, quiet = quiet)))
+                                  overwrite = overwrite, quiet = quiet,
+                                  own_dir = TRUE)))
   }
   cli::cli_abort(c(
     "Unrecognised catalogue row.",
@@ -724,7 +730,7 @@ statcan_ivt_download <- function(download_url, key = NULL, dest_dir = NULL,
 # exported statcan_ivt_download() wraps this, get_statcan_ivt()'s resolver calls
 # it directly so the offline signal reaches that function's grace boundary.
 ivt_statcan_download_impl <- function(download_url, key = NULL, dest_dir = NULL,
-                                      overwrite = FALSE, quiet = FALSE) {
+                                      overwrite = FALSE, quiet = FALSE, own_dir = NULL) {
   if (is.data.frame(download_url)) {
     row <- download_url
     if (nrow(row) != 1L)
@@ -735,11 +741,12 @@ ivt_statcan_download_impl <- function(download_url, key = NULL, dest_dir = NULL,
   if (is.null(key) || !nzchar(key))
     cli::cli_abort("{.arg key} is required when {.arg download_url} is a URL string.")
 
-  if (is.null(dest_dir)) dest_dir <- file.path(ivt_cache_dir("ivt"), key)
+  # `own_dir`: the caller vouches that `dest_dir` holds this table only
+  own <- own_dir %||% is.null(dest_dir)
+  if (own) dest_dir <- file.path(ivt_cache_dir("ivt"), key)
   dir.create(dest_dir, showWarnings = FALSE, recursive = TRUE)
 
-  existing <- list.files(dest_dir, pattern = "\\.ivt$", full.names = TRUE,
-                         ignore.case = TRUE)
+  existing <- ivt_existing_ivt(dest_dir, own, key)
   if (length(existing) && !overwrite) return(existing[1])
 
   if (!quiet) cli::cli_inform("Downloading {.url {download_url}}")

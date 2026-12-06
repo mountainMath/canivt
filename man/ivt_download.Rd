@@ -40,7 +40,7 @@ Beyond 20/20 endpoint
 # Downloads from Statistics Canada. Returns NULL with a warning if offline
 # (no error), so no try() is needed.
 \donttest{
-path <- ivt_download("98100241", dest_dir = tempdir())
-if (!is.null(path)) ivt <- read_ivt(path)
+path <- ivt_download("98100044", dest_dir = tempdir())
+if (!is.null(path)) ivt_metadata(path)
 }
 }

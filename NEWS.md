@@ -1,5 +1,15 @@
-# canivt (development version)
+# canivt 0.7.0
 
+* canivt runs on R 4.2 and 4.3 as declared: it used base R's `%||%`, which
+  exists only from R 4.4.
+* The examples that download use the small table 98-10-0044; the two Borealis
+  examples run only where an API key is set.
+* **A download into a folder you name no longer returns another table's
+  file.** `ivt_download()`, `statcan_ivt_download()` and
+  `borealis_ivt_download()` reused *any* `.ivt` already in `dest_dir`; in a
+  shared folder (`tempdir()`, say) that was whichever table got there first.
+  They now reuse only the file of the table asked for. The package's own
+  per-table cache folders behave as before.
 * **`ivt_metadata()` prints as a summary.** Titles, the reference period, the
   size of the published grid, one row per dimension with its first members,
   and the geography's levels and columns -- a quick look at what a file holds

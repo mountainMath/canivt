@@ -40,11 +40,16 @@ ivt cache and returns the local \code{.ivt} path. Requires the Borealis API key
 (\code{BOREALIS_DATAVERSE_KEY}).
 }
 \examples{
-# Requires a Borealis API key (BOREALIS_DATAVERSE_KEY) and network access:
-\dontrun{
+\dontshow{if (nzchar(Sys.getenv("BOREALIS_DATAVERSE_KEY"))) withAutoprint(\{ # examplesIf}
+# Runs only where a Borealis API key (BOREALIS_DATAVERSE_KEY) is set
+\donttest{
 hits <- borealis_ivt_catalogue()
-path <- borealis_ivt_download(hits[1, ], dest_dir = tempdir())
+if (!is.null(hits)) {
+  smallest <- hits[which.min(hits$size_in_bytes), ]
+  path <- borealis_ivt_download(smallest, dest_dir = tempdir())
 }
+}
+\dontshow{\}) # examplesIf}
 }
 \seealso{
 \code{\link[=borealis_ivt_catalogue]{borealis_ivt_catalogue()}}, \code{\link[=get_statcan_ivt]{get_statcan_ivt()}}

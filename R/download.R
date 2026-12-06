@@ -19,8 +19,8 @@
 #' # Downloads from Statistics Canada. Returns NULL with a warning if offline
 #' # (no error), so no try() is needed.
 #' \donttest{
-#' path <- ivt_download("98100241", dest_dir = tempdir())
-#' if (!is.null(path)) ivt <- read_ivt(path)
+#' path <- ivt_download("98100044", dest_dir = tempdir())
+#' if (!is.null(path)) ivt_metadata(path)
 #' }
 #' @export
 ivt_download <- function(pid, dest_dir = NULL, lang = c("en", "fr"),
@@ -37,11 +37,12 @@ ivt_download_impl <- function(pid, dest_dir = NULL, lang = c("en", "fr"),
                               overwrite = FALSE, quiet = FALSE) {
   lang <- match.arg(lang)
   pid8 <- ivt_pid8(pid)
-  if (is.null(dest_dir)) dest_dir <- file.path(ivt_cache_dir("ivt"), pid8)
+  own <- is.null(dest_dir)
+  if (own) dest_dir <- file.path(ivt_cache_dir("ivt"), pid8)
   dir.create(dest_dir, showWarnings = FALSE, recursive = TRUE)
 
-  existing <- list.files(dest_dir, pattern = "\\.ivt$", full.names = TRUE,
-                         ignore.case = TRUE)
+  existing <- ivt_existing_ivt(dest_dir, own, pid8,
+                               zip = file.path(dest_dir, paste0(pid8, ".zip")))
   if (length(existing) && !overwrite) return(existing[1])
 
   url <- sprintf("https://www150.statcan.gc.ca/n1/%s/tbl/b2020/%s.zip",
@@ -56,6 +57,23 @@ ivt_download_impl <- function(pid, dest_dir = NULL, lang = c("en", "fr"),
     cli::cli_abort("No .ivt file found in the downloaded archive for {pid8}.")
   }
   ivt[1]
+}
+
+# The `.ivt` already in `dest_dir` that a download would produce. In the
+# package's own per-table folder (`own`) any `.ivt` is that table's -- which is
+# also how a hand-deposited file is picked up. In a folder the caller named,
+# other tables may sit beside it, so only a file named for this one counts:
+# `stems` (extension ignored), or a member of its kept archive `zip`.
+ivt_existing_ivt <- function(dest_dir, own, stems, zip = NULL) {
+  all <- list.files(dest_dir, pattern = "\\.ivt$", full.names = TRUE,
+                    ignore.case = TRUE)
+  if (own || !length(all)) return(all)
+  want <- tolower(sub("\\.[^.]*$", "", basename(stems)))
+  if (!is.null(zip) && file.exists(zip)) {
+    inside <- tryCatch(utils::unzip(zip, list = TRUE)$Name, error = function(e) character(0))
+    want <- c(want, tolower(sub("\\.[^.]*$", "", basename(inside))))
+  }
+  all[tolower(sub("\\.[^.]*$", "", basename(all))) %in% want]
 }
 
 # Store a freshly-downloaded payload in `dest_dir` and return the `.ivt` path.

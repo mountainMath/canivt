@@ -28,3 +28,6 @@
     )
   }
 }
+
+# `x` unless it is NULL. Base R has this only from 4.4; the package supports 4.2.
+`%||%` <- function(x, y) if (is.null(x)) y else x

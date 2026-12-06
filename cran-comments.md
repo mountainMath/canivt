@@ -1,30 +1,31 @@
 ## Submission
 
-This is a new release (0.2.0). The package has not previously been published
-on CRAN.
+This is a new submission (0.7.0). The package has not previously been
+published on CRAN.
 
-## Test environment
+## Test environments
 
-* local: macOS (aarch64-apple-darwin), R 4.6.0, `R CMD check --as-cran`
+* local: macOS (aarch64-apple-darwin23), R 4.6.2, `R CMD check --as-cran`
+* win-builder: R-devel
+* GitHub Actions: macOS (release), Windows (release), Ubuntu (devel, release,
+  oldrel-1)
+* R-hub: linux, windows, macos
 
 ## R CMD check results
 
-0 errors | 0 warnings | 0 notes
+0 errors | 0 warnings | 1 note
 
-(One informational NOTE about this being a new submission is expected and not
-listed above.)
-
-## Downstream dependencies
-
-There are no downstream dependencies for this package, as it has not yet been
-published.
+* New submission.
 
 ## Notes for reviewers
 
-* All examples and vignettes that need network access are wrapped in
-  `\donttest{}` / guarded so `R CMD check` does not require network access to
-  pass; the bundled sample table (`inst/extdata/98100044.ivt`) lets the core
-  examples run offline.
-* The package downloads and parses publicly available Statistics Canada
-  *Beyond 20/20* `.ivt` tables; the data itself is published under the
-  Statistics Canada Open Licence, noted in the DESCRIPTION.
+* The package reads Statistics Canada 'Beyond 20/20' `.ivt` tables. A small
+  sample table (`inst/extdata/98100044.ivt`) is bundled, so the core examples,
+  the tests and the vignettes run without network access.
+* Examples that download are in `\donttest{}`. Every function that uses the
+  network fails gracefully: a warning and an invisible `NULL` when the
+  resource is unavailable.
+* The two 'Borealis' examples need a user's own API key; they run only where
+  the `BOREALIS_DATAVERSE_KEY` environment variable is set (`@examplesIf`).
+* The data is published by Statistics Canada under its Open Licence, noted in
+  the DESCRIPTION.
