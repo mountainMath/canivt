@@ -27,21 +27,16 @@ carries \code{attr(, "bundled") = TRUE} and its scrape date in
 \code{attr(, "scraped")}.
 }
 \description{
-Scrapes the StatCan census datasets index into a tidy catalogue of every IVT
-product: census year, catalogue number, release date, topic, title and the
-download URLs. The full catalogue (all census versions) is cached as a
-Parquet file in the data cache (\link[=ivt_cache_dir]{ivt_cache_dir("data")}) so it
-is scraped only once; pass \code{refresh = TRUE} to rebuild it. When the cached
-catalogue is a month or more old a warning (once per session) suggests
-refreshing it.
+Scrapes the StatCan census datasets index into a catalogue of every IVT
+product. The whole catalogue is cached as a Parquet file in the data cache
+(\link[=ivt_cache_dir]{ivt_cache_dir("data")}) and scraped only once; \code{refresh = TRUE} rebuilds it, and a warning suggests doing so once it is a month old.
 }
 \details{
-When there is no cached catalogue and the live index cannot be scraped (no
-connection, StatCan's browser check refusing the request, or \pkg{rvest} /
-\pkg{xml2} not installed), the catalogue snapshot bundled with the package
-is returned instead, with a warning naming the date it was scraped. Products
-released since then are missing from it. The snapshot is not written to the
-cache, so the next session tries the live index again.
+Where there is no cached catalogue and the index cannot be scraped
+(offline, refused by StatCan's browser check, or \pkg{rvest} / \pkg{xml2}
+not installed), the snapshot bundled with the package is returned, with a
+warning naming its date. It is not cached, so the next session tries the
+live index again.
 }
 \examples{
 # Scrapes the StatCan datasets index (and caches it). If the index cannot be

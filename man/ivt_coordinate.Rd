@@ -7,22 +7,21 @@
 ivt_coordinate(x, columns = NULL)
 }
 \arguments{
-\item{x}{A data frame read from a canivt Parquet file (e.g. collected from
-\code{\link[=get_statcan_ivt]{get_statcan_ivt()}}) that still holds the id columns.}
+\item{x}{A data frame read from a canivt Parquet file that still holds the
+id columns.}
 
-\item{columns}{The id columns, in coordinate order. Defaults to the order
-recorded in the file's metadata (\code{ivt_parquet_metadata(x)$columns$coordinate}),
-which needs \code{x} to carry its \code{path} attribute.}
+\item{columns}{The id columns, in coordinate order. Defaults to
+\code{ivt_parquet_metadata(x)$columns$coordinate}, which needs \code{x} to carry
+its \code{path} attribute.}
 }
 \value{
 A character vector, one coordinate per row.
 }
 \description{
-StatCan's own tables identify a cell by its \code{COORDINATE}: the member id of
-each dimension, geography first, joined by \code{"."}. A canivt Parquet file
-stores those ids as separate integer columns -- they compress to almost
-nothing and filter directly, where a coordinate string is different on
-every row -- and this joins them on request.
+StatCan identifies a cell by its \code{COORDINATE}: the member id of each
+dimension, geography first, joined by \code{"."}. A canivt Parquet file stores
+the ids as separate integer columns, which compress and filter far better;
+this joins them.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")

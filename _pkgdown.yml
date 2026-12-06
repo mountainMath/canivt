@@ -31,7 +31,7 @@ reference:
   - ivt_parse_geo_label
   - collect_ivt
 - title: Flagged cells
-  desc: The cell-status block, opt-in with `read_ivt(missing = TRUE)`. Which absent cells are suppressed, not applicable, and so on, per the file's own legend.
+  desc: Which absent cells are suppressed, not applicable, and so on, per the file's own legend. Needed only for a store-only read (`read_ivt(complete = FALSE, missing = TRUE)`); the published table already carries them.
   contents:
   - ivt_missing
   - ivt_tidy_missing

@@ -13,20 +13,17 @@ statcan_ivt_download(
 )
 }
 \arguments{
-\item{download_url}{A direct-download URL (a b2020 \code{.zip} or a
-\verb{Download.cfm?PID=} endpoint), \strong{or} a one-row \code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}}
-tibble (its \code{download_url} and, by default, its \code{catalogue} number as the
-cache key are used).}
+\item{download_url}{A direct-download URL from
+\code{\link[=statcan_ivt_resolve_url]{statcan_ivt_resolve_url()}}, or a one-row \code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}}
+tibble.}
 
-\item{key}{Cache key used to name the per-table folder under the ivt cache.
-Optional when \code{download_url} is a catalogue row (defaults to the row's
-catalogue number).}
+\item{key}{Cache key naming the per-table folder. Defaults to the
+catalogue number when \code{download_url} is a catalogue row.}
 
-\item{dest_dir}{Directory the \code{.ivt} is written to. Defaults to a per-table
-folder under the ivt cache (\link[=ivt_cache_dir]{ivt_cache_dir("ivt")});
-\code{\link[=get_statcan_ivt]{get_statcan_ivt()}} passes a temporary folder when \code{keep_ivt = FALSE}.}
+\item{dest_dir}{Directory to download into. Defaults to a per-table folder
+under the ivt cache (\link[=ivt_cache_dir]{ivt_cache_dir("ivt")}).}
 
-\item{overwrite}{Re-download even if a \code{.ivt} already exists.}
+\item{overwrite}{Re-download even if the \code{.ivt} already exists.}
 
 \item{quiet}{Suppress the download message.}
 }
@@ -35,10 +32,8 @@ Path to the local \code{.ivt} file, or \code{NULL} (invisibly, with a warning)
 if the endpoint could not be reached.
 }
 \description{
-Downloads a \code{.ivt} (or its containing \code{.zip}) from a resolved
-\code{\link[=statcan_ivt_resolve_url]{statcan_ivt_resolve_url()}} URL into the ivt cache and returns the local
-\code{.ivt} path. The payload is sniffed: a \code{.zip} is unzipped, a raw IVT is kept
-as-is.
+Downloads an \code{.ivt}, or the \code{.zip} holding it, into the ivt cache and
+returns the local \code{.ivt} path.
 }
 \examples{
 # Downloads from Statistics Canada. Returns NULL with a warning if offline

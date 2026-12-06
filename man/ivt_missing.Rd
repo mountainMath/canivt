@@ -2,35 +2,26 @@
 % Please edit documentation in R/collect.R
 \name{ivt_missing}
 \alias{ivt_missing}
-\title{Get the cell-status (missing-cell) table}
+\title{Get the missing cells of a table}
 \usage{
 ivt_missing(x)
 }
 \arguments{
-\item{x}{An \code{ivt} object, a \code{.parquet} path, or an Arrow dataset / dplyr query
-from \code{\link[=get_statcan_ivt]{get_statcan_ivt()}}.}
+\item{x}{An \code{ivt} object from \code{read_ivt(missing = TRUE)}, a \code{.parquet}
+path, or the Arrow connection from \code{\link[=get_statcan_ivt]{get_statcan_ivt()}}.}
 }
 \value{
-For an \code{ivt}, the \code{missing} tibble (member-id coordinates); for a
-Parquet source, a lazy Arrow query with the same labelled coordinates as
-the data: the rows of the published table that hold no value (each with
-its \code{symbol} / \code{status}), or, for a store-only table, the
-\verb{_missing.parquet} sidecar written beside it. \code{NULL} when there is
-neither -- a store-only table decoded without \code{missing = TRUE}.
+For an \code{ivt}, its \code{missing} tibble (member-id coordinates). For a
+Parquet, a lazy Arrow query with the coordinates of the data: the rows
+without a value, or a store-only table's \verb{_missing.parquet} sidecar.
+\code{NULL} where there is neither.
 }
 \description{
-The one accessor for "which of the cells this table does not carry are
-missing rather than zero, and why", whichever form the table is in: an \code{ivt}
-object from \link[=read_ivt]{read_ivt(missing = TRUE)}, a Parquet path, or the
-Arrow connection \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} returns.
-}
-\details{
-Every row is a cell the file marks as \strong{not} a zero, with the reason the
-file states (\code{symbol} / \code{status}), or \code{NA} where the page carries only the
-bare absent mask. On the published table (\code{\link[=read_ivt]{read_ivt()}}'s default
-\code{complete = TRUE}) these are simply its \code{is.na(value)} rows, so this is a
-convenience view; under \code{complete = FALSE} it is the only thing separating a
-suppressed cell from a published zero, since neither is stored.
+The cells the file marks as missing rather than zero, with the reason it
+states (\code{symbol} / \code{status}; \code{NA} where it states none), from whichever
+form the table is in. On the published table these are its \code{is.na(value)}
+rows; for a store-only table (\code{complete = FALSE}) they are the only thing
+that separates a suppressed cell from a zero.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")

@@ -17,49 +17,36 @@ ivt_tidy(
 \arguments{
 \item{x}{An \code{ivt} object from \code{\link[=read_ivt]{read_ivt()}}.}
 
-\item{labels}{If \code{TRUE} (default) replace member-id columns with member
-labels; if \code{FALSE} return the compact integer-id table (member ids).}
+\item{labels}{Replace member ids with member labels (\code{TRUE}, default) or
+keep the compact integer-id table.}
 
-\item{trim_labels}{If \code{TRUE} (default) strip the hierarchy-indentation spaces
-from member labels.}
+\item{trim_labels}{Strip the hierarchy indentation from member labels
+(\code{TRUE}, default).}
 
-\item{dim_names}{How to name the data-dimension columns: \code{"slug"} (default)
-uses the terse structural slug (e.g. \code{age}), which is compact and
-language-neutral; \code{"label"} uses the full dimension name (e.g.
-\verb{Age of primary household maintainer}, or its French equivalent when
-\code{language = "fr"}). Slug output can be labelled afterwards with
-\code{\link[=label_ivt_columns]{label_ivt_columns()}}. The choice applies to both \code{labels} values.}
+\item{dim_names}{Name the data-dimension columns by a terse slug
+(\code{"slug"}, default, e.g. \code{age}) or by the full dimension name
+(\code{"label"}, e.g. \verb{Age of primary household maintainer}).
+\code{\link[=label_ivt_columns]{label_ivt_columns()}} relabels slug columns afterwards.}
 
-\item{language}{Output language for labels and label-derived column names:
-\code{"en"} (default) or \code{"fr"}. Also accepts \code{"eng"}/\code{"fra"} and any case (it is
-lower-cased). French falls back to English wherever the file carries no
-French copy (e.g. the language-neutral \code{geo_uid}, or a dimension with no
-French name).}
+\item{language}{Language of labels and label-derived column names: \code{"en"}
+(default) or \code{"fr"}. English is used wherever the file has no French.}
 
-\item{depth}{If \code{TRUE} (default \code{FALSE}) add a \verb{<col>_depth} integer column
-after each data-dimension column giving that member's hierarchy depth (read
-from the label indentation, the same measure carried by \code{\link[=ivt_members]{ivt_members()}}).
-Opt-in, so the default output -- and hence the Parquet written by
-\code{\link[=ivt_write_parquet]{ivt_write_parquet()}} -- is unchanged.}
+\item{depth}{Add a \verb{<column>_depth} column after each data-dimension
+column: the member's depth in the hierarchy its label indentation
+implies. Default \code{FALSE}.}
 
-\item{missing}{If \code{TRUE} (default \code{FALSE}) append the table's \strong{missing}
-cells -- the ones the file marks as not available rather than zero -- as
-rows with \code{value = NA}, and add \code{symbol} and \code{status} columns giving the
-reason the file states (\code{NA} on every cell that has a value, and on a
-missing cell whose page carries only the bare absent mask). Requires
-\code{read_ivt(path, missing = TRUE)}. This is the form to use when the result
-will be completed to a full grid, since an absent row is otherwise
-indistinguishable from a published zero; \code{\link[=ivt_tidy_missing]{ivt_tidy_missing()}} returns the
-same cells on their own, which is what \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} writes as a
-sidecar beside a store-only table.}
+\item{missing}{For a store-only table read with
+\code{read_ivt(missing = TRUE, complete = FALSE)}: append its missing cells
+as rows with \code{value = NA}, with \code{symbol} and \code{status} columns. The
+published table already holds them. Default \code{FALSE}.}
 }
 \value{
 A tibble.
 }
 \description{
-Joins the decoded cells to the codebook so each dimension column holds its
-member label (and geography gains a \code{dguid} column), producing a long table
-analogous to the StatCan CSV download.
+Joins the decoded cells to the codebook: each dimension column holds its
+member label and the geography becomes \code{geo_label}, \code{geo_name}, \code{geo_uid}
+and \code{geo_level} -- a long table like the StatCan CSV download.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")

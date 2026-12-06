@@ -5,11 +5,11 @@
 #' [ivt_write_parquet()] / [ivt_write_csv()] (when handed a file path) and
 #' [get_statcan_ivt()].
 #'
-#' @param quieted_bit How to read an absent cell at the one cell-status bit a
-#'   NaN-shaped 8-byte mask word may have lost (see the "Missing values" section
-#'   of [read_ivt()]): `"zero"` (default) reads the bit as the file holds it;
-#'   `"missing"` reports those cells missing, reason unstated (announced by a
-#'   `canivt_status_nan_reassigned` message). Read a table both ways to
+#' @param quieted_bit Some files' writer overwrote one cell-status bit in
+#'   certain words, so the absent cell at that bit reads as a zero whatever
+#'   it was (a `canivt_status_nan_quieted` warning names an affected table).
+#'   `"zero"` (default) reads the bit as the file holds it; `"missing"`
+#'   reports those cells missing, reason unstated. Read a table both ways to
 #'   compare.
 #' @param max_cells The largest published grid `complete = TRUE` will build in
 #'   memory. Default `getOption("canivt.max_cells", 1e8)`.

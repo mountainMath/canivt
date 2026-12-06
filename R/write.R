@@ -1,102 +1,58 @@
 #' Write an IVT table to Parquet
 #'
-#' Writes one Parquet file that holds the whole decoded table, so nothing has
-#' to travel beside it:
+#' Writes one Parquet file that holds the whole decoded table:
 #'
-#' * **the data** -- one row per cell. Each data dimension is a label column
-#'   and an integer `<column>_id` column holding StatCan's member id; the
-#'   geography is `geo_id` and one column per attribute the file declares for
-#'   its geographies (identifier, name, level, type abbreviation, province,
-#'   quality flag, non-response rate, ...). Then `value`, and on the published
-#'   table `symbol` / `status`.
-#' * **the metadata**, as plain JSON in the file's key-value metadata (keys
-#'   `canivt`, `canivt_dimensions`, `canivt_footnotes`, `canivt_geography`),
-#'   which any Parquet reader exposes: the canivt version and layout number
-#'   that wrote the file, where the `.ivt` came from, the titles and other
-#'   table-level items, every dimension's members in both languages with
-#'   their descriptions, attributes and declared groups, the footnotes, and
-#'   the cell-status legend. [ivt_parquet_metadata()] reads it back.
-#' * **the conventional entries** beside them, so that a reader that knows
-#'   nothing of canivt can still describe the file -- the footer convention
-#'   of the r2parquet package (`parquet_metadata()`, `collect_parquet()`):
-#'   `title_en` / `title_fr`, `language` (the language the columns are
-#'   written in) and `languages` (every language the file holds text in),
-#'   `columns` (each dimension column's name as `label_en` / `label_fr`),
-#'   `primary_key` (the id columns that identify a row) and, where the
-#'   source is a URL, `source_url`. Single values are plain strings, the
-#'   rest JSON. They restate what the `canivt` keys hold; a licence or an
-#'   attribution is not written, since the `.ivt` states neither.
+#' * **the data**, one row per cell. Each data dimension is a label column
+#'   and an integer `<column>_id` column (StatCan's member id); the geography
+#'   is `geo_id` and one column per attribute the file declares for it. Then
+#'   `value` and, on the published table, `symbol` / `status`.
+#' * **the metadata**, as JSON in the file's key-value metadata, which any
+#'   Parquet reader exposes: the canivt version, the source of the `.ivt`,
+#'   titles, every dimension's members in both languages, footnotes and the
+#'   cell-status legend. [ivt_parquet_metadata()] reads it back. Entries a
+#'   reader that knows nothing of canivt can use sit beside it (`title_en`,
+#'   `title_fr`, `language`, `languages`, `columns`, `primary_key`,
+#'   `source_url`).
 #'
-#' Labels are written in one language (`language`), trimmed of their
-#' indentation and **made unique within their dimension**: where two members
-#' share a name, each is qualified by its ancestors (`"Male > 0 to 4 years"`),
-#' and by its member id in parentheses where even the whole path does not
-#' tell them apart. A filter on a label therefore selects one member. The
-#' label as the file declares it, in both languages, is in the metadata
-#' (`label` / `label_fr` beside the written `level` / `level_fr`). Geography
-#' names are written as they are -- many of them legitimately repeat; use
-#' `geo_uid` or `geo_id` to tell geographies apart.
+#' Labels are written in one language, trimmed of their indentation and made
+#' unique within their dimension: a name two members share is qualified by its
+#' ancestors (`"Male > 0 to 4 years"`), then by its member id. The label as
+#' the file declares it is in the metadata. Geography names are written as
+#' they are, and many repeat: tell geographies apart by `geo_uid` or `geo_id`.
 #'
-#' What a geography column that stays already determines is kept once, in the
+#' What a geography column already determines is stored once, in the
 #' metadata, instead of on every row: the quality notes (by `dqf_code`), the
-#' area type and its French wording (by `geo_level` and `geo_type_abbr`), and
-#' the other language's names -- only where they differ. French copies that
-#' are the English number with a decimal comma are not written. Each rule is
-#' checked on the table itself, and a column a table's own values do not
-#' determine stays a column. [ivt_parquet_geography()] returns the complete
-#' geography table.
+#' area type (by `geo_level` and `geo_type_abbr`) and the other language's
+#' names. [ivt_parquet_geography()] returns the complete geography table.
 #'
-#' @param x An `ivt` object from [read_ivt()], **or the path to an `.ivt` file**
-#'   -- then the table is decoded and written a chunk at a time and the completed
-#'   grid is never held whole, so a table far larger than memory converts on a
-#'   small machine. The written file is the same one the in-memory path
-#'   produces. See `chunk_cells`.
-#' @param path Output `.parquet` path. Defaults to `<product_id>.parquet` in the
-#'   data cache ([ivt_cache_dir("data")][ivt_cache_dir], i.e. option
-#'   `canivt.data_cache` or [tempdir()] when unset).
+#' @param x An `ivt` object from [read_ivt()], or the path to an `.ivt` file.
+#'   A file is decoded and written a chunk at a time, so a table larger than
+#'   memory converts; the written file is the same either way.
+#' @param path Output `.parquet` path. Defaults to `<product_id>.parquet` in
+#'   the data cache ([ivt_cache_dir("data")][ivt_cache_dir]).
 #' @param labels Write labelled columns with their ids (`TRUE`, default) or
 #'   the compact integer-id table of [ivt_tidy()]`(labels = FALSE)`.
-#' @param members Also write the member-level table ([ivt_members()]) as a
-#'   separate `<name>_members.parquet` next to `path`. Off by default: the
-#'   file carries its members in its own metadata, which is where
-#'   [collect_ivt()] reads them.
-#' @param missing Only for a table read with
-#'   `read_ivt(missing = TRUE, complete = FALSE)`: also write its cell-status
-#'   table ([ivt_tidy_missing()]) as a `<name>_missing.parquet` sidecar next
-#'   to `path` (`TRUE`, default). The store-only table holds just the cells
-#'   that have a value, and this sidecar is what says of the rest which are
-#'   zeros and which are missing, and why. The published table (the default
-#'   of [read_ivt()], and always when `x` is a file path) needs none: its
-#'   flagged cells are rows of the data, with `value = NA` and their `symbol`
-#'   / `status`.
-#' @param dim_names How to name the data-dimension columns (passed to
-#'   [ivt_tidy()]): `"slug"` (default, the terse
-#'   structural slug) or `"label"` (the full dimension name). Slug columns can be
-#'   labelled on read with [label_ivt_columns()].
-#' @param language Output language for labels and label-derived column names
-#'   (passed to [ivt_tidy()]): `"en"` (default) or `"fr"`. The metadata
-#'   carries both languages regardless.
+#' @param members Also write [ivt_members()] as `<name>_members.parquet` next
+#'   to `path`. Default `FALSE`: the file carries its members in its metadata.
+#' @param missing Only for a store-only table, read with
+#'   `read_ivt(missing = TRUE, complete = FALSE)`: also write its missing
+#'   cells ([ivt_tidy_missing()]) as `<name>_missing.parquet` next to `path`
+#'   (`TRUE`, default). The published table needs none: its flagged cells are
+#'   rows of the data.
+#' @param dim_names,language Passed to [ivt_tidy()]. The metadata carries both
+#'   languages whatever `language` is.
 #' @param options Only when `x` is a file path: reader options from
-#'   [ivt_options()], as for [read_ivt()].
+#'   [ivt_options()].
 #' @param chunk_cells Only when `x` is a file path: how many grid rows to
-#'   decode, write and drop at a time (default: the `chunk_cells` of
-#'   `options`, 5e6). Chunks are cut along the outermost paged dimension -- usually
-#'   geography -- which is the axis the file itself pages on, so a chunk is a
-#'   contiguous run of output rows and no page is read twice. A table whose
-#'   layout pages on nothing but the straddle window cannot be sliced and is
-#'   held whole, subject to the usual `canivt.max_cells` guard.
+#'   decode and write at a time (default: the `chunk_cells` of `options`,
+#'   5e6). Chunks follow the dimension the file pages on, usually geography;
+#'   a table that pages on none is held whole, within `max_cells`.
 #' @param source Where the `.ivt` came from, if known: a named list recorded
-#'   as it is in the file's metadata (e.g.
-#'   `list(kind = "statcan", catalogue = "98-10-0044-01", download_url = ...)`).
-#'   [get_statcan_ivt()] fills it from the catalogue entry it resolved. The
-#'   `.ivt`'s own file name, size and MD5 are always recorded beside it --
-#'   never its directory.
-#' @param ... Passed to [arrow::write_parquet()] (or, on the streaming path, to
-#'   [arrow::ParquetWriterProperties]`$create()`). The file is compressed
-#'   with **zstd** unless `compression` is given here (`compression =
-#'   "snappy"` restores arrow's own default): measured on tables of 1 M to
-#'   76 M rows it writes and reads as fast as snappy and the file is 20--36 %
-#'   smaller.
+#'   as it is in the metadata, e.g. `list(kind = "statcan", catalogue =
+#'   "98-10-0044-01")`. [get_statcan_ivt()] fills it in. The file's name, size
+#'   and MD5 are always recorded, never its directory.
+#' @param ... Passed to [arrow::write_parquet()]. Compression is zstd unless
+#'   `compression` is given.
 #' @return `path`, invisibly.
 #' @seealso [ivt_parquet_metadata()], [ivt_parquet_geography()],
 #'   [ivt_coordinate()], [collect_ivt()]
@@ -156,27 +112,20 @@ ivt_write_parquet <- function(x, path = NULL, labels = TRUE, members = FALSE,
 
 #' Write an IVT table to CSV
 #'
-#' The output is **gzipped by default**. The published table is one row per grid
-#' coordinate with every dimension's label repeated on each of them, which is
-#' about as compressible as tabular data gets -- an order of magnitude off the
-#' plain text, for a format every reader (including `readr`, `arrow`, `pandas`
-#' and `duckdb`) opens directly. Pass `compress = FALSE` for plain `.csv`.
+#' Writes the tidy table as CSV, gzipped by default: the repeated labels
+#' compress by about a factor of ten, and `readr`, `arrow`, `pandas` and
+#' `duckdb` open a `.csv.gz` directly.
 #'
 #' @inheritParams ivt_write_parquet
-#' @param path Output `.csv.gz` path. Defaults to `<product_id>.csv.gz` in the
-#'   data cache ([ivt_cache_dir("data")][ivt_cache_dir]). As with
-#'   [ivt_write_parquet()], passing the path of an `.ivt` file as `x` converts it
-#'   a chunk at a time rather than materialising the whole table.
-#' @param compress Gzip the output (`TRUE`, default). The extension always tells
-#'   the truth about the file: `.gz` is appended to a `path` that lacks it, and a
-#'   `path` that already ends in `.gz` is compressed whatever `compress` says.
-#'   The written path -- which may not be the one passed -- is what is returned.
-#' @param missing Also write the cell-status table ([ivt_tidy_missing()]) to a
-#'   `<name>_missing.csv.gz` next to `path` (`TRUE`, default), when `x` carries
-#'   one (i.e. was read with `read_ivt(missing = TRUE)`). Silently skipped
-#'   otherwise.
-#' @param ... Passed to the CSV writer ([readr::write_csv()] if available, else
-#'   [utils::write.table()]).
+#' @param path Output path. Defaults to `<product_id>.csv.gz` in the data
+#'   cache ([ivt_cache_dir("data")][ivt_cache_dir]).
+#' @param compress Gzip the output (`TRUE`, default). `.gz` is appended to a
+#'   `path` that lacks it, and a `path` ending in `.gz` is always compressed.
+#' @param missing Also write the missing cells ([ivt_tidy_missing()]) as
+#'   `<name>_missing.csv.gz` next to `path` (`TRUE`, default) when `x` was
+#'   read with `read_ivt(missing = TRUE)`.
+#' @param ... Passed to [readr::write_csv()] if available, else
+#'   [utils::write.table()].
 #' @return The path written, invisibly.
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
@@ -220,22 +169,13 @@ ivt_write_csv <- function(x, path = NULL, labels = TRUE, missing = TRUE,
   invisible(path)
 }
 
-#' Write the table metadata (codebook + footnotes) to disk
+#' Write the table metadata to CSV files
 #'
-#' Emits the parts of an IVT that are not the data table itself, as a set of
-#' CSV files in `dir`: the dimension members (`dimension_members.csv`), the
-#' geography table (`geographies.csv` -- bilingual labels/names, uid, and
-#' whatever attributes the vintage stores: aggregation level, geography type /
-#' municipal status, data-quality flag + note, total non-response rate),
-#' the member groups the file declares (`dimension_groups.csv`, when it
-#' declares any: one row per group member and member it is made of),
-#' the dimensions' own texts (`dimension_texts.csv`, when any dimension
-#' carries a definition: one row per dimension, English and French),
-#' the footnotes (`footnotes.csv`), the data-quality-flag legend
-#' (`dqf_legend.csv`, when the table carries one), the table record
-#' (`table_record.csv`), the saved view (`view.csv`, when the file keeps one:
-#' one row per dimension, its placement and order) and the table identity
-#' (`table_info.csv`, with the reference period of a time-series table).
+#' Writes everything but the data as CSV files in `dir`:
+#' `table_info.csv` (identity, reference period), `dimension_members.csv`,
+#' `geographies.csv`, `footnotes.csv`, `table_record.csv` and, where the file
+#' has them, `dimension_groups.csv`, `dimension_texts.csv`, `dqf_legend.csv`
+#' and `view.csv`. [read_ivt()] describes their content.
 #'
 #' @param x An `ivt` object or a metadata list from [ivt_metadata()].
 #' @param dir Output directory (created if needed). Defaults to

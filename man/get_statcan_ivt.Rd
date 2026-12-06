@@ -18,100 +18,65 @@ get_statcan_ivt(
 )
 }
 \arguments{
-\item{catalogue}{A StatCan catalogue number (e.g. \code{"98-10-0241-01"},
-\code{"95F0436XCB2001003"}), a Borealis id (a filename like \code{"CD1T29M3"}, its
-DOI-qualified key like \code{"SP3/6DGOTF/CD1T29M3"}, or a numeric \code{file_id}), or a
-custom identifier matching a local \code{.ivt} in the ivt cache. Matching is case-
-and punctuation-insensitive. A bare Borealis filename that occurs in several
-datasets is ambiguous and aborts with the disambiguating keys. \strong{A one-row
-tibble from \code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}} or \code{\link[=borealis_ivt_catalogue]{borealis_ivt_catalogue()}}} may be
-passed instead of an id, routing straight to that row's source with no
-catalogue lookup. A \strong{named} length-one vector/list (\code{c(key = "url-or-path")})
-is a manual import: its name is the cache key and its value a URL or local
-file path to a zipped or raw \code{.ivt}.}
+\item{catalogue}{A StatCan catalogue number (\code{"98-10-0241-01"},
+\code{"95F0436XCB2001003"}); a Borealis file name (\code{"CD1T29M3"}), key
+(\code{"SP3/6DGOTF/CD1T29M3"}) or \code{file_id}; the name of an \code{.ivt} in the ivt
+cache; a named URL or path; or a one-row tibble from either catalogue.
+Case and punctuation are ignored. A Borealis file name that occurs in
+several datasets is an error naming the keys that tell them apart.}
 
-\item{labels}{Passed to \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}: write labelled columns
-(\code{TRUE}, default) or the compact integer-id table.}
+\item{labels, dim_names, language}{Passed to \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}.}
 
-\item{missing}{Only with \code{complete = FALSE}: passed to \code{\link[=read_ivt]{read_ivt()}}, and the
-flagged cells are cached beside the store-only table as a
-\verb{<key>_<lang>_missing.parquet} sidecar (a cached store-only Parquet with
-no sidecar is re-decoded when this is \code{TRUE}). The published table
-(\code{complete = TRUE}) already holds its flagged cells as rows, so nothing
-more is written for it and \code{\link[=ivt_missing]{ivt_missing()}} reads them from the table.}
+\item{missing}{Only with \code{complete = FALSE}: also cache the missing cells,
+as a \verb{<key>_<lang>_missing.parquet} sidecar. The published table holds
+them as rows.}
 
-\item{dim_names}{Passed to \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}: name the data-dimension
-columns by the full dimension label (\code{"label"}, default) or the terse
-structural slug (\code{"slug"}).}
+\item{keep_ivt}{Keep the downloaded \code{.ivt} in the ivt cache. Default
+\code{FALSE}: it is decoded from a temporary copy and only the Parquet stays.}
 
-\item{language}{Passed to \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}: output labels and
-label-derived column names in English (\code{"en"}, default) or French (\code{"fr"}).}
-
-\item{keep_ivt}{Persist the downloaded/imported raw \code{.ivt} in the ivt cache
-(\link[=ivt_cache_dir]{ivt_cache_dir("ivt")}). The default \code{FALSE} decodes the
-\code{.ivt} from a temporary copy and then discards it, keeping only the parsed
-Parquet (re-fetched if the Parquet is later rebuilt). A raw \code{.ivt} already
-persisted in the ivt cache is reused regardless of this flag.}
-
-\item{refresh}{Re-download and re-parse even if cached outputs exist.}
+\item{refresh}{Download and decode again even if cached.}
 
 \item{quiet}{Suppress progress messages.}
 
-\item{complete}{Passed to \code{\link[=read_ivt]{read_ivt()}}: cache the \strong{published table} -- every
-grid coordinate, published zeros included, flagged cells carrying
-\code{symbol}/\code{status} and a \code{NA} value (\code{TRUE}, default). A Parquet cached in
-the other form is re-decoded rather than answering with a different
-table, and so is one cached in an older file layout (one without member
-ids and embedded metadata).}
+\item{complete}{Cache the \strong{published table} (\code{TRUE}, default) or only
+the stored cells; see \code{\link[=read_ivt]{read_ivt()}}. A table cached in the other form, or
+in an older file layout, is decoded again.}
 
-\item{options}{Reader options from \code{\link[=ivt_options]{ivt_options()}}, passed to \code{\link[=read_ivt]{read_ivt()}}.
-A table already in the cache keeps the options it was decoded under;
-\code{refresh = TRUE} re-decodes.}
+\item{options}{Reader options from \code{\link[=ivt_options]{ivt_options()}}. A cached table keeps
+the options it was decoded under; \code{refresh = TRUE} decodes again.}
 }
 \value{
-An \code{\link[arrow:open_dataset]{arrow::open_dataset()}} connection to the Parquet file -- a
-single file holding the data and all of the table's metadata, see
-\code{\link[=ivt_write_parquet]{ivt_write_parquet()}} for its columns and \code{\link[=ivt_parquet_metadata]{ivt_parquet_metadata()}} for
-what it carries, including the catalogue entry or URL the \code{.ivt} was
-fetched from and the canivt version that decoded it. The Parquet
-path is attached as \code{attr(., "path")}; the resolved catalogue row (if any)
-as \code{attr(., "catalogue_row")}; the member-level table (\code{\link[=ivt_members]{ivt_members()}},
-read from the file's metadata) as \code{attr(., "members")} -- \code{\link[=collect_ivt]{collect_ivt()}}
-uses it to convert dimension columns into full-level factors -- and, for
-a store-only table cached with \code{missing = TRUE}, a lazy connection to
-the cell-status sidecar as \code{attr(., "missing")}.
+An \code{\link[arrow:open_dataset]{arrow::open_dataset()}} connection to the Parquet file
+(\code{\link[=ivt_write_parquet]{ivt_write_parquet()}} describes it), or \code{NULL} with a warning if the
+table could not be downloaded. Attributes: \code{path}, \code{catalogue_row} (if
+resolved), \code{members} (\code{\link[=ivt_members]{ivt_members()}}, used by \code{\link[=collect_ivt]{collect_ivt()}}) and, for
+a store-only table cached with \code{missing = TRUE}, \code{missing}.
 }
 \description{
-One-stop accessor: given a table id, this resolves the product (the
-\code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}} first, then the \code{\link[=borealis_ivt_catalogue]{borealis_ivt_catalogue()}} of custom
-tabulations), downloads its \code{.ivt} (cached in the ivt cache), decodes it with
-\code{\link[=read_ivt]{read_ivt()}}, writes the tidy table to Parquet (cached in the data cache) and
-returns an Arrow connection to that Parquet so the data can be queried lazily
-(e.g. with \code{dplyr}) without loading it all into memory.
+Resolves a table id, downloads its \code{.ivt}, decodes it, caches the tidy
+table as Parquet in the data cache and returns an Arrow connection to it,
+so the data can be queried lazily (e.g. with \code{dplyr}). The table is written
+a slice at a time, so tables larger than memory work. A table already in
+the cache is opened without a download.
 }
 \details{
-\code{catalogue} may also be a \strong{custom identifier} for an \code{.ivt} file you have
-placed in the ivt cache yourself (as \verb{<id>.ivt} directly in
-\link[=ivt_cache_dir]{ivt_cache_dir("ivt")}, or as the only \code{.ivt} in a \verb{<id>/}
-subfolder). Such files are used directly, with no catalogue lookup or
-download -- handy for tables that are not on either index, or for local
-experiments.
+The id is looked up in the \code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}}, then in the
+\code{\link[=borealis_ivt_catalogue]{borealis_ivt_catalogue()}} of custom tabulations. Two other sources skip
+the catalogues:
+\itemize{
+\item an \code{.ivt} already in the ivt cache, by its name: \verb{<id>.ivt} in
+\link[=ivt_cache_dir]{ivt_cache_dir("ivt")}, or the only \code{.ivt} in an \verb{<id>/}
+subfolder;
+\item a named length-one vector, \code{c(my_table = "~/Downloads/foo.zip")}: the
+value is a URL or local path to a zipped or raw \code{.ivt}, the name its
+cache key.
+}
 
-For an ad-hoc table on neither index, pass a \strong{named} length-one vector or
-list whose name is the local cache key and whose value is a URL or a local
-file path to a (zipped or raw) \code{.ivt}:
-\code{get_statcan_ivt(c(my_table = "~/Downloads/foo.zip"))}. The name keys the
-cached Parquet; the value is fetched (URL) or copied in place (local path,
-never moved), sniffed so a \code{.zip} is unzipped and a raw \code{.ivt} used as-is,
-then decoded.
-
-The pre-2021 tables come from \code{www12.statcan.gc.ca}, behind a Cloudflare
-browser check; with the \code{safeconduct} package installed canivt fetches them
-through a browser, and when every headless try is refused it falls back to a
-download in a browser window, where a "Verify you are human" box may want a
-click. If that is refused too, the warning names the URL to download by hand
-and the path to save the \code{.ivt} at, \verb{<ivt cache>/<id>/<id>.ivt}; the next call
-picks it up from there.
+Pre-2021 tables are served from \code{www12.statcan.gc.ca}, behind a browser
+check that the \code{safeconduct} package (if installed) passes with a real
+browser; a "Verify you are human" box may want a click. If the download is
+refused, the warning names the URL to download by hand and the path to
+save the file at, where the next call picks it up.
 }
 \examples{
 # Downloads, decodes and caches. Returns NULL with a warning if offline

@@ -13,57 +13,32 @@ collect_ivt(
 )
 }
 \arguments{
-\item{x}{An \code{ivt} object, an Arrow dataset / dplyr-on-Arrow query, or a
-\code{.parquet} path.}
+\item{x}{An \code{ivt} object from \code{\link[=read_ivt]{read_ivt()}}, the Arrow connection
+\code{\link[=get_statcan_ivt]{get_statcan_ivt()}} returns (or a \code{dplyr} query on it), or the path of a
+Parquet written by \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}, labelled or integer-id.}
 
-\item{members}{A level table from \code{\link[=ivt_members]{ivt_members()}}; when \code{NULL} it is located
-from \code{x} (an attached \code{members} attribute, or the Parquet's own
-metadata).}
+\item{members}{A level table from \code{\link[=ivt_members]{ivt_members()}}. Default: the one \code{x}
+carries (its \code{members} attribute or the Parquet's metadata).}
 
-\item{dim_names}{How to name the data-dimension columns: \code{"slug"} (default,
-the terse structural slug the Parquet is written with) or \code{"label"}, the
-full dimension name. For \code{ivt} objects this is passed to \code{\link[=ivt_tidy]{ivt_tidy()}} and
-\code{\link[=ivt_members]{ivt_members()}}; for the Arrow / Parquet forms -- whose columns are named by
-how the Parquet was written -- \code{"label"} applies \code{\link[=label_ivt_columns]{label_ivt_columns()}} after
-the factor conversion, so the result carries both the full labels and the
-full member levels.}
+\item{dim_names}{Name the data-dimension columns by slug (\code{"slug"},
+default) or by full dimension name (\code{"label"}), as in \code{\link[=ivt_tidy]{ivt_tidy()}}.}
 
-\item{language}{Factor-level language: \code{"en"} or \code{"fr"}. \code{NULL} (default)
-auto-detects -- \code{"en"} for \code{ivt} objects, and for the Arrow / Parquet forms
-the language marker in the file name (see \code{\link[=ivt_parquet_language]{ivt_parquet_language()}}). For
-\code{ivt} objects it is passed to \code{\link[=ivt_tidy]{ivt_tidy()}}/\code{\link[=ivt_members]{ivt_members()}}; for the Arrow /
-Parquet forms it selects the French \code{level_fr} of the member table as the
-factor levels.}
+\item{language}{Language of the factor levels: \code{"en"} or \code{"fr"}. \code{NULL}
+(default) is \code{"en"} for an \code{ivt} object and the language the Parquet was
+written in otherwise (\code{\link[=ivt_parquet_language]{ivt_parquet_language()}}).}
 
 \item{...}{For \code{ivt} objects, passed to \code{\link[=ivt_tidy]{ivt_tidy()}}.}
 }
 \value{
-A tibble with the dimension columns converted to factors, carrying
-the member table it used as a \code{members} attribute (and the source Parquet
-as \code{path}) so \code{\link[=label_ivt_columns]{label_ivt_columns()}} can still be applied afterwards.
+A tibble with the dimension columns as factors. It keeps the member
+table as its \code{members} attribute, so \code{\link[=label_ivt_columns]{label_ivt_columns()}} still applies.
 }
 \description{
-Like \code{dplyr::collect()}, but converts each labelled dimension column into a
-factor whose levels are the table's \strong{full} member list in codebook
-member-ordinal order -- so members filtered out of the collected rows are
-still visible as factor levels, and members always sort in their StatCan
-order rather than alphabetically.
-}
-\details{
-The geography columns are left as character: they are identifiers to join on,
-not categories (see \code{\link[=ivt_members]{ivt_members()}}). A member table written by an older
-version that still carries geography rows is accepted, and its geography rows
-ignored.
-
-\code{x} can be an \code{ivt} object from \code{\link[=read_ivt]{read_ivt()}}, the Arrow dataset returned by
-\code{\link[=get_statcan_ivt]{get_statcan_ivt()}} (optionally after \code{dplyr} verbs such as \code{filter()}), or
-a path to a Parquet written by \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}. For the Arrow /
-Parquet forms the member levels come from the member table the Parquet
-carries in its metadata (a \verb{<name>_members.parquet} sidecar for a file
-written by an older canivt; or pass \code{members} explicitly, e.g. from
-\code{\link[=ivt_members]{ivt_members()}}). Works on both the labelled table and the compact
-integer-id table (\code{labels = FALSE}), where the member-id columns are mapped
-to their labels while being converted.
+Like \code{dplyr::collect()}, but each dimension column becomes a factor whose
+levels are the table's full member list in the file's order: members
+filtered out of the rows stay visible as levels, and members sort as
+StatCan orders them. Geography columns stay character (see
+\code{\link[=ivt_members]{ivt_members()}}).
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")

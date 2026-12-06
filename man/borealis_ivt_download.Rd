@@ -19,9 +19,8 @@ borealis_ivt_download(
 \item{key}{Cache key naming the per-table folder under the ivt cache. Defaults
 to the catalogue row's \code{key} (or the \code{file_id} when \code{x} is a bare id).}
 
-\item{dest_dir}{Directory the \code{.ivt} is written to. Defaults to a per-table
-folder under the ivt cache (\link[=ivt_cache_dir]{ivt_cache_dir("ivt")});
-\code{\link[=get_statcan_ivt]{get_statcan_ivt()}} passes a temporary folder when \code{keep_ivt = FALSE}.}
+\item{dest_dir}{Directory to download into. Defaults to a per-table folder
+under the ivt cache (\link[=ivt_cache_dir]{ivt_cache_dir("ivt")}).}
 
 \item{overwrite}{Re-download even if a \code{.ivt} already exists.}
 
@@ -34,10 +33,8 @@ the server unreachable, or the file refused (restricted, or behind a
 guestbook that has to be answered in a browser).
 }
 \description{
-Downloads one Borealis \code{.ivt} (identified by a one-row \code{\link[=borealis_ivt_catalogue]{borealis_ivt_catalogue()}}
-slice, or by a bare numeric \code{file_id}) from the Dataverse access API into the
-ivt cache and returns the local \code{.ivt} path. Requires the Borealis API key
-(\code{BOREALIS_DATAVERSE_KEY}).
+Downloads one Borealis \code{.ivt} into the ivt cache and returns its local
+path. Requires the Borealis API key (\code{BOREALIS_DATAVERSE_KEY}).
 }
 \examples{
 \dontshow{if (nzchar(Sys.getenv("BOREALIS_DATAVERSE_KEY"))) withAutoprint(\{ # examplesIf}

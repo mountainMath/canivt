@@ -2,7 +2,7 @@
 % Please edit documentation in R/write.R
 \name{ivt_write_metadata}
 \alias{ivt_write_metadata}
-\title{Write the table metadata (codebook + footnotes) to disk}
+\title{Write the table metadata to CSV files}
 \usage{
 ivt_write_metadata(x, dir = NULL)
 }
@@ -17,20 +17,11 @@ ivt_write_metadata(x, dir = NULL)
 The output directory, invisibly.
 }
 \description{
-Emits the parts of an IVT that are not the data table itself, as a set of
-CSV files in \code{dir}: the dimension members (\code{dimension_members.csv}), the
-geography table (\code{geographies.csv} -- bilingual labels/names, uid, and
-whatever attributes the vintage stores: aggregation level, geography type /
-municipal status, data-quality flag + note, total non-response rate),
-the member groups the file declares (\code{dimension_groups.csv}, when it
-declares any: one row per group member and member it is made of),
-the dimensions' own texts (\code{dimension_texts.csv}, when any dimension
-carries a definition: one row per dimension, English and French),
-the footnotes (\code{footnotes.csv}), the data-quality-flag legend
-(\code{dqf_legend.csv}, when the table carries one), the table record
-(\code{table_record.csv}), the saved view (\code{view.csv}, when the file keeps one:
-one row per dimension, its placement and order) and the table identity
-(\code{table_info.csv}, with the reference period of a time-series table).
+Writes everything but the data as CSV files in \code{dir}:
+\code{table_info.csv} (identity, reference period), \code{dimension_members.csv},
+\code{geographies.csv}, \code{footnotes.csv}, \code{table_record.csv} and, where the file
+has them, \code{dimension_groups.csv}, \code{dimension_texts.csv}, \code{dqf_legend.csv}
+and \code{view.csv}. \code{\link[=read_ivt]{read_ivt()}} describes their content.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")

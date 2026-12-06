@@ -382,48 +382,33 @@ ivt_parquet_layout <- function(path) {
 
 #' Read the metadata a canivt Parquet file carries
 #'
-#' [ivt_write_parquet()] and [get_statcan_ivt()] write one Parquet file that
-#' holds the whole decoded table: the data, and the rest of the table's
-#' metadata as plain JSON in the file's key-value metadata (keys `canivt`,
-#' `canivt_dimensions`, `canivt_footnotes`, `canivt_geography`), readable from
-#' any Parquet reader. This reads it back.
+#' Reads back the metadata [ivt_write_parquet()] and [get_statcan_ivt()]
+#' store in the Parquet file itself.
 #'
-#' @param x A Parquet path, or the Arrow connection [get_statcan_ivt()]
-#'   returns (or a dplyr query on it, or a collected table that still carries
-#'   its `path` attribute).
+#' @param x A Parquet path, the Arrow connection [get_statcan_ivt()] returns,
+#'   a dplyr query on it, or a collected table that still has its `path`
+#'   attribute.
 #' @return A list, or `NULL` for a file without this metadata (one written by
 #'   an older canivt):
 #'   * `layout`, `canivt_version`, `written` -- the layout number of the file
-#'     (what a reader should branch on), the package version that wrote it,
-#'     and when (UTC);
-#'   * `source` -- where the `.ivt` came from, as far as was known: the
-#'     catalogue entry or URL it was fetched from, and the file's own name,
-#'     size and MD5;
+#'     (what a reader should branch on), the version that wrote it, and when;
+#'   * `source` -- the catalogue entry or URL the `.ivt` was fetched from, as
+#'     far as known, and the file's name, size and MD5;
 #'   * `language`, `dim_names`, `labels`, `complete` -- how it was written;
-#'   * `table` -- the table-level metadata ([read_ivt()]'s `metadata`, without
-#'     the dimensions, geographies and footnotes);
-#'   * `status_legend` -- the file's own cell-status legend, where decoded;
-#'   * `columns` -- which column is what: the geography id and attribute
-#'     columns, each dimension's label and id column, and `coordinate`, the id
-#'     columns in the order StatCan's `COORDINATE` joins them with `"."`;
-#'   * `dimensions` -- one entry per dimension: names and texts in both
-#'     languages, its columns, its declared groups and its `members` (a data
-#'     frame: `member_id`, `label` -- the member name as the file declares it,
-#'     `label_fr`, `level` / `level_fr` -- the label as written, plus
-#'     hierarchy, descriptions and attributes);
-#'   * `footnotes` -- the footnote table;
-#'   * `geography` -- what was taken out of the geography columns because a
-#'     column that stays determines it: `quality_flags` (the quality notes by
-#'     `dqf_code`), `area_types` (the area type by `geo_level` and
-#'     `geo_type_abbr`), `translations` (the other language's copies of the
-#'     geography columns: only the values that differ, by value or by
-#'     `geo_id`), `dropped` (French copies that were the English number with
-#'     a decimal comma) and `dqf_legend`. [ivt_parquet_geography()] puts the
-#'     whole geography table back together.
+#'   * `table` -- the table-level metadata of [read_ivt()];
+#'   * `status_legend` -- the file's cell-status legend;
+#'   * `columns` -- which column is what, and `coordinate`: the id columns in
+#'     the order StatCan's `COORDINATE` joins them;
+#'   * `dimensions` -- per dimension its names and texts in both languages,
+#'     its columns, its declared groups and its `members` (`member_id`,
+#'     `label` / `label_fr` as the file declares them, `level` / `level_fr` as
+#'     written, plus hierarchy, descriptions and attributes);
+#'   * `footnotes`;
+#'   * `geography` -- what was taken out of the geography columns (see
+#'     [ivt_write_parquet()]); [ivt_parquet_geography()] puts the table back
+#'     together.
 #'
-#'   The list has a print method that shows the table, its dimensions and
-#'   its columns a line each and says where the rest is; it is otherwise an
-#'   ordinary list.
+#'   It prints as a summary and is otherwise an ordinary list.
 #' @seealso [ivt_write_parquet()], [ivt_parquet_geography()], [ivt_coordinate()]
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
@@ -655,17 +640,16 @@ ivt_members_from_parquet <- function(path) {
 
 #' StatCan's coordinate of each row
 #'
-#' StatCan's own tables identify a cell by its `COORDINATE`: the member id of
-#' each dimension, geography first, joined by `"."`. A canivt Parquet file
-#' stores those ids as separate integer columns -- they compress to almost
-#' nothing and filter directly, where a coordinate string is different on
-#' every row -- and this joins them on request.
+#' StatCan identifies a cell by its `COORDINATE`: the member id of each
+#' dimension, geography first, joined by `"."`. A canivt Parquet file stores
+#' the ids as separate integer columns, which compress and filter far better;
+#' this joins them.
 #'
-#' @param x A data frame read from a canivt Parquet file (e.g. collected from
-#'   [get_statcan_ivt()]) that still holds the id columns.
-#' @param columns The id columns, in coordinate order. Defaults to the order
-#'   recorded in the file's metadata (`ivt_parquet_metadata(x)$columns$coordinate`),
-#'   which needs `x` to carry its `path` attribute.
+#' @param x A data frame read from a canivt Parquet file that still holds the
+#'   id columns.
+#' @param columns The id columns, in coordinate order. Defaults to
+#'   `ivt_parquet_metadata(x)$columns$coordinate`, which needs `x` to carry
+#'   its `path` attribute.
 #' @return A character vector, one coordinate per row.
 #' @seealso [ivt_parquet_metadata()]
 #' @examples
@@ -694,21 +678,17 @@ ivt_coordinate <- function(x, columns = NULL) {
 
 #' The geography table of a canivt Parquet file
 #'
-#' A canivt Parquet file holds each geography's attributes as data columns in
-#' the file's language, and keeps what those columns determine in its metadata
-#' instead of repeating it on every row: the quality notes (by `dqf_code`),
-#' the area types (by `geo_level` and `geo_type_abbr`) and the other
-#' language's names where they differ. This puts the table back together: one
-#' row per geography, every column the `.ivt` declares, in both languages.
+#' Puts back together what [ivt_write_parquet()] splits between the geography
+#' columns and the metadata: one row per geography, every column the `.ivt`
+#' declares, in both languages.
 #'
 #' @param x A Parquet path, or the Arrow connection [get_statcan_ivt()]
 #'   returns.
-#' @return A tibble with one row per geography member in the file (`geo_id`
-#'   and the geography columns; the other language's copies are `<column>_fr`
-#'   in an English file, `<column>_en` in a French one), or `NULL` for a table
-#'   without a geography. A file written from the store only
-#'   (`read_ivt(complete = FALSE)`) has rows only for the geographies that hold
-#'   a value.
+#' @return A tibble with one row per geography in the file: `geo_id` and the
+#'   geography columns, the other language's copies as `<column>_fr` (or
+#'   `<column>_en` in a French file). `NULL` for a table without a geography.
+#'   A store-only file (`complete = FALSE`) has rows only for the geographies
+#'   that hold a value.
 #' @seealso [ivt_parquet_metadata()]
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")

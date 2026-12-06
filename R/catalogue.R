@@ -50,20 +50,16 @@ ivt_scrape_years <- function() {
 
 #' Catalogue of StatCan Beyond 20/20 IVT products
 #'
-#' Scrapes the StatCan census datasets index into a tidy catalogue of every IVT
-#' product: census year, catalogue number, release date, topic, title and the
-#' download URLs. The full catalogue (all census versions) is cached as a
-#' Parquet file in the data cache ([ivt_cache_dir("data")][ivt_cache_dir]) so it
-#' is scraped only once; pass `refresh = TRUE` to rebuild it. When the cached
-#' catalogue is a month or more old a warning (once per session) suggests
-#' refreshing it.
+#' Scrapes the StatCan census datasets index into a catalogue of every IVT
+#' product. The whole catalogue is cached as a Parquet file in the data cache
+#' ([ivt_cache_dir("data")][ivt_cache_dir]) and scraped only once; `refresh =
+#' TRUE` rebuilds it, and a warning suggests doing so once it is a month old.
 #'
-#' When there is no cached catalogue and the live index cannot be scraped (no
-#' connection, StatCan's browser check refusing the request, or \pkg{rvest} /
-#' \pkg{xml2} not installed), the catalogue snapshot bundled with the package
-#' is returned instead, with a warning naming the date it was scraped. Products
-#' released since then are missing from it. The snapshot is not written to the
-#' cache, so the next session tries the live index again.
+#' Where there is no cached catalogue and the index cannot be scraped
+#' (offline, refused by StatCan's browser check, or \pkg{rvest} / \pkg{xml2}
+#' not installed), the snapshot bundled with the package is returned, with a
+#' warning naming its date. It is not cached, so the next session tries the
+#' live index again.
 #'
 #' @param temporal Optional character/numeric vector of census versions to
 #'   return (the `temporal` values from [statcan_ivt_years()], e.g. `2001` or

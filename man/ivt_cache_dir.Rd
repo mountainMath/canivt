@@ -17,24 +17,20 @@ The cache directory path (a \code{tempdir()} subfolder when the option is
 unset).
 }
 \description{
-canivt uses two optional cache locations, each controlled by an R option (or
-the matching environment variable, which is read into the option when the
-package loads so it can be set in \code{.Renviron}):
+canivt has two caches, each set by an option or by the matching
+environment variable (read when the package loads):
 }
 \details{
 \itemize{
-\item \strong{\code{ivt}} -- raw downloaded \code{.ivt} files, option \code{canivt.ivt_cache} (env var
-\code{CANIVT_IVT_CACHE}). When unset, downloads go to a per-session \code{\link[=tempdir]{tempdir()}}
-folder and are discarded at the end of the session.
-\item \strong{\code{data}} -- parsed Parquet data and metadata that should persist across
-sessions, option \code{canivt.data_cache} (env var \code{CANIVT_DATA_CACHE}). When
-unset, parsed output goes to \code{\link[=tempdir]{tempdir()}} (and is lost when the session ends;
-a one-time startup message points this out).
+\item \strong{\code{ivt}} -- downloaded \code{.ivt} files: option \code{canivt.ivt_cache},
+variable \code{CANIVT_IVT_CACHE};
+\item \strong{\code{data}} -- decoded Parquet files and the catalogues: option
+\code{canivt.data_cache}, variable \code{CANIVT_DATA_CACHE}.
 }
 
-Set them either as options (e.g. in \code{.Rprofile}):
-\code{options(canivt.data_cache = "~/canivt-cache")}, or as environment variables
-(e.g. in \code{.Renviron}): \verb{CANIVT_DATA_CACHE=~/canivt-cache}.
+An unset cache is a folder under \code{\link[=tempdir]{tempdir()}}, gone when the session ends.
+Set one with \code{options(canivt.data_cache = "~/canivt-cache")} or, in
+\code{.Renviron}, \verb{CANIVT_DATA_CACHE=~/canivt-cache}.
 }
 \examples{
 # With no option set, the cache resolves to a per-session tempdir folder.

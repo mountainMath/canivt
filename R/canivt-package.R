@@ -7,12 +7,7 @@
 #' [read_ivt()]s it.
 #'
 #' @inheritParams ivt_download
-#' @param missing Passed to [read_ivt()]: when `TRUE`, also return `$missing`,
-#'   the flagged cells on their own (which absent cells are suppressed, not
-#'   applicable, and so on, per the file's own legend).
-#' @param complete Passed to [read_ivt()]: when `TRUE` (the default) `$cells`
-#'   is the published table -- every grid coordinate, zeros written out and
-#'   flagged cells carrying their symbol.
+#' @param missing,complete Passed to [read_ivt()].
 #' @param ... Passed to [ivt_download()].
 #' @return An `ivt` object (see [read_ivt()]), or `NULL` (invisibly, with a
 #'   warning) if the table could not be downloaded (e.g. offline).

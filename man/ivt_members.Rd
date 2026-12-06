@@ -14,67 +14,42 @@ ivt_members(
 \arguments{
 \item{x}{An \code{ivt} object from \code{\link[=read_ivt]{read_ivt()}}.}
 
-\item{trim_labels}{Trim the hierarchy-indentation whitespace from \code{level}
-the same way \code{\link[=ivt_tidy]{ivt_tidy()}} does by default (\code{TRUE}).}
-
-\item{dim_names}{How the data-dimension \code{column} names are formed, matching
-\code{\link[=ivt_tidy]{ivt_tidy()}}: \code{"slug"} (default, the terse structural slug) or \code{"label"} (the
-full dimension name). Must match the tidy output the levels will be joined
-to.}
-
-\item{language}{Language for the \code{column} names (label mode), matching
-\code{\link[=ivt_tidy]{ivt_tidy()}}: \code{"en"} (default) or \code{"fr"}. The table always carries both the
-English \code{level} and the French \code{level_fr}, so a single sidecar serves both
-languages; only the label-derived \code{column} names follow \code{language}.}
+\item{trim_labels, dim_names, language}{As for \code{\link[=ivt_tidy]{ivt_tidy()}}, whose output
+the levels are joined to. Both languages' labels are always returned;
+\code{language} only sets the language of \code{column} under
+\code{dim_names = "label"}.}
 }
 \value{
-A tibble with columns \code{column} (the tidy column name), \code{dimension}
-(the full English dimension name),
-\code{dimension_fr} (the French dimension name, \code{NA} when none -- used by
-\code{\link[=label_ivt_columns]{label_ivt_columns()}}), \code{member_id} (1-based StatCan member id), \code{ordinal}
-(the codebook
-member-ordinal; equals \code{member_id} when the file stores no ordinal block),
-\code{label} (the stored label, untrimmed), \code{level} (the label as it appears in
-the tidy output), \code{level_fr} (the French label, \code{NA} when the file carries
-none for that column), \code{depth} (hierarchy depth implied by the label
-indentation), \code{parent_id} (the \code{member_id} of this member's parent in
-that hierarchy -- the nearest preceding member at a shallower depth, \code{NA}
-for top-level members), \code{decimals} (the number of decimals the file
-declares the member is displayed with, its \verb{_Decimals} column -- it marks
-the rate members of a dimension mixing counts and percentages; \code{NA} when
-the dimension declares none; values are never rounded by it), \code{sort} (the
-file's display rank for the member, its \verb{_Sort} column, verbatim; \code{NA}
-when none), \code{order} (the file's \code{Order} column, a second rank a few
-tables carry beside \verb{_Sort}, verbatim; \code{NA} when none), \verb{attr_<name>} (any further text column the dimension
-declares beside its labels -- a classification code, a unit of measure, a
-CANSIM id -- verbatim and named by the file's own field name; present only
-on tables that have one, \code{NA} on their other dimensions), and \code{description}/\code{description_fr} (the member's
-\verb{_Description} prose -- the indicator definition carried by the facet /
-quantity dimension of the older survey tables, e.g. a total fertility rate's
-"... the number of children born per 1,000 women ...", which states the
-value's units; \code{NA} for the many dimensions/tables that carry none).
+A tibble:
+\itemize{
+\item \code{column}, \code{dimension}, \code{dimension_fr} -- the tidy column name and the
+dimension's name;
+\item \code{member_id} (1-based, StatCan's member id) and \code{ordinal};
+\item \code{label} -- the member name as the file declares it, indentation
+included; \code{level} / \code{level_fr} -- the label as \code{\link[=ivt_tidy]{ivt_tidy()}} writes it:
+trimmed and made unique within the dimension (a shared name is
+qualified by its ancestors, \code{"Male > 0 to 4 years"}, then by its
+member id);
+\item \code{depth}, \code{parent_id} -- the hierarchy the label indentation implies;
+\item \code{description}, \code{description_fr} -- the member's own text, such as an
+indicator's definition;
+\item \code{decimals}, \code{sort}, \code{order} -- the file's display decimals and ranks
+for the member, verbatim (values are never rounded);
+\item \verb{attr_<name>} -- any further text column the dimension declares, such
+as a classification code or a unit of measure.
+}
+
+A column is \code{NA} where the file declares nothing for it.
 }
 \description{
-Returns one row per (column, member) for every labelled \strong{data} dimension
-\code{\link[=ivt_tidy]{ivt_tidy()}} emits, in its stored member-ordinal order. This is the level
-table \code{\link[=collect_ivt]{collect_ivt()}} uses to convert dimension columns into factors whose
-levels cover \strong{all} members -- including members filtered out of the data --
-and it is written into the Parquet's own metadata by \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} /
-\code{\link[=get_statcan_ivt]{get_statcan_ivt()}}.
+One row per member of every \strong{data} dimension, in the file's member
+order. \code{\link[=collect_ivt]{collect_ivt()}} uses it to turn dimension columns into factors
+whose levels cover all members, and \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} stores it in the
+Parquet's metadata.
 }
 \details{
-\code{level} is the label as \code{\link[=ivt_tidy]{ivt_tidy()}} and the Parquet write it: trimmed, and
-made unique within the dimension (a name two members share is qualified by
-its ancestors, \code{"Male > 0 to 4 years"}, then by its member id). \code{label} is
-the member name as the file declares it, indentation included.
-
-The geography columns are \strong{not} levelled. Geography is an identity axis
-rather than a category: \code{geo_uid} is the language-neutral key you join on, the
-member list runs to tens of thousands of entries on the large tables, and its
-ordinal is a hierarchy traversal rather than an analytic order. Per-member
-geography context -- names, identifiers, quality flags, and the label
-hierarchy as \code{geo_depth}/\code{geo_parent_id} -- lives in \code{metadata$geographies}
-instead.
+Geography is not included: it is an identifier to join on (\code{geo_uid}), not
+a category. Its members are \code{metadata$geographies}.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")

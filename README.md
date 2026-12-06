@@ -13,8 +13,8 @@ members, geographic identifiers (names + DGUIDs/GEOUIDs), and footnotes.
 No companion CSV or metadata download is needed: everything, including the
 codebook, is decoded from the single `.ivt` file.
 
-## Documentation
-Please consult the [documentation and example articles](https://mountainmath.github.io/canivt/) for further information.
+See the [documentation and articles](https://mountainmath.github.io/canivt/)
+for more.
 
 ## Installation
 
@@ -23,116 +23,89 @@ Please consult the [documentation and example articles](https://mountainmath.git
 remotes::install_github("mountainMath/canivt")
 ```
 
-`arrow` (for Parquet) and `readr` (faster CSV) are optional and used if present.
+`arrow` (Parquet) and `readr` (faster CSV) are optional and used if present.
 
-StatCan's census datasets host (`www12.statcan.gc.ca`: the catalogue index,
-`Download.cfm` and the Beyond 20/20 viewer) sits behind a Cloudflare browser
-check that refuses plain HTTP requests. Install the
+Pre-2021 tables are served from `www12.statcan.gc.ca`, which refuses plain
+HTTP requests with a Cloudflare browser check. With the
 [`safeconduct`](https://CRAN.R-project.org/package=safeconduct) package (0.1.1
-or later) and canivt fetches from that host through a real browser when, and only when, a plain
-request is refused; without it those fetches fail with a message saying so.
-The `www150.statcan.gc.ca` Beyond 20/20 zips and Borealis need no browser.
-
-```r
-install.packages("safeconduct")
-```
+or later) installed, canivt fetches from that host through a real browser;
+without it those fetches fail with a message saying so. The 2021 tables and
+Borealis need no browser.
 
 ## Usage
 
-The recommended way to access IVT tables is to parse them to Parquet, with the
-download (if needed) and parsing handled under the hood. IVT tables can be
-addressed by their StatCan catalogue number, a Borealis id, or a local file id.
+`get_statcan_ivt()` does everything in one call: it downloads a table,
+decodes it, caches it as Parquet and returns an
+[`arrow`](https://arrow.apache.org/docs/r/) connection to query lazily. A
+table is named by its StatCan catalogue number, a Borealis id, or the name of
+an `.ivt` file you placed in the cache.
 
 ```r
 library(canivt)
 
-# read data for StatCan catalogue number 98-10-0241
-ds <- get_statcan_ivt("98-10-0241")
+ds <- get_statcan_ivt("98-10-0241")   # cached: a second call is instant
+collect_ivt(ds)                       # a tibble, dimensions as factors
+ivt_parquet_metadata(ds)              # members, footnotes, source, ...
 ```
 
-For finer control there is a range of functions that handle the different
-aspects of the download and parsing process.
-
-`read_ivt()` is the core: point it at an `.ivt` file (local or freshly
-downloaded) and it returns a decoded table with both the cells and the codebook.
+To find a table, search the catalogue of StatCan's census IVT products
+(scraped once, then cached):
 
 ```r
-library(canivt)
-
-# Read a local .ivt file
-tab <- read_ivt("path/to/98100241.ivt")
-
-# ...or download by StatCan product id first, then read
-tab <- read_ivt(ivt_download("98100241"))
-tab
-#> ── IVT table 98100241 ──
-#> Housing indicators by tenure ... period of construction: Canada, provinces ...
-#> 7489464 cells | 166 geographies | 7 dimensions | 20 footnotes
-#> geography labelled by name + uid
-
-# Tidy, labelled long table (one value per row)
-ivt_tidy(tab)
-ivt_tidy(tab, language = "fr")                # French labels where the file has them
-
-# Dimension members as factors carrying the FULL member list as levels,
-# so members filtered out of the data still show up in tables/plots
-collect_ivt(tab)
-
-# Write outputs
-ivt_write_parquet(tab, "98100241.parquet")   # ~17 MB
-ivt_write_csv(tab, "98100241.csv")           # labelled long CSV
-ivt_write_metadata(tab, "98100241_metadata") # dimension_members / geographies /
-                                             # footnotes / table_info CSVs
-
-# Just the metadata (fast — no value decoding)
-meta <- ivt_metadata(ivt_download("98100241"))
-meta$geographies$geo_uid[1:3]
-#> "2021A000011124" "2021A000210" "2021S0504015"
-```
-
-`ivt_read_table("98100241")` is a one-shot shortcut for
-`read_ivt(ivt_download(...))`.
-
-### Finding a table (catalogue lookup)
-
-If you don't already know the product id, scrape the StatCan census datasets
-index into a searchable catalogue (cached as Parquet after the first call):
-
-```r
-catl <- statcan_ivt_catalogue()              # every census version, one row each
+catl <- statcan_ivt_catalogue()
 subset(catl, grepl("tenure", title, ignore.case = TRUE))
-# then read the table you picked
-tab <- read_ivt(ivt_download("98100241"))
 ```
 
-For repeated/programmatic access, `get_statcan_ivt()` downloads, decodes and
-**caches** in one call (accepting a catalogue number, a Borealis id, or a local
-id), returning an [`arrow`](https://arrow.apache.org/docs/r/) dataset connection:
+### Working with a file
+
+`read_ivt()` decodes an `.ivt` file into its cells and its codebook, in
+memory.
 
 ```r
-ds <- get_statcan_ivt("98-10-0241")          # cached; second call is instant
+tab <- read_ivt(ivt_download("98100044"))   # or the path of a local .ivt
+tab
+#> ── IVT table 98100044 ──
+#> Type of collective dwelling and collective dwellings occupied by usual residents ...
+#> 448 cells | 14 geographies | 3 dimensions | 10 footnotes
+#> geography labelled by name + uid
+#> published grid: 448 values, 0 flagged as missing
+
+ivt_tidy(tab)                     # labelled long table, one value per row
+ivt_tidy(tab, language = "fr")    # French labels where the file has them
+collect_ivt(tab)                  # dimensions as factors with all members as levels
+
+ivt_metadata(tab$path)            # a summary of the file, without decoding a cell
 ```
+
+A table too large to hold in memory converts straight from the file, a slice
+at a time:
+
+```r
+ivt_write_parquet("98100241.ivt", "98100241.parquet")  # data and metadata in one file
+ivt_write_csv("98100241.ivt", "98100241.csv.gz")
+```
+
+The result is the **published table**: every grid coordinate, zeros written
+out, and suppressed or unavailable cells as `NA` with the symbol and reason
+the file states for them.
 
 ## Coverage
 
-The package is designed with the goal of handling all IVT files. It has been
-tested and validated against a sizeable corpus of standard- and custom-release
-IVT files. But given the undocumented nature of the format and its versions it
-may well not be comprehensive, and there may be IVT format vintages that it
-currently does not cover. If you run across one of these please
+canivt aims to read every IVT file, and has been validated against a sizeable
+corpus of standard and custom releases. The format is undocumented, though,
+so there may be vintages it does not cover. If you find one, please
 [open an issue](https://github.com/mountainMath/canivt/issues) with a link to
-the offending IVT and a brief description of the failure.
+the file and a brief description of the failure.
 
 ## How it works
 
 The [file format article](https://mountainmath.github.io/canivt/articles/ivt-format.html)
-walks through the reverse-engineered format and how the package maps onto it;
-`vignette("ivt-format", package = "canivt")` is the same text offline. The
-authoritative byte-level spec, the byte-marker catalog, the per-file code map
-and the dev workflow are development notes kept in the repository, under
-[`inst/notes/`](https://github.com/mountainMath/canivt/tree/main/inst/notes);
-they are not part of the installed package. See
-[`CLAUDE.md`](https://github.com/mountainMath/canivt/blob/main/.claude/CLAUDE.md) for the key invariants and an index of those notes.
+(`vignette("ivt-format")`) walks through the reverse-engineered format and
+how the package maps onto it. The byte-level spec, the marker catalog and the
+code map are development notes in the repository, under
+[`inst/notes/`](https://github.com/mountainMath/canivt/tree/main/inst/notes),
+indexed by
+[`CLAUDE.md`](https://github.com/mountainMath/canivt/blob/main/.claude/CLAUDE.md).
 
 ## Related packages
 

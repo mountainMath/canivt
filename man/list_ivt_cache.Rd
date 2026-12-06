@@ -7,26 +7,20 @@
 list_ivt_cache(catalogue = NULL)
 }
 \arguments{
-\item{catalogue}{A catalogue tibble (from \code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}}) used to
-enrich the listing. \code{NULL} (default) reads the \strong{cached} catalogue if one
-exists and skips enrichment otherwise -- it never triggers a scrape, so this
-function works offline.}
+\item{catalogue}{A catalogue tibble from \code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}}. \code{NULL}
+(default) uses the cached catalogue if there is one and never scrapes, so
+this works offline.}
 }
 \value{
-A tibble with one row per cached file: \code{kind} (\code{"ivt"} or
-\code{"parquet"}), \code{key} (the cache key -- the catalogue number for downloaded
-tables, the folder/file name otherwise), \code{language} (\code{"en"}/\code{"fr"} for a
-language-marked Parquet, \code{NA} for \code{.ivt} files and old unmarked Parquets),
-\code{path}, \code{bytes}, \code{modified}, and the catalogue columns \code{catalogue}, \code{title},
-\code{census_year}, \code{topic} (\code{NA} when the key matches no product).
+A tibble: \code{kind} (\code{"ivt"} or \code{"parquet"}), \code{key} (the cache key),
+\code{language} (of a Parquet; \code{NA} otherwise), \code{path}, \code{bytes}, \code{modified},
+and the matched \code{catalogue}, \code{title}, \code{census_year}, \code{topic} (\code{NA} when
+the key matches no product).
 }
 \description{
-Lists the raw \code{.ivt} inputs (in the ivt cache) and the parsed data Parquets
-(in the data cache), one row per file, enriched with catalogue metadata
-(matched product number, title, census year, topic) when the file's cache key
-matches a product in the \code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}}. The member sidecars
-(\verb{_members.parquet}), the cell-status sidecars (\verb{_missing.parquet}) and the
-catalogue cache itself are infrastructure and are not listed.
+One row per cached \code{.ivt} (ivt cache) and data Parquet (data cache), with
+its catalogue entry where the cache key matches one. Sidecar files and the
+cached catalogue are not listed.
 }
 \examples{
 # Lists whatever is in the configured cache directories (empty when unset):

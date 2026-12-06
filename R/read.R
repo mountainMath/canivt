@@ -39,229 +39,97 @@ ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 
 #' Read a Beyond 20/20 IVT file
 #'
-#' Parses a Statistics Canada Beyond 20/20 `.ivt` table straight from its bytes:
-#' both the data cells and the codebook (dimension members, geographic
-#' identifiers, footnotes). No companion CSV or metadata download is required.
+#' Decodes a Statistics Canada Beyond 20/20 `.ivt` table from its own bytes:
+#' the cells and the codebook (dimension members, geographies, footnotes). No
+#' companion CSV or metadata download is needed.
 #'
-#' Every primary read is positional (header pointers, block directories, framed
-#' value entries). When one does not resolve and a content-heuristic fallback
-#' supplies values instead -- or when directory entries point at page variants
-#' that cannot be decoded -- a classed warning (`canivt_fallback` /
-#' `canivt_skipped_pages`) is raised naming the affected read. Pass
-#' `options = ivt_options(strict = TRUE)` to turn these into errors: on a file layout
-#' this package has not been validated against, the fallback paths are the ones
-#' most likely to misread silently.
+#' Reads follow what the file declares. Where one falls back on a heuristic,
+#' or a page cannot be decoded, a classed warning says so (`canivt_fallback`,
+#' `canivt_skipped_pages`); `options = ivt_options(strict = TRUE)` turns these
+#' into errors.
 #'
 #' @param path Path to an `.ivt` file.
-#' @param missing If `TRUE` (default `FALSE`) also return the flagged cells on
-#'   their own, as a `missing` tibble: the same member-id columns as `cells`, no
-#'   `value`, plus `symbol` and `status`. On the completed table (the default)
-#'   this is simply the `is.na(value)` rows, so it is a convenience view rather
-#'   than extra work; with `complete = FALSE` it is decoded separately and is
-#'   the only place the file's missing-value statement appears.
-#' @param complete If `TRUE` (default) return the **published table**: one row
-#'   per real grid coordinate, matching what StatCan's own CSV download
-#'   publishes. Absent cells the file says nothing about become the published
-#'   zero; cells the file flags carry `value = NA` plus the `symbol` and
-#'   `status` it declares for them. `FALSE` returns the raw store instead --
-#'   only the cells that carry a stored value, no `symbol`/`status` columns --
-#'   which is smaller and faster but is *not* a table you can complete to a full
-#'   grid yourself without turning every suppressed cell into a zero. Completion
-#'   is refused above the `max_cells` of `options` (1e8 by default) grid cells.
-#' @param options Reader options from [ivt_options()]: how the overwritten
-#'   status bit is read (`quieted_bit`), the completion budget (`max_cells`)
-#'   and strict mode (`strict`).
+#' @param missing If `TRUE` (default `FALSE`), also return the flagged cells on
+#'   their own as `missing`: the member-id columns of `cells`, then `symbol`
+#'   and `status`. With `complete = FALSE` this is the only place the file's
+#'   missing values appear.
+#' @param complete If `TRUE` (default), return the **published table**: one row
+#'   per grid coordinate, as in StatCan's CSV download. Absent cells are
+#'   written out as zeros, and cells the file flags have `value = NA` with
+#'   their `symbol` and `status`. `FALSE` returns only the stored (non-zero)
+#'   cells, which is smaller and faster -- but filling that table to a grid
+#'   yourself turns every suppressed cell into a zero. Completion is refused
+#'   above the `max_cells` of `options` (1e8 grid cells by default); convert a
+#'   larger table with [ivt_write_parquet()] or [get_statcan_ivt()], which
+#'   write it a slice at a time.
+#' @param options Reader options from [ivt_options()].
 #' @section Missing values:
-#'   Only non-zero cells are stored, so absence covers **both** genuine zeros
-#'   and true missings (`x` suppressed, `...`/`N` not available). The two are
-#'   separated by a block each page appends after its dense value run, in one of
-#'   two forms selected by the page marker: a 1-bit **absent mask** -- a strict
-#'   subset of the absent cells, where masked means a genuine zero and
-#'   *unmasked* means missing -- or a self-describing **reason-code array**
-#'   carrying the `..` / `x` / `...` distinction itself. Both are decoded, at
-#'   every code width; only the array states a reason, so mask-derived rows
-#'   carry `status = NA`.
+#'   A file stores only its non-zero cells, so an absent cell is either a zero
+#'   or a missing value. A cell-status block at the end of each page tells
+#'   them apart: an absent cell is a published zero unless that block flags
+#'   it. A block either only marks cells as missing (`status = NA`, no reason
+#'   stated) or holds a reason code per cell. Each file numbers its codes in
+#'   its own legend (symbol and wording, in both languages), and `symbol` and
+#'   `status` are read from that legend; a code it does not name is reported
+#'   (`canivt_status_code_unknown`), never guessed.
 #'
-#'   That block is what makes the default `complete = TRUE` output safe. The
-#'   rule it licenses, read off the file rather than off any published CSV, is:
-#'   an absent cell is the **published zero** unless its page's cell-status
-#'   block says otherwise. A page that writes no tail at all is a page with
-#'   nothing to flag -- validated cell-for-cell against StatCan's published CSVs
-#'   on tables covering every page class -- while a page whose tail cannot be
-#'   read has its absences published as zeros *and counted*
-#'   (`canivt_absent_unclassified`), never folded in silently.
+#'   What could not be read is reported as well: a page whose block is
+#'   unreadable has its absences published as zeros and counted
+#'   (`canivt_absent_unclassified`), and a file whose writer overwrote some
+#'   status bits is flagged (`canivt_status_nan_quieted`; see `quieted_bit` in
+#'   [ivt_options()]).
 #'
-#'   The reason codes are **numbered by the file, not by the format**: each
-#'   table declares its own legend -- symbol plus bilingual wording, in code
-#'   order -- and the same symbol sits at different codes in different lineages
-#'   (`x` is code 2 in the NDM census tables and code 3 in the 2016
-#'   `98-400-X` crosstabs). `status` is read from that declaration, so it names
-#'   whatever the file names, including symbols outside the census vocabulary
-#'   (`F` too unreliable to be published, `0 s` rounded to zero, `®` not
-#'   released yet, `z` frozen series). A code the legend does not name, or a
-#'   table that declares no legend, is reported rather than guessed at
-#'   (`canivt_status_code_unknown`, `canivt_status_legend`).
+#'   `cell_status` summarizes the reading for the table: page counts by kind
+#'   (`pages`), `n_missing`, the file's `legend`, the counts behind those
+#'   warnings and a one-line `verdict`. `vignette("ivt-format")` describes the
+#'   block itself.
+#' @return An `ivt` object, a list with:
+#'   * `cells` -- one row per cell: a member-id column per dimension (1-based,
+#'     StatCan's member ids), `value`, and under `complete = TRUE` the
+#'     `symbol` / `status` factors;
+#'   * `metadata` -- described below;
+#'   * `missing` (with `missing = TRUE`) and `cell_status` (whenever the
+#'     status blocks were read);
+#'   * `path` and `family`, a provenance tag.
 #'
-#'   Two limits are reported rather than hidden. In some files the writer
-#'   overwrote one status bit in every mask word that happens to be NaN-shaped
-#'   as a double (8-byte pages only), so the cell at that bit reads as a zero
-#'   whatever it was. The file shows whether it is affected -- a cell that
-#'   holds a value there contradicts the bit -- and only then, or where it
-#'   holds no value to check against, is the table reported
-#'   (`canivt_status_nan_quieted`, with the number of cells that read as zero
-#'   unverified). Where the bit can be checked and is right, such cells are
-#'   practically never missing, so the default keeps them as the file reads.
-#'   `options = ivt_options(quieted_bit = "missing")` reports them missing
-#'   (reason unstated) instead, announced by a `canivt_status_nan_reassigned`
-#'   message; a table [get_statcan_ivt()] has cached keeps the reading it was
-#'   decoded under (`refresh = TRUE` re-decodes). Read a table both ways to compare. And on a few
-#'   2001/2006 vintages the page's word index also addresses words past the
-#'   mask: a stale 16-bit copy of part of it, which is checked against the mask
-#'   and counted (`stale_words`); a word that is not such a copy is reported
-#'   (`canivt_status_extra_block`).
+#'   `metadata` holds what the file declares, verbatim:
+#'   * `product_id`, `title_en`, `title_fr` (`NA` for a table in one
+#'     language), `universe`, and `title_undeclared` (titles the file assigns
+#'     no language);
+#'   * `dimensions` -- per dimension its name and its members' labels in both
+#'     languages and, where declared, its definition (`text` / `text_fr`),
+#'     per-member `description`, `decimals` and `sort`, further text columns
+#'     such as a classification code or a unit of measure (`attributes`), and
+#'     `groups`: which members a member is made of (`member_id`, `child_id`
+#'     and the file's `kind` tag). Groups need not form a tree and need not be
+#'     complete; read them beside the indentation-derived `parent_id` of
+#'     [ivt_members()];
+#'   * `geographies` -- one row per geography with every column the file
+#'     declares for it, commonly `geo_label`, `geo_name`, `geo_uid` (the
+#'     DGUID, or the bare GEOUID on older tables), `geo_level`, `geo_type`,
+#'     `geo_depth` / `geo_parent_id` (from label indentation), `dqf_code` /
+#'     `dqf_note` (data quality) and `tnr_short_form` (non-response rate). A
+#'     French copy is `<column>_fr`, and a column canivt has no name for is
+#'     `geo_<its field name>`. [read_ivt()] adds `has_data`: whether the
+#'     geography stores any value. `NULL` for a table without a geography;
+#'   * `footnotes` -- each with its `language`, `number`, `text`, `scope`
+#'     (`"table"`, `"dimension"` or `"member"`), `dimension` and the members
+#'     it annotates (`member_id`, `member_refs`); `language` or `scope` is
+#'     `NA` where the file declares none;
+#'   * `decimals` -- the decimals the cells are published with, where the file
+#'     gives one for the whole table. Values are never rounded;
+#'   * `reference_period` -- `first`, `last` and `periods_per_year` of a
+#'     time-series table;
+#'   * `view` -- the layout the table was saved in: per dimension its
+#'     `placement` (`"row"`, `"column"` or `"other"`) and `order`;
+#'   * `table_record` -- the file's record about the table, word by word and
+#'     uninterpreted;
+#'   * `dqf_legend` -- the legend of the data-quality flags.
 #'
-#'   The status travels out of the package with the data: [ivt_tidy_missing()]
-#'   labels the missing-cell table exactly as [ivt_tidy()] labels the values,
-#'   the published table written by [ivt_write_parquet()] /
-#'   [get_statcan_ivt()] holds its flagged cells as rows, a store-only table
-#'   (`complete = FALSE`) and [ivt_write_csv()] write them beside the data as
-#'   a `_missing` sidecar, and [ivt_missing()] gets them back from any of
-#'   those forms. Under `complete = FALSE` that sidecar is essential: the exported table then holds
-#'   only the cells that have a value, so reconstructing the full grid from it
-#'   alone fills every suppressed cell with a zero.
-#'
-#'   Whenever the tails are read (`missing = TRUE` or the default
-#'   `complete = TRUE`) the result also carries `cell_status`, the table-level
-#'   reading of them: `pages` (how many pages wrote a mask, a reason-code array,
-#'   no tail, an unreadable or a contradictory one), `n_missing`,
-#'   `reasons_stated`, the file's `legend`, `nan_words` (with `nan_forced`,
-#'   `nan_verified`, `nan_open` and `nan_reassigned`: the cells behind the
-#'   overwritten-bit report above), `extra_words`, `stale_words` and a
-#'   one-line `verdict`. It is what separates "this file declares every absent
-#'   cell a zero" from "this file was not read for status": a file whose every
-#'   page carries a readable tail and yields no missing cell has *stated* that
-#'   its absences are zeros -- the 1991 census profiles do exactly that for
-#'   their suppressed income cells, so the suppression is lost at the source
-#'   and no reader can recover it -- while unclassified pages are counted.
-#' @return An object of class `ivt`: a list with `cells` (a tibble of one cell
-#'   per row, keyed by 1-based member-id columns matching the StatCan metadata
-#'   Member IDs; under the default `complete = TRUE` it spans the whole grid and
-#'   carries `symbol`/`status` factors beside `value`), and `metadata` (table
-#'   identity, `dimensions`, `geographies`,
-#'   and `footnotes`). `metadata$geographies` carries, per member and where the
-#'   vintage stores them: the bilingual display label (`geo_label`,
-#'   `geo_label_fr`) and name (`geo_name`, `geo_name_fr` -- on pre-DGUID tables
-#'   the EN/FR halves of the stored bilingual label), `geo_uid` (DGUID, or the
-#'   bare GEOUID on pre-DGUID tables), the aggregation level (`geo_level`), the
-#'   label hierarchy (`geo_depth`, `geo_parent_id` -- the indentation the display
-#'   label carries, turned into a depth and the `member_id` of each member's
-#'   nearest shallower ancestor; both absent when the geography axis is flat),
-#'   the geography type / municipal status (`geo_type`, `geo_type_abbr`), province
-#'   abbreviation and codes (`prov_abbr`, `alt_geo_code`, `pr_code`), the
-#'   data-quality flag (`dqf_code`, with `dqf_note` and the table-level
-#'   `dqf_legend`), and the total non-response rate (`tnr_short_form`).
-#'   `metadata$title_en` / `title_fr` are the titles of the languages the file
-#'   declares (its language table names each language's title block and notes
-#'   text); a table published in one language has `title_fr = NA`.
-#'   `metadata$title_undeclared` holds, verbatim, the title of any title block
-#'   the file carries without assigning it a language (`character(0)` on almost
-#'   every table).
-#'   `metadata$table_record` is the file's 32-byte record about the table as a
-#'   whole, verbatim: one row per stored word (`offset`, `width` in bytes,
-#'   `value`). The file does not name these fields. Over the tables examined,
-#'   offsets 8 and 12 hold the first and last reference date as days since
-#'   0000-03-01 (2147483647 = none) and offsets 6 and 20 the periods per year,
-#'   on time-series tables; no value is converted or interpreted.
-#'   `metadata$reference_period` is that span read out, on a time-series
-#'   table (`NULL` otherwise): `first` and `last`, the dates of the first and
-#'   last period (as the time dimension dates its members: a period's start),
-#'   and `periods_per_year` (1 annual, 12 monthly).
-#'   `metadata$view` is the layout the table was saved in, where the file
-#'   keeps one (`NULL` otherwise): one row per dimension with its `placement`
-#'   -- `"row"`, `"column"` or `"other"` (held fixed) -- and its `order` within
-#'   that placement, counted from 0 as the file does. The three placement
-#'   names are the reader's reading of the file's codes 0 / 1 / 2. It is
-#'   presentation only: the layout Beyond 20/20 opens the table in.
-#'   `geo_label_unof` is the file's "unofficial language" label where it holds
-#'   one (57 pre-2021 tables): a language-neutral short label whose content
-#'   varies by product -- the bare name, the name and type, or a code.
-#'   No declared geography column is dropped: the French copy of an attribute
-#'   is `<column>_fr` (`geo_type_fr`, `dqf_note_fr`, `tnr_short_form_fr` ...),
-#'   the long-form non-response rate is `tnr_long_form`, and a column whose
-#'   field name is not one of the above is passed through verbatim as
-#'   `geo_<name>`, a slug of the file's own field name (for example the
-#'   per-side non-response rates of the commuting-flow tables). `geo_sort`
-#'   (and `geo_order`) are the geography dictionary's `_Sort` and `Order` ranks where declared.
-#'   `metadata$decimals` is the number of decimals the table's cells are
-#'   published with, where the file gives one for the whole table: the
-#'   geography dictionary's `_Decimals` column (the 2021 tables), else the
-#'   table record's decimals word where it is set (1 or 2, on older tables);
-#'   `NULL` otherwise. A dimension whose members differ carries
-#'   it per member as `metadata$dimensions[[k]]$decimals`, beside `sort`.
-#'   Values are never rounded by either. Any other text column a data
-#'   dimension declares beside its labels (a classification code, a unit of
-#'   measure) is `metadata$dimensions[[k]]$attributes`, a named list of
-#'   per-member character vectors.
-#'
-#'   A dimension's own text -- its definition, where the file carries one --
-#'   is `metadata$dimensions[[k]]$text` / `$text_fr`, verbatim (`NA` where
-#'   the dimension has none; a text framed as a footnote is a dimension-scope
-#'   entry of `metadata$footnotes` instead).
-#'
-#'   Where the file declares which members a member is made of,
-#'   `metadata$dimensions[[k]]$groups` holds it (geography included): a data
-#'   frame with one row per `member_id` and `child_id` it lists, and the
-#'   file's `kind` tag. This is the declared hierarchy and it need not be a
-#'   tree -- a member can be listed by several groups (a total, a subtotal
-#'   and a cross-cutting aggregate), which the indentation-derived
-#'   `parent_id` cannot express. `NULL` where the dimension declares none.
-#'   On every table measured, `kind` 1 marks a group whose cells are exactly
-#'   the sum of its members' cells, and `kind` 9 a group that holds values of
-#'   its own (rates, rounded or suppressed counts, overlapping categories);
-#'   canivt reports the tag and computes nothing from it. A declared group
-#'   is not guaranteed complete: on the Census of Agriculture geographies it
-#'   lists only the members that directly follow their parent, where
-#'   `parent_id` gives all of them. Read the two together.
-#'
-#'   Where `dqf_note` is present it is accompanied by a `dqf_note_truncated`
-#'   logical flag: StatCan's writer stores each note in a single-byte-length
-#'   record, so notes longer than 252 characters are truncated **in the source
-#'   file** (2,448 of 63,404 geographies in 98-10-0129, 90 of 6,297 in
-#'   98-10-0478). The read is byte-exact -- this is a container limitation, not a
-#'   decode gap, and there is no continuation to recover -- but the flag marks the
-#'   affected members and a classed `canivt_dqf_note_truncated` warning is raised
-#'   so the loss is never silent. (Unlike a heuristic fallback it is *not* upgraded
-#'   to an error by `options(canivt.strict = TRUE)`: the bytes are exactly what the
-#'   file holds.) The truncation is a container limit of the `.ivt` export only --
-#'   StatCan's authoritative metadata (the WDS `getCubeMetadata` `geoAttribute` or
-#'   the CSV-download metadata) stores the full untruncated note, so a consumer who
-#'   needs the complete text can recover it there.
-#'
-#'   Each footnote in `metadata$footnotes` carries a `scope` (`"table"`,
-#'   `"dimension"` or `"member"`), the owning `dimension` name and, for member
-#'   notes, the `member_id`(s) it annotates -- `member_id` for a single member and
-#'   `member_refs` for the full set (geography counts as a dimension). This matches
-#'   StatCan's own footnote linkage on the modern tables; on the pre-DGUID profiles
-#'   the same linkage is recovered from the `(N)` reference markers embedded in the
-#'   member labels (a note there can be cited by many members, so `member_refs`
-#'   lists them all). A footnote's `language` is `NA` where the file does not
-#'   declare it: a note column that no name record names, in a file whose
-#'   language table has no second language (the leftover notes of a bilingual
-#'   source in an English-only extract).
-#'
-#'   `metadata$geographies$has_data`
-#'   flags which geographies carry a published non-zero value; on the pre-DGUID
-#'   tables
-#'   `metadata$geographies$dqf_code` (the per-geography data-quality flag from
-#'   the codebook) corroborates it (e.g. on the 2016 income table
-#'   98-400-X2016120 the flag's last digit is `9` exactly for the 888
-#'   geographies with no stored cells, which the Beyond 20/20 viewer renders
-#'   as suppressed).
-#'
-#'   With `missing = TRUE` the list also holds `missing` (the flagged cells on
-#'   their own), and whenever the status tails were read (`missing = TRUE` or
-#'   `complete = TRUE`) `cell_status`, the table-level summary described under
-#'   "Missing values".
+#'   StatCan's writer cuts a `dqf_note` at 252 characters. The affected
+#'   geographies are marked in `dqf_note_truncated` and a
+#'   `canivt_dqf_note_truncated` warning is raised (a warning under strict
+#'   mode too); the full text is in StatCan's own metadata for the table.
 #' @examples
 #' # A small real table (StatCan 98-10-0044) is bundled for examples/tests.
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
@@ -447,41 +315,28 @@ print.ivt_metadata <- function(x, ...) {
 
 #' Tidy an `ivt` object into a labelled data frame
 #'
-#' Joins the decoded cells to the codebook so each dimension column holds its
-#' member label (and geography gains a `dguid` column), producing a long table
-#' analogous to the StatCan CSV download.
+#' Joins the decoded cells to the codebook: each dimension column holds its
+#' member label and the geography becomes `geo_label`, `geo_name`, `geo_uid`
+#' and `geo_level` -- a long table like the StatCan CSV download.
 #'
 #' @param x An `ivt` object from [read_ivt()].
-#' @param labels If `TRUE` (default) replace member-id columns with member
-#'   labels; if `FALSE` return the compact integer-id table (member ids).
-#' @param trim_labels If `TRUE` (default) strip the hierarchy-indentation spaces
-#'   from member labels.
-#' @param dim_names How to name the data-dimension columns: `"slug"` (default)
-#'   uses the terse structural slug (e.g. `age`), which is compact and
-#'   language-neutral; `"label"` uses the full dimension name (e.g.
-#'   `Age of primary household maintainer`, or its French equivalent when
-#'   `language = "fr"`). Slug output can be labelled afterwards with
-#'   [label_ivt_columns()]. The choice applies to both `labels` values.
-#' @param language Output language for labels and label-derived column names:
-#'   `"en"` (default) or `"fr"`. Also accepts `"eng"`/`"fra"` and any case (it is
-#'   lower-cased). French falls back to English wherever the file carries no
-#'   French copy (e.g. the language-neutral `geo_uid`, or a dimension with no
-#'   French name).
-#' @param depth If `TRUE` (default `FALSE`) add a `<col>_depth` integer column
-#'   after each data-dimension column giving that member's hierarchy depth (read
-#'   from the label indentation, the same measure carried by [ivt_members()]).
-#'   Opt-in, so the default output -- and hence the Parquet written by
-#'   [ivt_write_parquet()] -- is unchanged.
-#' @param missing If `TRUE` (default `FALSE`) append the table's **missing**
-#'   cells -- the ones the file marks as not available rather than zero -- as
-#'   rows with `value = NA`, and add `symbol` and `status` columns giving the
-#'   reason the file states (`NA` on every cell that has a value, and on a
-#'   missing cell whose page carries only the bare absent mask). Requires
-#'   `read_ivt(path, missing = TRUE)`. This is the form to use when the result
-#'   will be completed to a full grid, since an absent row is otherwise
-#'   indistinguishable from a published zero; [ivt_tidy_missing()] returns the
-#'   same cells on their own, which is what [ivt_write_parquet()] writes as a
-#'   sidecar beside a store-only table.
+#' @param labels Replace member ids with member labels (`TRUE`, default) or
+#'   keep the compact integer-id table.
+#' @param trim_labels Strip the hierarchy indentation from member labels
+#'   (`TRUE`, default).
+#' @param dim_names Name the data-dimension columns by a terse slug
+#'   (`"slug"`, default, e.g. `age`) or by the full dimension name
+#'   (`"label"`, e.g. `Age of primary household maintainer`).
+#'   [label_ivt_columns()] relabels slug columns afterwards.
+#' @param language Language of labels and label-derived column names: `"en"`
+#'   (default) or `"fr"`. English is used wherever the file has no French.
+#' @param depth Add a `<column>_depth` column after each data-dimension
+#'   column: the member's depth in the hierarchy its label indentation
+#'   implies. Default `FALSE`.
+#' @param missing For a store-only table read with
+#'   `read_ivt(missing = TRUE, complete = FALSE)`: append its missing cells
+#'   as rows with `value = NA`, with `symbol` and `status` columns. The
+#'   published table already holds them. Default `FALSE`.
 #' @return A tibble.
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
@@ -556,25 +411,16 @@ ivt_tidy_bind_missing <- function(x, labels, trim_labels, dim_names, language,
   tibble::as_tibble(out)
 }
 
-#' Tidy the cell-status (missing-cell) table
+#' Tidy the missing-cell table
 #'
-#' The companion of [ivt_tidy()] for `x$missing`: labels the coordinate columns
-#' exactly as [ivt_tidy()] labels `x$cells`, so the two tables line up column for
-#' column and the missing cells can be joined onto -- or unioned with -- the
-#' values. Requires `read_ivt(path, missing = TRUE)`.
-#'
-#' The result has no `value` column (these cells have no value); in its place
-#' are `symbol` and `status`, the reason the file states for the absence, or
-#' `NA` where the page carries only the bare absent mask (missing, cause not
-#' stated). The file's own reason-code legend rides along as
-#' `attr(., "legend")`, and the per-page-class tally as `attr(., "pages")`.
+#' Labels `x$missing` exactly as [ivt_tidy()] labels `x$cells`, so the two
+#' line up column for column. Requires `read_ivt(path, missing = TRUE)`.
 #'
 #' @inheritParams ivt_tidy
 #' @return A tibble: the coordinate columns of [ivt_tidy()], then `symbol` and
-#'   `status`.
-#' @seealso [read_ivt()] (the "Missing values" section), [ivt_write_parquet()],
-#'   which writes this table as a `_missing.parquet` sidecar beside a
-#'   store-only table.
+#'   `status` -- the reason the file states, `NA` where it states none. The
+#'   file's legend is `attr(., "legend")`, the page tally `attr(., "pages")`.
+#' @seealso [ivt_missing()], and "Missing values" in [read_ivt()].
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
 #' ivt <- read_ivt(path, missing = TRUE)

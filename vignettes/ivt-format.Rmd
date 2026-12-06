@@ -48,8 +48,8 @@ of that one rule:
   **98-10-0023** (age × gender down to dissemination areas; 63,404
   geographies, 14.5 M cells).
 
-`ivt_family()` reports which case a file is; the result only tags provenance.
-Every `.ivt` in the 193-file test corpus decodes. That is not a promise about
+`read_ivt()` detects which case a file is; its `family` field only tags
+provenance. Every `.ivt` in the 194-file test corpus decodes. That is not a promise about
 unseen files: `read_ivt()` refuses a file whose page geometry it cannot verify
 rather than emit misindexed cells.
 
@@ -246,7 +246,7 @@ entry is `[u32 offset][u16 size][u16 size]` and points at one block.
 |---|---|---|
 | 0 | `@544` | the **master directory**: dimension records, table record, title blocks, identity and notes texts, and the language table saying which title and text belongs to which language |
 | 1 | `@558` | the **page directory** — one entry per value page |
-| 2 | `@572` | the saved view (not read; see the end of this vignette) |
+| 2 | `@572` | the saved view (`metadata$view`; see the end of this vignette) |
 | 11 | `@698` | the cell-status legend |
 | 12 | `@712` | the data-quality-flag legend |
 | 20–31 | `@824 + 14·(k−1)` | dimension `k`'s codebook |
@@ -306,13 +306,13 @@ A dimension declares everything the decoder needs about it in two places:
 
 The count is the declaration and nothing second-guesses it: a slot table is
 trusted when the code lengths it predicts consume the code array byte-exactly,
-and a dimension whose `Code` column does not parse (one in the corpus) keeps
+and a dimension whose `Code` column does not parse (none in the corpus) keeps
 its record's count and is reported as such.
 
 **Geography is a dimension like any other.** Its name, identifier (DGUID or
 GEOUID), level, type, geocodes, quality flag and non-response rate are more
 columns of the same dictionary, and a dimension *is* geography only where its
-own dictionary carries such columns — 59 of the 193 corpus tables declare
+own dictionary carries such columns — 59 of the 194 corpus tables declare
 none, and their regional dimension is an ordinary data dimension with no `geo`
 column. No declared text column is dropped: a French copy surfaces as
 `<column>_fr`, an unrecognised column as `geo_<its name>`. Only the older
@@ -573,8 +573,8 @@ list.
 
 | item | where | state |
 |---|---|---|
-| **Saved view** | slot 2 (`@572`), 160 of 193 files | Read as `metadata$view`: per dimension, its placement (row / column / other) and order. Two widths and a header record are skipped. Presentation only, but it is how the publisher laid the table out |
-| **Table record** | master directory, 32 bytes | Surfaced verbatim as `metadata$table_record`; on the 19 time-series tables its first and last reference date and periods per year are read as `metadata$reference_period`. its decimal places are read as `metadata$decimals` where set. One tag is understood but not read (whether the table's pages record cell statuses); one bit and one word are not understood |
+| **Saved view** | slot 2 (`@572`), 160 of 194 files | Read as `metadata$view`: per dimension, its placement (row / column / other) and order. Two widths and a header record are skipped. Presentation only, but it is how the publisher laid the table out |
+| **Table record** | master directory, 32 bytes | Surfaced verbatim as `metadata$table_record`; on the 19 time-series tables its first and last reference date and periods per year are read as `metadata$reference_period`, and its decimal places are read as `metadata$decimals` where set. One tag is understood but not read (whether the table's pages record cell statuses); one bit and one word are not understood |
 | **Group `kind`** | each member-group block | Surfaced verbatim. Observed: `1` = the group's cell is the exact sum of its members', `9` = the group holds its own values. Never used as arithmetic |
 | **Dimension kind and label field** | the dimension record's `class` word and bytes 8–11 | Skipped. `class` is 2 on a time dimension and 1 on a few regional ones; bytes 8–9 repeat the English name record's label column; bytes 10–11 (set on six dimensions) are not understood |
 | **Dimension record's last word** | bytes 78–81 of the dimension record | Skipped. The directory entry of the dimension's own text, a copy of what the English name record carries |

@@ -11,20 +11,16 @@ ivt_parquet_geography(x)
 returns.}
 }
 \value{
-A tibble with one row per geography member in the file (\code{geo_id}
-and the geography columns; the other language's copies are \verb{<column>_fr}
-in an English file, \verb{<column>_en} in a French one), or \code{NULL} for a table
-without a geography. A file written from the store only
-(\code{read_ivt(complete = FALSE)}) has rows only for the geographies that hold
-a value.
+A tibble with one row per geography in the file: \code{geo_id} and the
+geography columns, the other language's copies as \verb{<column>_fr} (or
+\verb{<column>_en} in a French file). \code{NULL} for a table without a geography.
+A store-only file (\code{complete = FALSE}) has rows only for the geographies
+that hold a value.
 }
 \description{
-A canivt Parquet file holds each geography's attributes as data columns in
-the file's language, and keeps what those columns determine in its metadata
-instead of repeating it on every row: the quality notes (by \code{dqf_code}),
-the area types (by \code{geo_level} and \code{geo_type_abbr}) and the other
-language's names where they differ. This puts the table back together: one
-row per geography, every column the \code{.ivt} declares, in both languages.
+Puts back together what \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} splits between the geography
+columns and the metadata: one row per geography, every column the \code{.ivt}
+declares, in both languages.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")

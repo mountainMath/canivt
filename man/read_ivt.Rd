@@ -9,236 +9,108 @@ read_ivt(path, missing = FALSE, complete = TRUE, options = ivt_options())
 \arguments{
 \item{path}{Path to an \code{.ivt} file.}
 
-\item{missing}{If \code{TRUE} (default \code{FALSE}) also return the flagged cells on
-their own, as a \code{missing} tibble: the same member-id columns as \code{cells}, no
-\code{value}, plus \code{symbol} and \code{status}. On the completed table (the default)
-this is simply the \code{is.na(value)} rows, so it is a convenience view rather
-than extra work; with \code{complete = FALSE} it is decoded separately and is
-the only place the file's missing-value statement appears.}
+\item{missing}{If \code{TRUE} (default \code{FALSE}), also return the flagged cells on
+their own as \code{missing}: the member-id columns of \code{cells}, then \code{symbol}
+and \code{status}. With \code{complete = FALSE} this is the only place the file's
+missing values appear.}
 
-\item{complete}{If \code{TRUE} (default) return the \strong{published table}: one row
-per real grid coordinate, matching what StatCan's own CSV download
-publishes. Absent cells the file says nothing about become the published
-zero; cells the file flags carry \code{value = NA} plus the \code{symbol} and
-\code{status} it declares for them. \code{FALSE} returns the raw store instead --
-only the cells that carry a stored value, no \code{symbol}/\code{status} columns --
-which is smaller and faster but is \emph{not} a table you can complete to a full
-grid yourself without turning every suppressed cell into a zero. Completion
-is refused above the \code{max_cells} of \code{options} (1e8 by default) grid cells.}
+\item{complete}{If \code{TRUE} (default), return the \strong{published table}: one row
+per grid coordinate, as in StatCan's CSV download. Absent cells are
+written out as zeros, and cells the file flags have \code{value = NA} with
+their \code{symbol} and \code{status}. \code{FALSE} returns only the stored (non-zero)
+cells, which is smaller and faster -- but filling that table to a grid
+yourself turns every suppressed cell into a zero. Completion is refused
+above the \code{max_cells} of \code{options} (1e8 grid cells by default); convert a
+larger table with \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} or \code{\link[=get_statcan_ivt]{get_statcan_ivt()}}, which
+write it a slice at a time.}
 
-\item{options}{Reader options from \code{\link[=ivt_options]{ivt_options()}}: how the overwritten
-status bit is read (\code{quieted_bit}), the completion budget (\code{max_cells})
-and strict mode (\code{strict}).}
+\item{options}{Reader options from \code{\link[=ivt_options]{ivt_options()}}.}
 }
 \value{
-An object of class \code{ivt}: a list with \code{cells} (a tibble of one cell
-per row, keyed by 1-based member-id columns matching the StatCan metadata
-Member IDs; under the default \code{complete = TRUE} it spans the whole grid and
-carries \code{symbol}/\code{status} factors beside \code{value}), and \code{metadata} (table
-identity, \code{dimensions}, \code{geographies},
-and \code{footnotes}). \code{metadata$geographies} carries, per member and where the
-vintage stores them: the bilingual display label (\code{geo_label},
-\code{geo_label_fr}) and name (\code{geo_name}, \code{geo_name_fr} -- on pre-DGUID tables
-the EN/FR halves of the stored bilingual label), \code{geo_uid} (DGUID, or the
-bare GEOUID on pre-DGUID tables), the aggregation level (\code{geo_level}), the
-label hierarchy (\code{geo_depth}, \code{geo_parent_id} -- the indentation the display
-label carries, turned into a depth and the \code{member_id} of each member's
-nearest shallower ancestor; both absent when the geography axis is flat),
-the geography type / municipal status (\code{geo_type}, \code{geo_type_abbr}), province
-abbreviation and codes (\code{prov_abbr}, \code{alt_geo_code}, \code{pr_code}), the
-data-quality flag (\code{dqf_code}, with \code{dqf_note} and the table-level
-\code{dqf_legend}), and the total non-response rate (\code{tnr_short_form}).
-\code{metadata$title_en} / \code{title_fr} are the titles of the languages the file
-declares (its language table names each language's title block and notes
-text); a table published in one language has \code{title_fr = NA}.
-\code{metadata$title_undeclared} holds, verbatim, the title of any title block
-the file carries without assigning it a language (\code{character(0)} on almost
-every table).
-\code{metadata$table_record} is the file's 32-byte record about the table as a
-whole, verbatim: one row per stored word (\code{offset}, \code{width} in bytes,
-\code{value}). The file does not name these fields. Over the tables examined,
-offsets 8 and 12 hold the first and last reference date as days since
-0000-03-01 (2147483647 = none) and offsets 6 and 20 the periods per year,
-on time-series tables; no value is converted or interpreted.
-\code{metadata$reference_period} is that span read out, on a time-series
-table (\code{NULL} otherwise): \code{first} and \code{last}, the dates of the first and
-last period (as the time dimension dates its members: a period's start),
-and \code{periods_per_year} (1 annual, 12 monthly).
-\code{metadata$view} is the layout the table was saved in, where the file
-keeps one (\code{NULL} otherwise): one row per dimension with its \code{placement}
--- \code{"row"}, \code{"column"} or \code{"other"} (held fixed) -- and its \code{order} within
-that placement, counted from 0 as the file does. The three placement
-names are the reader's reading of the file's codes 0 / 1 / 2. It is
-presentation only: the layout Beyond 20/20 opens the table in.
-\code{geo_label_unof} is the file's "unofficial language" label where it holds
-one (57 pre-2021 tables): a language-neutral short label whose content
-varies by product -- the bare name, the name and type, or a code.
-No declared geography column is dropped: the French copy of an attribute
-is \verb{<column>_fr} (\code{geo_type_fr}, \code{dqf_note_fr}, \code{tnr_short_form_fr} ...),
-the long-form non-response rate is \code{tnr_long_form}, and a column whose
-field name is not one of the above is passed through verbatim as
-\verb{geo_<name>}, a slug of the file's own field name (for example the
-per-side non-response rates of the commuting-flow tables). \code{geo_sort}
-(and \code{geo_order}) are the geography dictionary's \verb{_Sort} and \code{Order} ranks where declared.
-\code{metadata$decimals} is the number of decimals the table's cells are
-published with, where the file gives one for the whole table: the
-geography dictionary's \verb{_Decimals} column (the 2021 tables), else the
-table record's decimals word where it is set (1 or 2, on older tables);
-\code{NULL} otherwise. A dimension whose members differ carries
-it per member as \code{metadata$dimensions[[k]]$decimals}, beside \code{sort}.
-Values are never rounded by either. Any other text column a data
-dimension declares beside its labels (a classification code, a unit of
-measure) is \code{metadata$dimensions[[k]]$attributes}, a named list of
-per-member character vectors.
+An \code{ivt} object, a list with:
+\itemize{
+\item \code{cells} -- one row per cell: a member-id column per dimension (1-based,
+StatCan's member ids), \code{value}, and under \code{complete = TRUE} the
+\code{symbol} / \code{status} factors;
+\item \code{metadata} -- described below;
+\item \code{missing} (with \code{missing = TRUE}) and \code{cell_status} (whenever the
+status blocks were read);
+\item \code{path} and \code{family}, a provenance tag.
+}
 
-A dimension's own text -- its definition, where the file carries one --
-is \code{metadata$dimensions[[k]]$text} / \verb{$text_fr}, verbatim (\code{NA} where
-the dimension has none; a text framed as a footnote is a dimension-scope
-entry of \code{metadata$footnotes} instead).
+\code{metadata} holds what the file declares, verbatim:
+\itemize{
+\item \code{product_id}, \code{title_en}, \code{title_fr} (\code{NA} for a table in one
+language), \code{universe}, and \code{title_undeclared} (titles the file assigns
+no language);
+\item \code{dimensions} -- per dimension its name and its members' labels in both
+languages and, where declared, its definition (\code{text} / \code{text_fr}),
+per-member \code{description}, \code{decimals} and \code{sort}, further text columns
+such as a classification code or a unit of measure (\code{attributes}), and
+\code{groups}: which members a member is made of (\code{member_id}, \code{child_id}
+and the file's \code{kind} tag). Groups need not form a tree and need not be
+complete; read them beside the indentation-derived \code{parent_id} of
+\code{\link[=ivt_members]{ivt_members()}};
+\item \code{geographies} -- one row per geography with every column the file
+declares for it, commonly \code{geo_label}, \code{geo_name}, \code{geo_uid} (the
+DGUID, or the bare GEOUID on older tables), \code{geo_level}, \code{geo_type},
+\code{geo_depth} / \code{geo_parent_id} (from label indentation), \code{dqf_code} /
+\code{dqf_note} (data quality) and \code{tnr_short_form} (non-response rate). A
+French copy is \verb{<column>_fr}, and a column canivt has no name for is
+\verb{geo_<its field name>}. \code{\link[=read_ivt]{read_ivt()}} adds \code{has_data}: whether the
+geography stores any value. \code{NULL} for a table without a geography;
+\item \code{footnotes} -- each with its \code{language}, \code{number}, \code{text}, \code{scope}
+(\code{"table"}, \code{"dimension"} or \code{"member"}), \code{dimension} and the members
+it annotates (\code{member_id}, \code{member_refs}); \code{language} or \code{scope} is
+\code{NA} where the file declares none;
+\item \code{decimals} -- the decimals the cells are published with, where the file
+gives one for the whole table. Values are never rounded;
+\item \code{reference_period} -- \code{first}, \code{last} and \code{periods_per_year} of a
+time-series table;
+\item \code{view} -- the layout the table was saved in: per dimension its
+\code{placement} (\code{"row"}, \code{"column"} or \code{"other"}) and \code{order};
+\item \code{table_record} -- the file's record about the table, word by word and
+uninterpreted;
+\item \code{dqf_legend} -- the legend of the data-quality flags.
+}
 
-Where the file declares which members a member is made of,
-\code{metadata$dimensions[[k]]$groups} holds it (geography included): a data
-frame with one row per \code{member_id} and \code{child_id} it lists, and the
-file's \code{kind} tag. This is the declared hierarchy and it need not be a
-tree -- a member can be listed by several groups (a total, a subtotal
-and a cross-cutting aggregate), which the indentation-derived
-\code{parent_id} cannot express. \code{NULL} where the dimension declares none.
-On every table measured, \code{kind} 1 marks a group whose cells are exactly
-the sum of its members' cells, and \code{kind} 9 a group that holds values of
-its own (rates, rounded or suppressed counts, overlapping categories);
-canivt reports the tag and computes nothing from it. A declared group
-is not guaranteed complete: on the Census of Agriculture geographies it
-lists only the members that directly follow their parent, where
-\code{parent_id} gives all of them. Read the two together.
-
-Where \code{dqf_note} is present it is accompanied by a \code{dqf_note_truncated}
-logical flag: StatCan's writer stores each note in a single-byte-length
-record, so notes longer than 252 characters are truncated \strong{in the source
-file} (2,448 of 63,404 geographies in 98-10-0129, 90 of 6,297 in
-98-10-0478). The read is byte-exact -- this is a container limitation, not a
-decode gap, and there is no continuation to recover -- but the flag marks the
-affected members and a classed \code{canivt_dqf_note_truncated} warning is raised
-so the loss is never silent. (Unlike a heuristic fallback it is \emph{not} upgraded
-to an error by \code{options(canivt.strict = TRUE)}: the bytes are exactly what the
-file holds.) The truncation is a container limit of the \code{.ivt} export only --
-StatCan's authoritative metadata (the WDS \code{getCubeMetadata} \code{geoAttribute} or
-the CSV-download metadata) stores the full untruncated note, so a consumer who
-needs the complete text can recover it there.
-
-Each footnote in \code{metadata$footnotes} carries a \code{scope} (\code{"table"},
-\code{"dimension"} or \code{"member"}), the owning \code{dimension} name and, for member
-notes, the \code{member_id}(s) it annotates -- \code{member_id} for a single member and
-\code{member_refs} for the full set (geography counts as a dimension). This matches
-StatCan's own footnote linkage on the modern tables; on the pre-DGUID profiles
-the same linkage is recovered from the \code{(N)} reference markers embedded in the
-member labels (a note there can be cited by many members, so \code{member_refs}
-lists them all). A footnote's \code{language} is \code{NA} where the file does not
-declare it: a note column that no name record names, in a file whose
-language table has no second language (the leftover notes of a bilingual
-source in an English-only extract).
-
-\code{metadata$geographies$has_data}
-flags which geographies carry a published non-zero value; on the pre-DGUID
-tables
-\code{metadata$geographies$dqf_code} (the per-geography data-quality flag from
-the codebook) corroborates it (e.g. on the 2016 income table
-98-400-X2016120 the flag's last digit is \code{9} exactly for the 888
-geographies with no stored cells, which the Beyond 20/20 viewer renders
-as suppressed).
-
-With \code{missing = TRUE} the list also holds \code{missing} (the flagged cells on
-their own), and whenever the status tails were read (\code{missing = TRUE} or
-\code{complete = TRUE}) \code{cell_status}, the table-level summary described under
-"Missing values".
+StatCan's writer cuts a \code{dqf_note} at 252 characters. The affected
+geographies are marked in \code{dqf_note_truncated} and a
+\code{canivt_dqf_note_truncated} warning is raised (a warning under strict
+mode too); the full text is in StatCan's own metadata for the table.
 }
 \description{
-Parses a Statistics Canada Beyond 20/20 \code{.ivt} table straight from its bytes:
-both the data cells and the codebook (dimension members, geographic
-identifiers, footnotes). No companion CSV or metadata download is required.
+Decodes a Statistics Canada Beyond 20/20 \code{.ivt} table from its own bytes:
+the cells and the codebook (dimension members, geographies, footnotes). No
+companion CSV or metadata download is needed.
 }
 \details{
-Every primary read is positional (header pointers, block directories, framed
-value entries). When one does not resolve and a content-heuristic fallback
-supplies values instead -- or when directory entries point at page variants
-that cannot be decoded -- a classed warning (\code{canivt_fallback} /
-\code{canivt_skipped_pages}) is raised naming the affected read. Pass
-\code{options = ivt_options(strict = TRUE)} to turn these into errors: on a file layout
-this package has not been validated against, the fallback paths are the ones
-most likely to misread silently.
+Reads follow what the file declares. Where one falls back on a heuristic,
+or a page cannot be decoded, a classed warning says so (\code{canivt_fallback},
+\code{canivt_skipped_pages}); \code{options = ivt_options(strict = TRUE)} turns these
+into errors.
 }
 \section{Missing values}{
 
-Only non-zero cells are stored, so absence covers \strong{both} genuine zeros
-and true missings (\code{x} suppressed, \code{...}/\code{N} not available). The two are
-separated by a block each page appends after its dense value run, in one of
-two forms selected by the page marker: a 1-bit \strong{absent mask} -- a strict
-subset of the absent cells, where masked means a genuine zero and
-\emph{unmasked} means missing -- or a self-describing \strong{reason-code array}
-carrying the \code{..} / \code{x} / \code{...} distinction itself. Both are decoded, at
-every code width; only the array states a reason, so mask-derived rows
-carry \code{status = NA}.
+A file stores only its non-zero cells, so an absent cell is either a zero
+or a missing value. A cell-status block at the end of each page tells
+them apart: an absent cell is a published zero unless that block flags
+it. A block either only marks cells as missing (\code{status = NA}, no reason
+stated) or holds a reason code per cell. Each file numbers its codes in
+its own legend (symbol and wording, in both languages), and \code{symbol} and
+\code{status} are read from that legend; a code it does not name is reported
+(\code{canivt_status_code_unknown}), never guessed.
 
-That block is what makes the default \code{complete = TRUE} output safe. The
-rule it licenses, read off the file rather than off any published CSV, is:
-an absent cell is the \strong{published zero} unless its page's cell-status
-block says otherwise. A page that writes no tail at all is a page with
-nothing to flag -- validated cell-for-cell against StatCan's published CSVs
-on tables covering every page class -- while a page whose tail cannot be
-read has its absences published as zeros \emph{and counted}
-(\code{canivt_absent_unclassified}), never folded in silently.
+What could not be read is reported as well: a page whose block is
+unreadable has its absences published as zeros and counted
+(\code{canivt_absent_unclassified}), and a file whose writer overwrote some
+status bits is flagged (\code{canivt_status_nan_quieted}; see \code{quieted_bit} in
+\code{\link[=ivt_options]{ivt_options()}}).
 
-The reason codes are \strong{numbered by the file, not by the format}: each
-table declares its own legend -- symbol plus bilingual wording, in code
-order -- and the same symbol sits at different codes in different lineages
-(\code{x} is code 2 in the NDM census tables and code 3 in the 2016
-\code{98-400-X} crosstabs). \code{status} is read from that declaration, so it names
-whatever the file names, including symbols outside the census vocabulary
-(\code{F} too unreliable to be published, \verb{0 s} rounded to zero, \verb{®} not
-released yet, \code{z} frozen series). A code the legend does not name, or a
-table that declares no legend, is reported rather than guessed at
-(\code{canivt_status_code_unknown}, \code{canivt_status_legend}).
-
-Two limits are reported rather than hidden. In some files the writer
-overwrote one status bit in every mask word that happens to be NaN-shaped
-as a double (8-byte pages only), so the cell at that bit reads as a zero
-whatever it was. The file shows whether it is affected -- a cell that
-holds a value there contradicts the bit -- and only then, or where it
-holds no value to check against, is the table reported
-(\code{canivt_status_nan_quieted}, with the number of cells that read as zero
-unverified). Where the bit can be checked and is right, such cells are
-practically never missing, so the default keeps them as the file reads.
-\code{options = ivt_options(quieted_bit = "missing")} reports them missing
-(reason unstated) instead, announced by a \code{canivt_status_nan_reassigned}
-message; a table \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} has cached keeps the reading it was
-decoded under (\code{refresh = TRUE} re-decodes). Read a table both ways to compare. And on a few
-2001/2006 vintages the page's word index also addresses words past the
-mask: a stale 16-bit copy of part of it, which is checked against the mask
-and counted (\code{stale_words}); a word that is not such a copy is reported
-(\code{canivt_status_extra_block}).
-
-The status travels out of the package with the data: \code{\link[=ivt_tidy_missing]{ivt_tidy_missing()}}
-labels the missing-cell table exactly as \code{\link[=ivt_tidy]{ivt_tidy()}} labels the values,
-the published table written by \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} /
-\code{\link[=get_statcan_ivt]{get_statcan_ivt()}} holds its flagged cells as rows, a store-only table
-(\code{complete = FALSE}) and \code{\link[=ivt_write_csv]{ivt_write_csv()}} write them beside the data as
-a \verb{_missing} sidecar, and \code{\link[=ivt_missing]{ivt_missing()}} gets them back from any of
-those forms. Under \code{complete = FALSE} that sidecar is essential: the exported table then holds
-only the cells that have a value, so reconstructing the full grid from it
-alone fills every suppressed cell with a zero.
-
-Whenever the tails are read (\code{missing = TRUE} or the default
-\code{complete = TRUE}) the result also carries \code{cell_status}, the table-level
-reading of them: \code{pages} (how many pages wrote a mask, a reason-code array,
-no tail, an unreadable or a contradictory one), \code{n_missing},
-\code{reasons_stated}, the file's \code{legend}, \code{nan_words} (with \code{nan_forced},
-\code{nan_verified}, \code{nan_open} and \code{nan_reassigned}: the cells behind the
-overwritten-bit report above), \code{extra_words}, \code{stale_words} and a
-one-line \code{verdict}. It is what separates "this file declares every absent
-cell a zero" from "this file was not read for status": a file whose every
-page carries a readable tail and yields no missing cell has \emph{stated} that
-its absences are zeros -- the 1991 census profiles do exactly that for
-their suppressed income cells, so the suppression is lost at the source
-and no reader can recover it -- while unclassified pages are counted.
+\code{cell_status} summarizes the reading for the table: page counts by kind
+(\code{pages}), \code{n_missing}, the file's \code{legend}, the counts behind those
+warnings and a one-line \code{verdict}. \code{vignette("ivt-format")} describes the
+block itself.
 }
 
 \examples{

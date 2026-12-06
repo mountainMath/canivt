@@ -12,11 +12,11 @@ ivt_options(
 )
 }
 \arguments{
-\item{quieted_bit}{How to read an absent cell at the one cell-status bit a
-NaN-shaped 8-byte mask word may have lost (see the "Missing values" section
-of \code{\link[=read_ivt]{read_ivt()}}): \code{"zero"} (default) reads the bit as the file holds it;
-\code{"missing"} reports those cells missing, reason unstated (announced by a
-\code{canivt_status_nan_reassigned} message). Read a table both ways to
+\item{quieted_bit}{Some files' writer overwrote one cell-status bit in
+certain words, so the absent cell at that bit reads as a zero whatever
+it was (a \code{canivt_status_nan_quieted} warning names an affected table).
+\code{"zero"} (default) reads the bit as the file holds it; \code{"missing"}
+reports those cells missing, reason unstated. Read a table both ways to
 compare.}
 
 \item{max_cells}{The largest published grid \code{complete = TRUE} will build in

@@ -5,87 +5,53 @@
 
 #' Get a StatCan IVT table as a Parquet connection
 #'
-#' One-stop accessor: given a table id, this resolves the product (the
-#' [statcan_ivt_catalogue()] first, then the [borealis_ivt_catalogue()] of custom
-#' tabulations), downloads its `.ivt` (cached in the ivt cache), decodes it with
-#' [read_ivt()], writes the tidy table to Parquet (cached in the data cache) and
-#' returns an Arrow connection to that Parquet so the data can be queried lazily
-#' (e.g. with `dplyr`) without loading it all into memory.
+#' Resolves a table id, downloads its `.ivt`, decodes it, caches the tidy
+#' table as Parquet in the data cache and returns an Arrow connection to it,
+#' so the data can be queried lazily (e.g. with `dplyr`). The table is written
+#' a slice at a time, so tables larger than memory work. A table already in
+#' the cache is opened without a download.
 #'
-#' `catalogue` may also be a **custom identifier** for an `.ivt` file you have
-#' placed in the ivt cache yourself (as `<id>.ivt` directly in
-#' [ivt_cache_dir("ivt")][ivt_cache_dir], or as the only `.ivt` in a `<id>/`
-#' subfolder). Such files are used directly, with no catalogue lookup or
-#' download -- handy for tables that are not on either index, or for local
-#' experiments.
+#' The id is looked up in the [statcan_ivt_catalogue()], then in the
+#' [borealis_ivt_catalogue()] of custom tabulations. Two other sources skip
+#' the catalogues:
 #'
-#' For an ad-hoc table on neither index, pass a **named** length-one vector or
-#' list whose name is the local cache key and whose value is a URL or a local
-#' file path to a (zipped or raw) `.ivt`:
-#' `get_statcan_ivt(c(my_table = "~/Downloads/foo.zip"))`. The name keys the
-#' cached Parquet; the value is fetched (URL) or copied in place (local path,
-#' never moved), sniffed so a `.zip` is unzipped and a raw `.ivt` used as-is,
-#' then decoded.
+#' * an `.ivt` already in the ivt cache, by its name: `<id>.ivt` in
+#'   [ivt_cache_dir("ivt")][ivt_cache_dir], or the only `.ivt` in an `<id>/`
+#'   subfolder;
+#' * a named length-one vector, `c(my_table = "~/Downloads/foo.zip")`: the
+#'   value is a URL or local path to a zipped or raw `.ivt`, the name its
+#'   cache key.
 #'
-#' The pre-2021 tables come from `www12.statcan.gc.ca`, behind a Cloudflare
-#' browser check; with the `safeconduct` package installed canivt fetches them
-#' through a browser, and when every headless try is refused it falls back to a
-#' download in a browser window, where a "Verify you are human" box may want a
-#' click. If that is refused too, the warning names the URL to download by hand
-#' and the path to save the `.ivt` at, `<ivt cache>/<id>/<id>.ivt`; the next call
-#' picks it up from there.
+#' Pre-2021 tables are served from `www12.statcan.gc.ca`, behind a browser
+#' check that the `safeconduct` package (if installed) passes with a real
+#' browser; a "Verify you are human" box may want a click. If the download is
+#' refused, the warning names the URL to download by hand and the path to
+#' save the file at, where the next call picks it up.
 #'
-#' @param catalogue A StatCan catalogue number (e.g. `"98-10-0241-01"`,
-#'   `"95F0436XCB2001003"`), a Borealis id (a filename like `"CD1T29M3"`, its
-#'   DOI-qualified key like `"SP3/6DGOTF/CD1T29M3"`, or a numeric `file_id`), or a
-#'   custom identifier matching a local `.ivt` in the ivt cache. Matching is case-
-#'   and punctuation-insensitive. A bare Borealis filename that occurs in several
-#'   datasets is ambiguous and aborts with the disambiguating keys. **A one-row
-#'   tibble from [statcan_ivt_catalogue()] or [borealis_ivt_catalogue()]** may be
-#'   passed instead of an id, routing straight to that row's source with no
-#'   catalogue lookup. A **named** length-one vector/list (`c(key = "url-or-path")`)
-#'   is a manual import: its name is the cache key and its value a URL or local
-#'   file path to a zipped or raw `.ivt`.
-#' @param labels Passed to [ivt_write_parquet()]: write labelled columns
-#'   (`TRUE`, default) or the compact integer-id table.
-#' @param missing Only with `complete = FALSE`: passed to [read_ivt()], and the
-#'   flagged cells are cached beside the store-only table as a
-#'   `<key>_<lang>_missing.parquet` sidecar (a cached store-only Parquet with
-#'   no sidecar is re-decoded when this is `TRUE`). The published table
-#'   (`complete = TRUE`) already holds its flagged cells as rows, so nothing
-#'   more is written for it and [ivt_missing()] reads them from the table.
-#' @param options Reader options from [ivt_options()], passed to [read_ivt()].
-#'   A table already in the cache keeps the options it was decoded under;
-#'   `refresh = TRUE` re-decodes.
-#' @param complete Passed to [read_ivt()]: cache the **published table** -- every
-#'   grid coordinate, published zeros included, flagged cells carrying
-#'   `symbol`/`status` and a `NA` value (`TRUE`, default). A Parquet cached in
-#'   the other form is re-decoded rather than answering with a different
-#'   table, and so is one cached in an older file layout (one without member
-#'   ids and embedded metadata).
-#' @param dim_names Passed to [ivt_write_parquet()]: name the data-dimension
-#'   columns by the full dimension label (`"label"`, default) or the terse
-#'   structural slug (`"slug"`).
-#' @param language Passed to [ivt_write_parquet()]: output labels and
-#'   label-derived column names in English (`"en"`, default) or French (`"fr"`).
-#' @param keep_ivt Persist the downloaded/imported raw `.ivt` in the ivt cache
-#'   ([ivt_cache_dir("ivt")][ivt_cache_dir]). The default `FALSE` decodes the
-#'   `.ivt` from a temporary copy and then discards it, keeping only the parsed
-#'   Parquet (re-fetched if the Parquet is later rebuilt). A raw `.ivt` already
-#'   persisted in the ivt cache is reused regardless of this flag.
-#' @param refresh Re-download and re-parse even if cached outputs exist.
+#' @param catalogue A StatCan catalogue number (`"98-10-0241-01"`,
+#'   `"95F0436XCB2001003"`); a Borealis file name (`"CD1T29M3"`), key
+#'   (`"SP3/6DGOTF/CD1T29M3"`) or `file_id`; the name of an `.ivt` in the ivt
+#'   cache; a named URL or path; or a one-row tibble from either catalogue.
+#'   Case and punctuation are ignored. A Borealis file name that occurs in
+#'   several datasets is an error naming the keys that tell them apart.
+#' @param labels,dim_names,language Passed to [ivt_write_parquet()].
+#' @param complete Cache the **published table** (`TRUE`, default) or only
+#'   the stored cells; see [read_ivt()]. A table cached in the other form, or
+#'   in an older file layout, is decoded again.
+#' @param missing Only with `complete = FALSE`: also cache the missing cells,
+#'   as a `<key>_<lang>_missing.parquet` sidecar. The published table holds
+#'   them as rows.
+#' @param options Reader options from [ivt_options()]. A cached table keeps
+#'   the options it was decoded under; `refresh = TRUE` decodes again.
+#' @param keep_ivt Keep the downloaded `.ivt` in the ivt cache. Default
+#'   `FALSE`: it is decoded from a temporary copy and only the Parquet stays.
+#' @param refresh Download and decode again even if cached.
 #' @param quiet Suppress progress messages.
-#' @return An [arrow::open_dataset()] connection to the Parquet file -- a
-#'   single file holding the data and all of the table's metadata, see
-#'   [ivt_write_parquet()] for its columns and [ivt_parquet_metadata()] for
-#'   what it carries, including the catalogue entry or URL the `.ivt` was
-#'   fetched from and the canivt version that decoded it. The Parquet
-#'   path is attached as `attr(., "path")`; the resolved catalogue row (if any)
-#'   as `attr(., "catalogue_row")`; the member-level table ([ivt_members()],
-#'   read from the file's metadata) as `attr(., "members")` -- [collect_ivt()]
-#'   uses it to convert dimension columns into full-level factors -- and, for
-#'   a store-only table cached with `missing = TRUE`, a lazy connection to
-#'   the cell-status sidecar as `attr(., "missing")`.
+#' @return An [arrow::open_dataset()] connection to the Parquet file
+#'   ([ivt_write_parquet()] describes it), or `NULL` with a warning if the
+#'   table could not be downloaded. Attributes: `path`, `catalogue_row` (if
+#'   resolved), `members` ([ivt_members()], used by [collect_ivt()]) and, for
+#'   a store-only table cached with `missing = TRUE`, `missing`.
 #' @seealso [statcan_ivt_catalogue()], [read_ivt()], [ivt_parquet_metadata()],
 #'   [ivt_parquet_geography()]
 #' @examples
@@ -190,23 +156,17 @@ get_statcan_ivt <- function(catalogue, labels = TRUE,
 
 #' List the canivt cache contents
 #'
-#' Lists the raw `.ivt` inputs (in the ivt cache) and the parsed data Parquets
-#' (in the data cache), one row per file, enriched with catalogue metadata
-#' (matched product number, title, census year, topic) when the file's cache key
-#' matches a product in the [statcan_ivt_catalogue()]. The member sidecars
-#' (`_members.parquet`), the cell-status sidecars (`_missing.parquet`) and the
-#' catalogue cache itself are infrastructure and are not listed.
+#' One row per cached `.ivt` (ivt cache) and data Parquet (data cache), with
+#' its catalogue entry where the cache key matches one. Sidecar files and the
+#' cached catalogue are not listed.
 #'
-#' @param catalogue A catalogue tibble (from [statcan_ivt_catalogue()]) used to
-#'   enrich the listing. `NULL` (default) reads the **cached** catalogue if one
-#'   exists and skips enrichment otherwise -- it never triggers a scrape, so this
-#'   function works offline.
-#' @return A tibble with one row per cached file: `kind` (`"ivt"` or
-#'   `"parquet"`), `key` (the cache key -- the catalogue number for downloaded
-#'   tables, the folder/file name otherwise), `language` (`"en"`/`"fr"` for a
-#'   language-marked Parquet, `NA` for `.ivt` files and old unmarked Parquets),
-#'   `path`, `bytes`, `modified`, and the catalogue columns `catalogue`, `title`,
-#'   `census_year`, `topic` (`NA` when the key matches no product).
+#' @param catalogue A catalogue tibble from [statcan_ivt_catalogue()]. `NULL`
+#'   (default) uses the cached catalogue if there is one and never scrapes, so
+#'   this works offline.
+#' @return A tibble: `kind` (`"ivt"` or `"parquet"`), `key` (the cache key),
+#'   `language` (of a Parquet; `NA` otherwise), `path`, `bytes`, `modified`,
+#'   and the matched `catalogue`, `title`, `census_year`, `topic` (`NA` when
+#'   the key matches no product).
 #' @seealso [get_statcan_ivt()], [statcan_ivt_catalogue()]
 #' @examples
 #' # Lists whatever is in the configured cache directories (empty when unset):
@@ -332,35 +292,22 @@ ivt_cache_match <- function(rows, wants) {
 
 #' Prune files from the canivt cache
 #'
-#' Deletes raw `.ivt` inputs and/or parsed data Parquets from the cache. The
-#' target files can be given three ways (combinable):
+#' Deletes cached `.ivt` files and data Parquets: those matching `x`, `kind`
+#' and `language`, or every listed file when all three are `NULL`. A sidecar
+#' no remaining Parquet refers to goes with it, and emptied per-table folders
+#' are removed. The cached catalogue is never touched.
 #'
-#' - **catalogue numbers / cache keys** via `x` (a character vector), matched as
-#'   in [list_ivt_cache()] (normalised key or catalogue number, exact or prefix);
-#' - **format / language filters** via `kind` (`"ivt"` / `"parquet"`) and
-#'   `language` (`"en"` / `"fr"`);
-#' - a **filtered listing** via `x` (a data frame from [list_ivt_cache()], e.g.
-#'   `list_ivt_cache() |> dplyr::filter(census_year == 2016)`): exactly its `path`
-#'   files are removed.
-#'
-#' With no `x`/`kind`/`language`, **every** listed cache file is targeted (the
-#' member sidecars and the catalogue cache are never touched here). When a
-#' Parquet is removed and no remaining Parquet references its shared
-#' `<key>_members.parquet` sidecar, the orphaned sidecar is removed too
-#' (`sidecars = TRUE`); emptied per-table `.ivt` folders are cleaned up.
-#'
-#' @param x A character vector of catalogue numbers / cache keys, **or** a data
-#'   frame from [list_ivt_cache()] (its `path` column is used), or `NULL` (all
-#'   listed files, subject to `kind`/`language`).
-#' @param kind Restrict to `"ivt"` and/or `"parquet"` files. `NULL` = both.
-#' @param language Restrict Parquets to these languages (`"en"`/`"fr"`); `.ivt`
-#'   files (language `NA`) are excluded when `language` is set. `NULL` = all.
-#' @param sidecars Also delete a `<key>_members.parquet` /
-#'   `<key>_<lang>_missing.parquet` sidecar once no Parquet references it
-#'   (default `TRUE`).
-#' @param dry_run If `TRUE`, report what would be removed without deleting.
-#' @return Invisibly, a tibble of the removed (or, for `dry_run`, matched) files
-#'   with `kind` (`"ivt"`/`"parquet"`/`"sidecar"`), `path` and `bytes`.
+#' @param x Catalogue numbers or cache keys (matched as in
+#'   [list_ivt_cache()], exact or prefix), or a data frame from
+#'   [list_ivt_cache()], e.g. filtered with `dplyr`: exactly its `path` files
+#'   are removed.
+#' @param kind Restrict to `"ivt"` and/or `"parquet"` files.
+#' @param language Restrict to Parquets in these languages (`"en"`, `"fr"`).
+#' @param sidecars Also delete the `_members` / `_missing` sidecar of a
+#'   removed Parquet once no other refers to it (default `TRUE`).
+#' @param dry_run Report what would be removed without deleting.
+#' @return Invisibly, a tibble of the removed (or matched) files: `kind`
+#'   (`"ivt"`, `"parquet"` or `"sidecar"`), `path` and `bytes`.
 #' @seealso [list_ivt_cache()]
 #' @examples
 #' # Preview what a prune would remove without deleting anything:
@@ -692,22 +639,17 @@ ivt_lookup_borealis <- function(catalogue, quiet = FALSE) {
 
 #' Download a StatCan IVT by its direct-download URL
 #'
-#' Downloads a `.ivt` (or its containing `.zip`) from a resolved
-#' [statcan_ivt_resolve_url()] URL into the ivt cache and returns the local
-#' `.ivt` path. The payload is sniffed: a `.zip` is unzipped, a raw IVT is kept
-#' as-is.
+#' Downloads an `.ivt`, or the `.zip` holding it, into the ivt cache and
+#' returns the local `.ivt` path.
 #'
-#' @param download_url A direct-download URL (a b2020 `.zip` or a
-#'   `Download.cfm?PID=` endpoint), **or** a one-row [statcan_ivt_catalogue()]
-#'   tibble (its `download_url` and, by default, its `catalogue` number as the
-#'   cache key are used).
-#' @param key Cache key used to name the per-table folder under the ivt cache.
-#'   Optional when `download_url` is a catalogue row (defaults to the row's
-#'   catalogue number).
-#' @param dest_dir Directory the `.ivt` is written to. Defaults to a per-table
-#'   folder under the ivt cache ([ivt_cache_dir("ivt")][ivt_cache_dir]);
-#'   [get_statcan_ivt()] passes a temporary folder when `keep_ivt = FALSE`.
-#' @param overwrite Re-download even if a `.ivt` already exists.
+#' @param download_url A direct-download URL from
+#'   [statcan_ivt_resolve_url()], or a one-row [statcan_ivt_catalogue()]
+#'   tibble.
+#' @param key Cache key naming the per-table folder. Defaults to the
+#'   catalogue number when `download_url` is a catalogue row.
+#' @param dest_dir Directory to download into. Defaults to a per-table folder
+#'   under the ivt cache ([ivt_cache_dir("ivt")][ivt_cache_dir]).
+#' @param overwrite Re-download even if the `.ivt` already exists.
 #' @param quiet Suppress the download message.
 #' @return Path to the local `.ivt` file, or `NULL` (invisibly, with a warning)
 #'   if the endpoint could not be reached.

@@ -9,34 +9,21 @@ label_ivt_columns(x, members = NULL, language = NULL)
 \arguments{
 \item{x}{An Arrow dataset, a dplyr-on-Arrow query, or a data frame.}
 
-\item{members}{A level table from \code{\link[=ivt_members]{ivt_members()}}; when \code{NULL} it is located
-from \code{x} (attached \code{members} attribute or the Parquet's metadata).}
+\item{members}{A level table from \code{\link[=ivt_members]{ivt_members()}}. Default: the one \code{x}
+carries (its \code{members} attribute or the Parquet's metadata).}
 
-\item{language}{\code{"en"} or \code{"fr"}; \code{NULL} (default) auto-detects from the file
-name (see \code{\link[=ivt_parquet_language]{ivt_parquet_language()}}).}
+\item{language}{\code{"en"} or \code{"fr"}. \code{NULL} (default) is the language the
+Parquet was written in (\code{\link[=ivt_parquet_language]{ivt_parquet_language()}}).}
 }
 \value{
-\code{x} with its data-dimension columns renamed (an Arrow query when \code{x}
-is an Arrow object, else a data frame).
+\code{x} with its data-dimension columns renamed.
 }
 \description{
-The Parquet written by \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} / \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} names its
-data-dimension columns by their compact structural slug (\code{age}, \code{tenure}, ...).
-This renames those columns to the full dimension label -- English or French --
-on an Arrow dataset / dplyr-on-Arrow query (lazily, no data read) or a
-collected data frame. Geography columns (\code{geo_name}, \code{geo_uid}, ...) are left as
-is; a column whose slug is not found is skipped.
-}
-\details{
-The slug -> label map comes from the member table in the Parquet's metadata
-(or an explicit \code{members} table, e.g. from \code{\link[=ivt_members]{ivt_members()}}). The language is taken
-from the file name marker via \code{\link[=ivt_parquet_language]{ivt_parquet_language()}} unless given, so the
-labels match the language the Parquet was written in.
-
-It can be called either side of \code{\link[=collect_ivt]{collect_ivt()}}: before, on the connection
-(nothing is read until the collect), or after, on the collected data frame --
-which carries the member table it used as an attribute. Either order gives
-the same labelled, fully-levelled result, and \code{collect_ivt(dim_names = "label")} is the one-call shorthand for it.
+Renames slug-named data-dimension columns (\code{age}, \code{tenure}, ...) to the
+full dimension name. On an Arrow dataset or query this is lazy. It works
+before or after \code{\link[=collect_ivt]{collect_ivt()}}, and \code{collect_ivt(dim_names = "label")}
+does both in one call. Geography columns and columns it has no name for
+are left alone.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")

@@ -1,20 +1,16 @@
 #' canivt cache directories
 #'
-#' canivt uses two optional cache locations, each controlled by an R option (or
-#' the matching environment variable, which is read into the option when the
-#' package loads so it can be set in `.Renviron`):
+#' canivt has two caches, each set by an option or by the matching
+#' environment variable (read when the package loads):
 #'
-#' - **`ivt`** -- raw downloaded `.ivt` files, option `canivt.ivt_cache` (env var
-#'   `CANIVT_IVT_CACHE`). When unset, downloads go to a per-session [tempdir()]
-#'   folder and are discarded at the end of the session.
-#' - **`data`** -- parsed Parquet data and metadata that should persist across
-#'   sessions, option `canivt.data_cache` (env var `CANIVT_DATA_CACHE`). When
-#'   unset, parsed output goes to [tempdir()] (and is lost when the session ends;
-#'   a one-time startup message points this out).
+#' - **`ivt`** -- downloaded `.ivt` files: option `canivt.ivt_cache`,
+#'   variable `CANIVT_IVT_CACHE`;
+#' - **`data`** -- decoded Parquet files and the catalogues: option
+#'   `canivt.data_cache`, variable `CANIVT_DATA_CACHE`.
 #'
-#' Set them either as options (e.g. in `.Rprofile`):
-#' `options(canivt.data_cache = "~/canivt-cache")`, or as environment variables
-#' (e.g. in `.Renviron`): `CANIVT_DATA_CACHE=~/canivt-cache`.
+#' An unset cache is a folder under [tempdir()], gone when the session ends.
+#' Set one with `options(canivt.data_cache = "~/canivt-cache")` or, in
+#' `.Renviron`, `CANIVT_DATA_CACHE=~/canivt-cache`.
 #'
 #' @param which Which cache to resolve: `"ivt"` (raw downloads) or `"data"`
 #'   (parsed Parquet + metadata).

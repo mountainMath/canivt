@@ -13,45 +13,29 @@ prune_ivt_cache(
 )
 }
 \arguments{
-\item{x}{A character vector of catalogue numbers / cache keys, \strong{or} a data
-frame from \code{\link[=list_ivt_cache]{list_ivt_cache()}} (its \code{path} column is used), or \code{NULL} (all
-listed files, subject to \code{kind}/\code{language}).}
+\item{x}{Catalogue numbers or cache keys (matched as in
+\code{\link[=list_ivt_cache]{list_ivt_cache()}}, exact or prefix), or a data frame from
+\code{\link[=list_ivt_cache]{list_ivt_cache()}}, e.g. filtered with \code{dplyr}: exactly its \code{path} files
+are removed.}
 
-\item{kind}{Restrict to \code{"ivt"} and/or \code{"parquet"} files. \code{NULL} = both.}
+\item{kind}{Restrict to \code{"ivt"} and/or \code{"parquet"} files.}
 
-\item{language}{Restrict Parquets to these languages (\code{"en"}/\code{"fr"}); \code{.ivt}
-files (language \code{NA}) are excluded when \code{language} is set. \code{NULL} = all.}
+\item{language}{Restrict to Parquets in these languages (\code{"en"}, \code{"fr"}).}
 
-\item{sidecars}{Also delete a \verb{<key>_members.parquet} /
-\verb{<key>_<lang>_missing.parquet} sidecar once no Parquet references it
-(default \code{TRUE}).}
+\item{sidecars}{Also delete the \verb{_members} / \verb{_missing} sidecar of a
+removed Parquet once no other refers to it (default \code{TRUE}).}
 
-\item{dry_run}{If \code{TRUE}, report what would be removed without deleting.}
+\item{dry_run}{Report what would be removed without deleting.}
 }
 \value{
-Invisibly, a tibble of the removed (or, for \code{dry_run}, matched) files
-with \code{kind} (\code{"ivt"}/\code{"parquet"}/\code{"sidecar"}), \code{path} and \code{bytes}.
+Invisibly, a tibble of the removed (or matched) files: \code{kind}
+(\code{"ivt"}, \code{"parquet"} or \code{"sidecar"}), \code{path} and \code{bytes}.
 }
 \description{
-Deletes raw \code{.ivt} inputs and/or parsed data Parquets from the cache. The
-target files can be given three ways (combinable):
-}
-\details{
-\itemize{
-\item \strong{catalogue numbers / cache keys} via \code{x} (a character vector), matched as
-in \code{\link[=list_ivt_cache]{list_ivt_cache()}} (normalised key or catalogue number, exact or prefix);
-\item \strong{format / language filters} via \code{kind} (\code{"ivt"} / \code{"parquet"}) and
-\code{language} (\code{"en"} / \code{"fr"});
-\item a \strong{filtered listing} via \code{x} (a data frame from \code{\link[=list_ivt_cache]{list_ivt_cache()}}, e.g.
-\code{list_ivt_cache() |> dplyr::filter(census_year == 2016)}): exactly its \code{path}
-files are removed.
-}
-
-With no \code{x}/\code{kind}/\code{language}, \strong{every} listed cache file is targeted (the
-member sidecars and the catalogue cache are never touched here). When a
-Parquet is removed and no remaining Parquet references its shared
-\verb{<key>_members.parquet} sidecar, the orphaned sidecar is removed too
-(\code{sidecars = TRUE}); emptied per-table \code{.ivt} folders are cleaned up.
+Deletes cached \code{.ivt} files and data Parquets: those matching \code{x}, \code{kind}
+and \code{language}, or every listed file when all three are \code{NULL}. A sidecar
+no remaining Parquet refers to goes with it, and emptied per-table folders
+are removed. The cached catalogue is never touched.
 }
 \examples{
 # Preview what a prune would remove without deleting anything:

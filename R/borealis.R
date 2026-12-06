@@ -19,21 +19,17 @@ BOREALIS_DOI_SHOULDER <- "10.5683/"
 
 #' Catalogue of Borealis Dataverse Beyond 20/20 IVT products
 #'
-#' Searches the [Borealis Dataverse](https://borealisdata.ca) for every deposited
-#' `.ivt` file and returns a tidy catalogue. Borealis hosts custom StatCan
-#' tabulations that complement the official [statcan_ivt_catalogue()]; the two are
-#' used together by [get_statcan_ivt()], which resolves a table against StatCan
-#' first and falls back to Borealis.
+#' Searches the [Borealis Dataverse](https://borealisdata.ca) for every
+#' deposited `.ivt` file: custom StatCan tabulations that complement the
+#' [statcan_ivt_catalogue()]. [get_statcan_ivt()] looks a table up in both.
 #'
-#' The search is slow (~90 s, thousands of files) so the full catalogue is cached
-#' as a Parquet file in the data cache ([ivt_cache_dir("data")][ivt_cache_dir]);
-#' pass `refresh = TRUE` to rebuild it. Reading the cache needs neither the
-#' `dataverse` package nor an API key -- only a live search does.
-#'
-#' A **Borealis API key** is required to run the search. Get one from your
-#' Borealis account (<https://borealisdata.ca/dataverseuser.xhtml?selectTab=apiTokenTab>)
-#' and set it as the environment variable `BOREALIS_DATAVERSE_KEY` (e.g. in
-#' `.Renviron`).
+#' The search takes about 90 s, so the catalogue is cached as a Parquet file
+#' in the data cache ([ivt_cache_dir("data")][ivt_cache_dir]); `refresh =
+#' TRUE` rebuilds it. A live search needs the `dataverse` package and a
+#' **Borealis API key**, from your Borealis account
+#' (<https://borealisdata.ca/dataverseuser.xhtml?selectTab=apiTokenTab>), in
+#' the environment variable `BOREALIS_DATAVERSE_KEY`. Reading the cache needs
+#' neither.
 #'
 #' @param refresh Re-run the live search even if a cached catalogue exists.
 #' @param quiet Suppress per-batch progress messages.
@@ -129,18 +125,15 @@ borealis_tidy_catalogue <- function(raw) {
 
 #' Download a Borealis IVT file into the ivt cache
 #'
-#' Downloads one Borealis `.ivt` (identified by a one-row [borealis_ivt_catalogue()]
-#' slice, or by a bare numeric `file_id`) from the Dataverse access API into the
-#' ivt cache and returns the local `.ivt` path. Requires the Borealis API key
-#' (`BOREALIS_DATAVERSE_KEY`).
+#' Downloads one Borealis `.ivt` into the ivt cache and returns its local
+#' path. Requires the Borealis API key (`BOREALIS_DATAVERSE_KEY`).
 #'
 #' @param x A one-row tibble from [borealis_ivt_catalogue()], or a Borealis
 #'   `file_id` (character/numeric).
 #' @param key Cache key naming the per-table folder under the ivt cache. Defaults
 #'   to the catalogue row's `key` (or the `file_id` when `x` is a bare id).
-#' @param dest_dir Directory the `.ivt` is written to. Defaults to a per-table
-#'   folder under the ivt cache ([ivt_cache_dir("ivt")][ivt_cache_dir]);
-#'   [get_statcan_ivt()] passes a temporary folder when `keep_ivt = FALSE`.
+#' @param dest_dir Directory to download into. Defaults to a per-table folder
+#'   under the ivt cache ([ivt_cache_dir("ivt")][ivt_cache_dir]).
 #' @param overwrite Re-download even if a `.ivt` already exists.
 #' @param quiet Suppress the download message.
 #' @return Path to the local `.ivt` file, or `NULL` (invisibly, with a warning

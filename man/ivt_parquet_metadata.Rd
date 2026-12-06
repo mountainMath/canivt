@@ -13,9 +13,9 @@ ivt_parquet_metadata(x)
 \method{print}{ivt_parquet_metadata}(x, ...)
 }
 \arguments{
-\item{x}{A Parquet path, or the Arrow connection \code{\link[=get_statcan_ivt]{get_statcan_ivt()}}
-returns (or a dplyr query on it, or a collected table that still carries
-its \code{path} attribute).}
+\item{x}{A Parquet path, the Arrow connection \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} returns,
+a dplyr query on it, or a collected table that still has its \code{path}
+attribute.}
 
 \item{width}{Width of the printed lines; longer text is cut to it.}
 
@@ -26,47 +26,32 @@ A list, or \code{NULL} for a file without this metadata (one written by
 an older canivt):
 \itemize{
 \item \code{layout}, \code{canivt_version}, \code{written} -- the layout number of the file
-(what a reader should branch on), the package version that wrote it,
-and when (UTC);
-\item \code{source} -- where the \code{.ivt} came from, as far as was known: the
-catalogue entry or URL it was fetched from, and the file's own name,
-size and MD5;
+(what a reader should branch on), the version that wrote it, and when;
+\item \code{source} -- the catalogue entry or URL the \code{.ivt} was fetched from, as
+far as known, and the file's name, size and MD5;
 \item \code{language}, \code{dim_names}, \code{labels}, \code{complete} -- how it was written;
-\item \code{table} -- the table-level metadata (\code{\link[=read_ivt]{read_ivt()}}'s \code{metadata}, without
-the dimensions, geographies and footnotes);
-\item \code{status_legend} -- the file's own cell-status legend, where decoded;
-\item \code{columns} -- which column is what: the geography id and attribute
-columns, each dimension's label and id column, and \code{coordinate}, the id
-columns in the order StatCan's \code{COORDINATE} joins them with \code{"."};
-\item \code{dimensions} -- one entry per dimension: names and texts in both
-languages, its columns, its declared groups and its \code{members} (a data
-frame: \code{member_id}, \code{label} -- the member name as the file declares it,
-\code{label_fr}, \code{level} / \code{level_fr} -- the label as written, plus
-hierarchy, descriptions and attributes);
-\item \code{footnotes} -- the footnote table;
-\item \code{geography} -- what was taken out of the geography columns because a
-column that stays determines it: \code{quality_flags} (the quality notes by
-\code{dqf_code}), \code{area_types} (the area type by \code{geo_level} and
-\code{geo_type_abbr}), \code{translations} (the other language's copies of the
-geography columns: only the values that differ, by value or by
-\code{geo_id}), \code{dropped} (French copies that were the English number with
-a decimal comma) and \code{dqf_legend}. \code{\link[=ivt_parquet_geography]{ivt_parquet_geography()}} puts the
-whole geography table back together.
+\item \code{table} -- the table-level metadata of \code{\link[=read_ivt]{read_ivt()}};
+\item \code{status_legend} -- the file's cell-status legend;
+\item \code{columns} -- which column is what, and \code{coordinate}: the id columns in
+the order StatCan's \code{COORDINATE} joins them;
+\item \code{dimensions} -- per dimension its names and texts in both languages,
+its columns, its declared groups and its \code{members} (\code{member_id},
+\code{label} / \code{label_fr} as the file declares them, \code{level} / \code{level_fr} as
+written, plus hierarchy, descriptions and attributes);
+\item \code{footnotes};
+\item \code{geography} -- what was taken out of the geography columns (see
+\code{\link[=ivt_write_parquet]{ivt_write_parquet()}}); \code{\link[=ivt_parquet_geography]{ivt_parquet_geography()}} puts the table back
+together.
 }
 
-The list has a print method that shows the table, its dimensions and
-its columns a line each and says where the rest is; it is otherwise an
-ordinary list.
+It prints as a summary and is otherwise an ordinary list.
 
 \code{format()} returns the printed lines as a character vector,
 \code{print()} its argument, invisibly.
 }
 \description{
-\code{\link[=ivt_write_parquet]{ivt_write_parquet()}} and \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} write one Parquet file that
-holds the whole decoded table: the data, and the rest of the table's
-metadata as plain JSON in the file's key-value metadata (keys \code{canivt},
-\code{canivt_dimensions}, \code{canivt_footnotes}, \code{canivt_geography}), readable from
-any Parquet reader. This reads it back.
+Reads back the metadata \code{\link[=ivt_write_parquet]{ivt_write_parquet()}} and \code{\link[=get_statcan_ivt]{get_statcan_ivt()}}
+store in the Parquet file itself.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")

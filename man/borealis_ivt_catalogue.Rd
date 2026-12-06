@@ -20,22 +20,17 @@ A tibble with one row per \code{.ivt} file: \code{key} (the canonical
 search could not reach Borealis.
 }
 \description{
-Searches the \href{https://borealisdata.ca}{Borealis Dataverse} for every deposited
-\code{.ivt} file and returns a tidy catalogue. Borealis hosts custom StatCan
-tabulations that complement the official \code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}}; the two are
-used together by \code{\link[=get_statcan_ivt]{get_statcan_ivt()}}, which resolves a table against StatCan
-first and falls back to Borealis.
+Searches the \href{https://borealisdata.ca}{Borealis Dataverse} for every
+deposited \code{.ivt} file: custom StatCan tabulations that complement the
+\code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}}. \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} looks a table up in both.
 }
 \details{
-The search is slow (~90 s, thousands of files) so the full catalogue is cached
-as a Parquet file in the data cache (\link[=ivt_cache_dir]{ivt_cache_dir("data")});
-pass \code{refresh = TRUE} to rebuild it. Reading the cache needs neither the
-\code{dataverse} package nor an API key -- only a live search does.
-
-A \strong{Borealis API key} is required to run the search. Get one from your
-Borealis account (\url{https://borealisdata.ca/dataverseuser.xhtml?selectTab=apiTokenTab})
-and set it as the environment variable \code{BOREALIS_DATAVERSE_KEY} (e.g. in
-\code{.Renviron}).
+The search takes about 90 s, so the catalogue is cached as a Parquet file
+in the data cache (\link[=ivt_cache_dir]{ivt_cache_dir("data")}); \code{refresh = TRUE} rebuilds it. A live search needs the \code{dataverse} package and a
+\strong{Borealis API key}, from your Borealis account
+(\url{https://borealisdata.ca/dataverseuser.xhtml?selectTab=apiTokenTab}), in
+the environment variable \code{BOREALIS_DATAVERSE_KEY}. Reading the cache needs
+neither.
 }
 \examples{
 \dontshow{if (nzchar(Sys.getenv("BOREALIS_DATAVERSE_KEY"))) withAutoprint(\{ # examplesIf}

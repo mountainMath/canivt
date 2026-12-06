@@ -2,7 +2,7 @@
 % Please edit documentation in R/read.R
 \name{ivt_tidy_missing}
 \alias{ivt_tidy_missing}
-\title{Tidy the cell-status (missing-cell) table}
+\title{Tidy the missing-cell table}
 \usage{
 ivt_tidy_missing(
   x,
@@ -16,47 +16,32 @@ ivt_tidy_missing(
 \arguments{
 \item{x}{An \code{ivt} object from \code{\link[=read_ivt]{read_ivt()}}.}
 
-\item{labels}{If \code{TRUE} (default) replace member-id columns with member
-labels; if \code{FALSE} return the compact integer-id table (member ids).}
+\item{labels}{Replace member ids with member labels (\code{TRUE}, default) or
+keep the compact integer-id table.}
 
-\item{trim_labels}{If \code{TRUE} (default) strip the hierarchy-indentation spaces
-from member labels.}
+\item{trim_labels}{Strip the hierarchy indentation from member labels
+(\code{TRUE}, default).}
 
-\item{dim_names}{How to name the data-dimension columns: \code{"slug"} (default)
-uses the terse structural slug (e.g. \code{age}), which is compact and
-language-neutral; \code{"label"} uses the full dimension name (e.g.
-\verb{Age of primary household maintainer}, or its French equivalent when
-\code{language = "fr"}). Slug output can be labelled afterwards with
-\code{\link[=label_ivt_columns]{label_ivt_columns()}}. The choice applies to both \code{labels} values.}
+\item{dim_names}{Name the data-dimension columns by a terse slug
+(\code{"slug"}, default, e.g. \code{age}) or by the full dimension name
+(\code{"label"}, e.g. \verb{Age of primary household maintainer}).
+\code{\link[=label_ivt_columns]{label_ivt_columns()}} relabels slug columns afterwards.}
 
-\item{language}{Output language for labels and label-derived column names:
-\code{"en"} (default) or \code{"fr"}. Also accepts \code{"eng"}/\code{"fra"} and any case (it is
-lower-cased). French falls back to English wherever the file carries no
-French copy (e.g. the language-neutral \code{geo_uid}, or a dimension with no
-French name).}
+\item{language}{Language of labels and label-derived column names: \code{"en"}
+(default) or \code{"fr"}. English is used wherever the file has no French.}
 
-\item{depth}{If \code{TRUE} (default \code{FALSE}) add a \verb{<col>_depth} integer column
-after each data-dimension column giving that member's hierarchy depth (read
-from the label indentation, the same measure carried by \code{\link[=ivt_members]{ivt_members()}}).
-Opt-in, so the default output -- and hence the Parquet written by
-\code{\link[=ivt_write_parquet]{ivt_write_parquet()}} -- is unchanged.}
+\item{depth}{Add a \verb{<column>_depth} column after each data-dimension
+column: the member's depth in the hierarchy its label indentation
+implies. Default \code{FALSE}.}
 }
 \value{
 A tibble: the coordinate columns of \code{\link[=ivt_tidy]{ivt_tidy()}}, then \code{symbol} and
-\code{status}.
+\code{status} -- the reason the file states, \code{NA} where it states none. The
+file's legend is \code{attr(., "legend")}, the page tally \code{attr(., "pages")}.
 }
 \description{
-The companion of \code{\link[=ivt_tidy]{ivt_tidy()}} for \code{x$missing}: labels the coordinate columns
-exactly as \code{\link[=ivt_tidy]{ivt_tidy()}} labels \code{x$cells}, so the two tables line up column for
-column and the missing cells can be joined onto -- or unioned with -- the
-values. Requires \code{read_ivt(path, missing = TRUE)}.
-}
-\details{
-The result has no \code{value} column (these cells have no value); in its place
-are \code{symbol} and \code{status}, the reason the file states for the absence, or
-\code{NA} where the page carries only the bare absent mask (missing, cause not
-stated). The file's own reason-code legend rides along as
-\code{attr(., "legend")}, and the per-page-class tally as \code{attr(., "pages")}.
+Labels \code{x$missing} exactly as \code{\link[=ivt_tidy]{ivt_tidy()}} labels \code{x$cells}, so the two
+line up column for column. Requires \code{read_ivt(path, missing = TRUE)}.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")
@@ -64,7 +49,5 @@ ivt <- read_ivt(path, missing = TRUE)
 ivt_tidy_missing(ivt)
 }
 \seealso{
-\code{\link[=read_ivt]{read_ivt()}} (the "Missing values" section), \code{\link[=ivt_write_parquet]{ivt_write_parquet()}},
-which writes this table as a \verb{_missing.parquet} sidecar beside a
-store-only table.
+\code{\link[=ivt_missing]{ivt_missing()}}, and "Missing values" in \code{\link[=read_ivt]{read_ivt()}}.
 }

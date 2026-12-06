@@ -5,62 +5,37 @@
 
 #' Member levels of an IVT table
 #'
-#' Returns one row per (column, member) for every labelled **data** dimension
-#' [ivt_tidy()] emits, in its stored member-ordinal order. This is the level
-#' table [collect_ivt()] uses to convert dimension columns into factors whose
-#' levels cover **all** members -- including members filtered out of the data --
-#' and it is written into the Parquet's own metadata by [ivt_write_parquet()] /
-#' [get_statcan_ivt()].
+#' One row per member of every **data** dimension, in the file's member
+#' order. [collect_ivt()] uses it to turn dimension columns into factors
+#' whose levels cover all members, and [ivt_write_parquet()] stores it in the
+#' Parquet's metadata.
 #'
-#' `level` is the label as [ivt_tidy()] and the Parquet write it: trimmed, and
-#' made unique within the dimension (a name two members share is qualified by
-#' its ancestors, `"Male > 0 to 4 years"`, then by its member id). `label` is
-#' the member name as the file declares it, indentation included.
-#'
-#' The geography columns are **not** levelled. Geography is an identity axis
-#' rather than a category: `geo_uid` is the language-neutral key you join on, the
-#' member list runs to tens of thousands of entries on the large tables, and its
-#' ordinal is a hierarchy traversal rather than an analytic order. Per-member
-#' geography context -- names, identifiers, quality flags, and the label
-#' hierarchy as `geo_depth`/`geo_parent_id` -- lives in `metadata$geographies`
-#' instead.
+#' Geography is not included: it is an identifier to join on (`geo_uid`), not
+#' a category. Its members are `metadata$geographies`.
 #'
 #' @param x An `ivt` object from [read_ivt()].
-#' @param trim_labels Trim the hierarchy-indentation whitespace from `level`
-#'   the same way [ivt_tidy()] does by default (`TRUE`).
-#' @param dim_names How the data-dimension `column` names are formed, matching
-#'   [ivt_tidy()]: `"slug"` (default, the terse structural slug) or `"label"` (the
-#'   full dimension name). Must match the tidy output the levels will be joined
-#'   to.
-#' @param language Language for the `column` names (label mode), matching
-#'   [ivt_tidy()]: `"en"` (default) or `"fr"`. The table always carries both the
-#'   English `level` and the French `level_fr`, so a single sidecar serves both
-#'   languages; only the label-derived `column` names follow `language`.
-#' @return A tibble with columns `column` (the tidy column name), `dimension`
-#'   (the full English dimension name),
-#'   `dimension_fr` (the French dimension name, `NA` when none -- used by
-#'   [label_ivt_columns()]), `member_id` (1-based StatCan member id), `ordinal`
-#'   (the codebook
-#'   member-ordinal; equals `member_id` when the file stores no ordinal block),
-#'   `label` (the stored label, untrimmed), `level` (the label as it appears in
-#'   the tidy output), `level_fr` (the French label, `NA` when the file carries
-#'   none for that column), `depth` (hierarchy depth implied by the label
-#'   indentation), `parent_id` (the `member_id` of this member's parent in
-#'   that hierarchy -- the nearest preceding member at a shallower depth, `NA`
-#'   for top-level members), `decimals` (the number of decimals the file
-#'   declares the member is displayed with, its `_Decimals` column -- it marks
-#'   the rate members of a dimension mixing counts and percentages; `NA` when
-#'   the dimension declares none; values are never rounded by it), `sort` (the
-#'   file's display rank for the member, its `_Sort` column, verbatim; `NA`
-#'   when none), `order` (the file's `Order` column, a second rank a few
-#'   tables carry beside `_Sort`, verbatim; `NA` when none), `attr_<name>` (any further text column the dimension
-#'   declares beside its labels -- a classification code, a unit of measure, a
-#'   CANSIM id -- verbatim and named by the file's own field name; present only
-#'   on tables that have one, `NA` on their other dimensions), and `description`/`description_fr` (the member's
-#'   `_Description` prose -- the indicator definition carried by the facet /
-#'   quantity dimension of the older survey tables, e.g. a total fertility rate's
-#'   "... the number of children born per 1,000 women ...", which states the
-#'   value's units; `NA` for the many dimensions/tables that carry none).
+#' @param trim_labels,dim_names,language As for [ivt_tidy()], whose output
+#'   the levels are joined to. Both languages' labels are always returned;
+#'   `language` only sets the language of `column` under
+#'   `dim_names = "label"`.
+#' @return A tibble:
+#'   * `column`, `dimension`, `dimension_fr` -- the tidy column name and the
+#'     dimension's name;
+#'   * `member_id` (1-based, StatCan's member id) and `ordinal`;
+#'   * `label` -- the member name as the file declares it, indentation
+#'     included; `level` / `level_fr` -- the label as [ivt_tidy()] writes it:
+#'     trimmed and made unique within the dimension (a shared name is
+#'     qualified by its ancestors, `"Male > 0 to 4 years"`, then by its
+#'     member id);
+#'   * `depth`, `parent_id` -- the hierarchy the label indentation implies;
+#'   * `description`, `description_fr` -- the member's own text, such as an
+#'     indicator's definition;
+#'   * `decimals`, `sort`, `order` -- the file's display decimals and ranks
+#'     for the member, verbatim (values are never rounded);
+#'   * `attr_<name>` -- any further text column the dimension declares, such
+#'     as a classification code or a unit of measure.
+#'
+#'   A column is `NA` where the file declares nothing for it.
 #' @seealso [collect_ivt()]
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
@@ -153,49 +128,25 @@ ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
 
 #' Collect IVT data with dimension columns as factors
 #'
-#' Like `dplyr::collect()`, but converts each labelled dimension column into a
-#' factor whose levels are the table's **full** member list in codebook
-#' member-ordinal order -- so members filtered out of the collected rows are
-#' still visible as factor levels, and members always sort in their StatCan
-#' order rather than alphabetically.
+#' Like `dplyr::collect()`, but each dimension column becomes a factor whose
+#' levels are the table's full member list in the file's order: members
+#' filtered out of the rows stay visible as levels, and members sort as
+#' StatCan orders them. Geography columns stay character (see
+#' [ivt_members()]).
 #'
-#' The geography columns are left as character: they are identifiers to join on,
-#' not categories (see [ivt_members()]). A member table written by an older
-#' version that still carries geography rows is accepted, and its geography rows
-#' ignored.
-#'
-#' `x` can be an `ivt` object from [read_ivt()], the Arrow dataset returned by
-#' [get_statcan_ivt()] (optionally after `dplyr` verbs such as `filter()`), or
-#' a path to a Parquet written by [ivt_write_parquet()]. For the Arrow /
-#' Parquet forms the member levels come from the member table the Parquet
-#' carries in its metadata (a `<name>_members.parquet` sidecar for a file
-#' written by an older canivt; or pass `members` explicitly, e.g. from
-#' [ivt_members()]). Works on both the labelled table and the compact
-#' integer-id table (`labels = FALSE`), where the member-id columns are mapped
-#' to their labels while being converted.
-#'
-#' @param x An `ivt` object, an Arrow dataset / dplyr-on-Arrow query, or a
-#'   `.parquet` path.
-#' @param members A level table from [ivt_members()]; when `NULL` it is located
-#'   from `x` (an attached `members` attribute, or the Parquet's own
-#'   metadata).
-#' @param dim_names How to name the data-dimension columns: `"slug"` (default,
-#'   the terse structural slug the Parquet is written with) or `"label"`, the
-#'   full dimension name. For `ivt` objects this is passed to [ivt_tidy()] and
-#'   [ivt_members()]; for the Arrow / Parquet forms -- whose columns are named by
-#'   how the Parquet was written -- `"label"` applies [label_ivt_columns()] after
-#'   the factor conversion, so the result carries both the full labels and the
-#'   full member levels.
-#' @param language Factor-level language: `"en"` or `"fr"`. `NULL` (default)
-#'   auto-detects -- `"en"` for `ivt` objects, and for the Arrow / Parquet forms
-#'   the language marker in the file name (see [ivt_parquet_language()]). For
-#'   `ivt` objects it is passed to [ivt_tidy()]/[ivt_members()]; for the Arrow /
-#'   Parquet forms it selects the French `level_fr` of the member table as the
-#'   factor levels.
+#' @param x An `ivt` object from [read_ivt()], the Arrow connection
+#'   [get_statcan_ivt()] returns (or a `dplyr` query on it), or the path of a
+#'   Parquet written by [ivt_write_parquet()], labelled or integer-id.
+#' @param members A level table from [ivt_members()]. Default: the one `x`
+#'   carries (its `members` attribute or the Parquet's metadata).
+#' @param dim_names Name the data-dimension columns by slug (`"slug"`,
+#'   default) or by full dimension name (`"label"`), as in [ivt_tidy()].
+#' @param language Language of the factor levels: `"en"` or `"fr"`. `NULL`
+#'   (default) is `"en"` for an `ivt` object and the language the Parquet was
+#'   written in otherwise ([ivt_parquet_language()]).
 #' @param ... For `ivt` objects, passed to [ivt_tidy()].
-#' @return A tibble with the dimension columns converted to factors, carrying
-#'   the member table it used as a `members` attribute (and the source Parquet
-#'   as `path`) so [label_ivt_columns()] can still be applied afterwards.
+#' @return A tibble with the dimension columns as factors. It keeps the member
+#'   table as its `members` attribute, so [label_ivt_columns()] still applies.
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
 #' ivt <- read_ivt(path)
@@ -268,28 +219,20 @@ ivt_members_path <- function(path) {
   paste0(stem, "_members.parquet")
 }
 
-#' Get the cell-status (missing-cell) table
+#' Get the missing cells of a table
 #'
-#' The one accessor for "which of the cells this table does not carry are
-#' missing rather than zero, and why", whichever form the table is in: an `ivt`
-#' object from [read_ivt(missing = TRUE)][read_ivt], a Parquet path, or the
-#' Arrow connection [get_statcan_ivt()] returns.
+#' The cells the file marks as missing rather than zero, with the reason it
+#' states (`symbol` / `status`; `NA` where it states none), from whichever
+#' form the table is in. On the published table these are its `is.na(value)`
+#' rows; for a store-only table (`complete = FALSE`) they are the only thing
+#' that separates a suppressed cell from a zero.
 #'
-#' Every row is a cell the file marks as **not** a zero, with the reason the
-#' file states (`symbol` / `status`), or `NA` where the page carries only the
-#' bare absent mask. On the published table ([read_ivt()]'s default
-#' `complete = TRUE`) these are simply its `is.na(value)` rows, so this is a
-#' convenience view; under `complete = FALSE` it is the only thing separating a
-#' suppressed cell from a published zero, since neither is stored.
-#'
-#' @param x An `ivt` object, a `.parquet` path, or an Arrow dataset / dplyr query
-#'   from [get_statcan_ivt()].
-#' @return For an `ivt`, the `missing` tibble (member-id coordinates); for a
-#'   Parquet source, a lazy Arrow query with the same labelled coordinates as
-#'   the data: the rows of the published table that hold no value (each with
-#'   its `symbol` / `status`), or, for a store-only table, the
-#'   `_missing.parquet` sidecar written beside it. `NULL` when there is
-#'   neither -- a store-only table decoded without `missing = TRUE`.
+#' @param x An `ivt` object from `read_ivt(missing = TRUE)`, a `.parquet`
+#'   path, or the Arrow connection from [get_statcan_ivt()].
+#' @return For an `ivt`, its `missing` tibble (member-id coordinates). For a
+#'   Parquet, a lazy Arrow query with the coordinates of the data: the rows
+#'   without a value, or a store-only table's `_missing.parquet` sidecar.
+#'   `NULL` where there is neither.
 #' @seealso [read_ivt()], [ivt_tidy_missing()], [ivt_write_parquet()]
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
@@ -333,13 +276,11 @@ ivt_missing_path <- function(path) {
 
 #' Detect the language of an IVT Parquet
 #'
-#' Reads the language marker (`_en` / `_fr` before `.parquet`) that
-#' [ivt_write_parquet()] / [get_statcan_ivt()] put in the file name, so
-#' [collect_ivt()] and [label_ivt_columns()] can pick the matching language
-#' without being told. Falls back to `"en"` when there is no marker.
+#' Reads the language marker (`_en` / `_fr` before `.parquet`)
+#' [ivt_write_parquet()] and [get_statcan_ivt()] put in the file name; `"en"`
+#' when there is none.
 #'
-#' @param x A `.parquet` path, an Arrow dataset, or a dplyr-on-Arrow query (the
-#'   path is taken from the `path` attribute / source file list).
+#' @param x A `.parquet` path, an Arrow dataset or a dplyr-on-Arrow query.
 #' @return `"en"` or `"fr"`.
 #' @examples
 #' ivt_parquet_language("98-10-0044_fr.parquet")
@@ -419,31 +360,18 @@ ivt_locate_members <- function(x) {
 
 #' Relabel slug data columns with their full dimension names
 #'
-#' The Parquet written by [ivt_write_parquet()] / [get_statcan_ivt()] names its
-#' data-dimension columns by their compact structural slug (`age`, `tenure`, ...).
-#' This renames those columns to the full dimension label -- English or French --
-#' on an Arrow dataset / dplyr-on-Arrow query (lazily, no data read) or a
-#' collected data frame. Geography columns (`geo_name`, `geo_uid`, ...) are left as
-#' is; a column whose slug is not found is skipped.
-#'
-#' The slug -> label map comes from the member table in the Parquet's metadata
-#' (or an explicit `members` table, e.g. from [ivt_members()]). The language is taken
-#' from the file name marker via [ivt_parquet_language()] unless given, so the
-#' labels match the language the Parquet was written in.
-#'
-#' It can be called either side of [collect_ivt()]: before, on the connection
-#' (nothing is read until the collect), or after, on the collected data frame --
-#' which carries the member table it used as an attribute. Either order gives
-#' the same labelled, fully-levelled result, and `collect_ivt(dim_names =
-#' "label")` is the one-call shorthand for it.
+#' Renames slug-named data-dimension columns (`age`, `tenure`, ...) to the
+#' full dimension name. On an Arrow dataset or query this is lazy. It works
+#' before or after [collect_ivt()], and `collect_ivt(dim_names = "label")`
+#' does both in one call. Geography columns and columns it has no name for
+#' are left alone.
 #'
 #' @param x An Arrow dataset, a dplyr-on-Arrow query, or a data frame.
-#' @param members A level table from [ivt_members()]; when `NULL` it is located
-#'   from `x` (attached `members` attribute or the Parquet's metadata).
-#' @param language `"en"` or `"fr"`; `NULL` (default) auto-detects from the file
-#'   name (see [ivt_parquet_language()]).
-#' @return `x` with its data-dimension columns renamed (an Arrow query when `x`
-#'   is an Arrow object, else a data frame).
+#' @param members A level table from [ivt_members()]. Default: the one `x`
+#'   carries (its `members` attribute or the Parquet's metadata).
+#' @param language `"en"` or `"fr"`. `NULL` (default) is the language the
+#'   Parquet was written in ([ivt_parquet_language()]).
+#' @return `x` with its data-dimension columns renamed.
 #' @seealso [collect_ivt()], [ivt_parquet_language()]
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
