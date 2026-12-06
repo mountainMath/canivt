@@ -2,7 +2,7 @@
 % Please edit documentation in R/download.R
 \name{ivt_download}
 \alias{ivt_download}
-\title{Download a Beyond 20/20 IVT table from Statistics Canada}
+\title{Download an \code{.ivt} table from Statistics Canada}
 \usage{
 ivt_download(
   pid,
@@ -33,7 +33,7 @@ warning) if the endpoint could not be reached.
 }
 \description{
 Fetches and unzips the \code{.ivt} for a StatCan data table from the public
-Beyond 20/20 endpoint
+endpoint
 (\verb{https://www150.statcan.gc.ca/n1/<lang>/tbl/b2020/<pid>.zip}).
 }
 \examples{

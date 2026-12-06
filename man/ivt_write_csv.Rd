@@ -14,6 +14,8 @@ ivt_write_csv(
   compress = TRUE,
   options = ivt_options(),
   chunk_cells = options$chunk_cells,
+  source = NULL,
+  unique_labels = TRUE,
   ...
 )
 }
@@ -22,21 +24,26 @@ ivt_write_csv(
 A file is decoded and written a chunk at a time, so a table larger than
 memory converts; the written file is the same either way.}
 
-\item{path}{Output path. Defaults to \verb{<product_id>.csv.gz} in the data
-cache (\link[=ivt_cache_dir]{ivt_cache_dir("data")}).}
+\item{path}{Output path. One ending in \code{.zip} writes the archive; so does
+the default, \verb{<product_id>_<language>.zip} in the data cache
+(\link[=ivt_cache_dir]{ivt_cache_dir("data")}). Any other path writes the data
+table alone.}
 
 \item{labels}{Write labelled columns with their ids (\code{TRUE}, default) or
 the compact integer-id table of \code{\link[=ivt_tidy]{ivt_tidy()}}\code{(labels = FALSE)}.}
 
-\item{missing}{Also write the missing cells (\code{\link[=ivt_tidy_missing]{ivt_tidy_missing()}}) as
-\verb{<name>_missing.csv.gz} next to \code{path} (\code{TRUE}, default) when \code{x} was
-read with \code{read_ivt(missing = TRUE)}.}
+\item{missing}{For the archive, and only for a store-only table read with
+\code{read_ivt(missing = TRUE, complete = FALSE)}: add its missing cells as
+\code{missing.csv} (\code{TRUE}, default). For the data table alone: also write
+the missing cells (\code{\link[=ivt_tidy_missing]{ivt_tidy_missing()}}) as \verb{<name>_missing.csv.gz} next
+to \code{path} when \code{x} was read with \code{read_ivt(missing = TRUE)}.}
 
 \item{dim_names, language}{Passed to \code{\link[=ivt_tidy]{ivt_tidy()}}. The metadata carries both
 languages whatever \code{language} is.}
 
-\item{compress}{Gzip the output (\code{TRUE}, default). \code{.gz} is appended to a
-\code{path} that lacks it, and a \code{path} ending in \code{.gz} is always compressed.}
+\item{compress}{Only for the data table alone: gzip it (\code{TRUE}, default).
+\code{.gz} is appended to a \code{path} that lacks it, and a \code{path} ending in
+\code{.gz} is always compressed.}
 
 \item{options}{Only when \code{x} is a file path: reader options from
 \code{\link[=ivt_options]{ivt_options()}}.}
@@ -46,6 +53,14 @@ decode and write at a time (default: the \code{chunk_cells} of \code{options},
 5e6). Chunks follow the dimension the file pages on, usually geography;
 a table that pages on none is held whole, within \code{max_cells}.}
 
+\item{source}{For the archive: where the \code{.ivt} came from, as for
+\code{\link[=ivt_write_parquet]{ivt_write_parquet()}}; written to \code{table_info.csv}.}
+
+\item{unique_labels}{Make the labels of each dimension unique (\code{TRUE},
+default) or write them as the file declares them (\code{FALSE}), in which
+case two members of a dimension can share a label and are told apart by
+their ids. See \code{\link[=ivt_tidy]{ivt_tidy()}}.}
+
 \item{...}{Passed to \code{\link[readr:write_csv]{readr::write_csv()}} if available, else
 \code{\link[utils:write.table]{utils::write.table()}}.}
 }
@@ -53,16 +68,48 @@ a table that pages on none is held whole, within \code{max_cells}.}
 The path written, invisibly.
 }
 \description{
-Writes the tidy table as CSV, gzipped by default: the repeated labels
-compress by about a factor of ten, and \code{readr}, \code{arrow}, \code{pandas} and
-\code{duckdb} open a \code{.csv.gz} directly.
+A CSV file holds the cells of a table and nothing else, so by default the
+table is written as a \strong{zip archive} of CSV files that together hold what
+the \code{.ivt} file does:
+}
+\details{
+\itemize{
+\item \code{data.csv} -- one row per cell: for each dimension a label column and a
+\verb{<column>_id} column, for the geography \code{geo_id} with its identifier and
+name, then \code{value} and, on the published table, \code{symbol} / \code{status};
+\item \code{members.csv}, \code{geographies.csv}, \code{footnotes.csv}, \code{status_legend.csv}
+and the other files of \code{\link[=ivt_write_metadata]{ivt_write_metadata()}} -- the members of every
+dimension in every declared language, every geography attribute, the
+footnotes and what they are attached to, the legends;
+\item \code{columns.csv} -- what each column of \code{data.csv} is and what it joins to;
+\item \code{table_info.csv} -- titles, reference period, the name, size and MD5 of
+the source file, and how the archive was written;
+\item \code{README.txt} -- generated for the table: what each file is, how they
+join and how to read the values, for a reader who does not have this
+package.
+}
+
+The archive is the CSV counterpart of the file \code{\link[=ivt_write_parquet]{ivt_write_parquet()}}
+writes. What it cannot keep is what CSV has no place for: column types and
+the order of a dimension's members, which a reader restores from
+\code{members.csv}.
+
+A \code{path} ending in \code{.csv} or \code{.csv.gz} writes the tidy data table alone
+instead (\code{\link[=ivt_tidy]{ivt_tidy()}}: labels without ids), gzipped by default. Its
+metadata can be written beside it with \code{\link[=ivt_write_metadata]{ivt_write_metadata()}}.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")
 ivt <- read_ivt(path)
+\donttest{
+# the archive: data, metadata and a README
+out <- ivt_write_csv(ivt, file.path(tempdir(), "98100044.zip"))
+utils::unzip(out, list = TRUE)$Name
+# the same archive, decoded and written a chunk at a time
+ivt_write_csv(path, file.path(tempdir(), "streamed.zip"))
+}
+# the data table alone
 out <- ivt_write_csv(ivt, file.path(tempdir(), "98100044.csv"))
 basename(out)                       # .gz appended
 head(readLines(out), 3)             # ... and read back transparently
-# the same file, decoded and written a chunk at a time, uncompressed
-ivt_write_csv(path, file.path(tempdir(), "streamed.csv"), compress = FALSE)
 }

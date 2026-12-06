@@ -51,7 +51,8 @@ ivt_chunk_ivt <- function(raw, lay, meta, family, path, w) {
 # so the written table is byte-for-byte what the whole-table path would write.
 ivt_write_stream <- function(file, path, format, labels, members, missing,
                              dim_names, language, chunk_cells, compress = TRUE,
-                             source = NULL, ...) {
+                             source = NULL, unique_labels = TRUE, ids = FALSE,
+                             hook = NULL, ...) {
   if (!file.exists(file))
     cli::cli_abort("No such file: {.path {file}}.")
   raw <- readBin(file, "raw", file.info(file)$size)
@@ -84,9 +85,15 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
   # geography's attribute columns beside the labels, the rest of the metadata
   # in the file's key-value metadata. Its geography is table-wide, so it is
   # worked out once; the flagged cells are rows of the published table, so
-  # there is no `_missing` sidecar to write. The CSV is as it was.
+  # there is no `_missing` sidecar to write. The bare CSV is the tidy table
+  # with its `_missing` sidecar; the CSV of the bundle (`ids = TRUE`,
+  # bundle.R) is the Parquet's table with the geography's identifying columns
+  # only, and `hook` is how the bundle writer gets at the first chunk (to
+  # write the metadata files) and at the row count.
   pq <- format == "parquet"
-  geo <- if (pq) ivt_parquet_geo(meta, language) else NULL
+  wide <- pq || isTRUE(ids)
+  geo <- if (pq) ivt_parquet_geo(meta, language)
+         else if (wide) ivt_bundle_geo(meta, language) else NULL
   on.exit({
     ivt_sink_close(sink)
     if (!is.null(msink)) ivt_sink_close(msink)
@@ -95,35 +102,40 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
   nrows <- 0
   for (i in seq_along(plan)) {
     x <- ivt_chunk_ivt(raw, lay, meta, family, file, plan[[i]])
-    td <- if (pq) ivt_parquet_table(x, labels = labels, dim_names = dim_names,
-                                    language = language, geo = geo)
+    td <- if (wide) ivt_parquet_table(x, labels = labels, dim_names = dim_names,
+                                      language = language, geo = geo,
+                                      unique_labels = unique_labels)
           else ivt_tidy_impl(x, labels = labels, dim_names = dim_names,
-                             language = language)
+                             language = language,
+                             unique_labels = unique_labels)
+    if (i == 1L && is.function(hook$first)) hook$first(x, geo)
     nrows <- nrows + nrow(td)
     ivt_sink_write(sink, td,
                    kv = if (pq && i == 1L)
                      ivt_parquet_kv(x, labels = labels, dim_names = dim_names,
                                     language = language, source = source,
-                                    geo = geo))
+                                    geo = geo, unique_labels = unique_labels))
     # The optional member sidecar is table-wide, so it is written from the first chunk --
     # which is simply the first `ivt` object in hand (`ivt_members()` reads the
     # metadata, and takes the data-column names from `cells`).
     if (i == 1L && isTRUE(members) && format == "parquet") {
       mem <- ivt_lang_declare(
-        ivt_members_impl(x, dim_names = dim_names, language = language), langs)
+        ivt_members_impl(x, dim_names = dim_names, language = language,
+                         unique_labels = unique_labels), langs)
       if (nrow(mem)) arrow::write_parquet(mem, ivt_members_path(path))
     }
     # The sidecar is written even when no chunk flags a cell: an empty one says
     # "this table declares no missings", which is not the same statement as no
     # sidecar at all ("decoded without the status block"). The streaming path
     # always reads the status block, so it always has something to say.
-    if (isTRUE(missing) && !pq) {
+    if (isTRUE(missing) && !wide) {
       if (is.null(msink))
         msink <- ivt_sink_open(ivt_stream_missing_path(path, format), format,
                                ...)
       ivt_sink_write(msink, ivt_tidy_missing_impl(x, labels = labels,
                                                   dim_names = dim_names,
-                                                  language = language))
+                                                  language = language,
+                                                  unique_labels = unique_labels))
     }
     rm(x, td); gc(verbose = FALSE)
   }
@@ -131,6 +143,7 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
     cli::cli_abort(paste(
       "Streamed {nrows} row{?s} for a grid of {ngrid} -- the chunk plan did not",
       "cover the table."))
+  if (is.function(hook$rows)) hook$rows(nrows)
   invisible(path)
 }
 

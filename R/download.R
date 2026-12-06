@@ -1,7 +1,7 @@
-#' Download a Beyond 20/20 IVT table from Statistics Canada
+#' Download an `.ivt` table from Statistics Canada
 #'
 #' Fetches and unzips the `.ivt` for a StatCan data table from the public
-#' Beyond 20/20 endpoint
+#' endpoint
 #' (`https://www150.statcan.gc.ca/n1/<lang>/tbl/b2020/<pid>.zip`).
 #'
 #' @param pid StatCan product id, e.g. `"98100241"` or `9810024101`. Any

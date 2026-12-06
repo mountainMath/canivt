@@ -15,6 +15,7 @@ ivt_write_parquet(
   options = ivt_options(),
   chunk_cells = options$chunk_cells,
   source = NULL,
+  unique_labels = TRUE,
   ...
 )
 }
@@ -53,6 +54,11 @@ a table that pages on none is held whole, within \code{max_cells}.}
 as it is in the metadata, e.g. \code{list(kind = "statcan", catalogue = "98-10-0044-01")}. \code{\link[=get_statcan_ivt]{get_statcan_ivt()}} fills it in. The file's name, size
 and MD5 are always recorded, never its directory.}
 
+\item{unique_labels}{Make the labels of each dimension unique (\code{TRUE},
+default) or write them as the file declares them (\code{FALSE}), in which
+case two members of a dimension can share a label and are told apart by
+their ids. See \code{\link[=ivt_tidy]{ivt_tidy()}}.}
+
 \item{...}{Passed to \code{\link[arrow:write_parquet]{arrow::write_parquet()}}. Compression is zstd unless
 \code{compression} is given.}
 }
@@ -77,11 +83,13 @@ reader that knows nothing of canivt can use sit beside it (\code{title_en},
 \code{source_url}).
 }
 
-Labels are written in one language, trimmed of their indentation and made
-unique within their dimension: a name two members share is qualified by its
-ancestors (\code{"Male > 0 to 4 years"}), then by its member id. The label as
-the file declares it is in the metadata. Geography names are written as
-they are, and many repeat: tell geographies apart by \code{geo_uid} or \code{geo_id}.
+Labels are written in one language, trimmed of their indentation and, by
+default, made unique within their dimension: a name two members share is
+qualified by its ancestors (\code{"Male > 0 to 4 years"}), then by its member
+id. \code{unique_labels = FALSE} writes them as the file declares them. Either
+way the declared label is in the metadata and the member id is beside the
+label. Geography names are written as they are, and many repeat: tell
+geographies apart by \code{geo_uid} or \code{geo_id}.
 
 What a geography column already determines is stored once, in the
 metadata, instead of on every row: the quality notes (by \code{dqf_code}), the

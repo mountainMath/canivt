@@ -15,7 +15,7 @@ knitr::opts_chunk$set(
 ```
 
 The StatCan census index (see `vignette("getting-started")`) is not the only
-place Beyond 20/20 tables live. The
+place `.ivt` tables live. The
 [**Borealis Dataverse**](https://borealisdata.ca) hosts **custom StatCan
 tabulations**: cross-tabulations produced on order and deposited by
 researchers. Many deposits are re-posts of standard StatCan tables, but about

@@ -14,11 +14,13 @@
 #'   `title_fr`, `language`, `languages`, `columns`, `primary_key`,
 #'   `source_url`).
 #'
-#' Labels are written in one language, trimmed of their indentation and made
-#' unique within their dimension: a name two members share is qualified by its
-#' ancestors (`"Male > 0 to 4 years"`), then by its member id. The label as
-#' the file declares it is in the metadata. Geography names are written as
-#' they are, and many repeat: tell geographies apart by `geo_uid` or `geo_id`.
+#' Labels are written in one language, trimmed of their indentation and, by
+#' default, made unique within their dimension: a name two members share is
+#' qualified by its ancestors (`"Male > 0 to 4 years"`), then by its member
+#' id. `unique_labels = FALSE` writes them as the file declares them. Either
+#' way the declared label is in the metadata and the member id is beside the
+#' label. Geography names are written as they are, and many repeat: tell
+#' geographies apart by `geo_uid` or `geo_id`.
 #'
 #' What a geography column already determines is stored once, in the
 #' metadata, instead of on every row: the quality notes (by `dqf_code`), the
@@ -51,6 +53,10 @@
 #'   as it is in the metadata, e.g. `list(kind = "statcan", catalogue =
 #'   "98-10-0044-01")`. [get_statcan_ivt()] fills it in. The file's name, size
 #'   and MD5 are always recorded, never its directory.
+#' @param unique_labels Make the labels of each dimension unique (`TRUE`,
+#'   default) or write them as the file declares them (`FALSE`), in which
+#'   case two members of a dimension can share a label and are told apart by
+#'   their ids. See [ivt_tidy()].
 #' @param ... Passed to [arrow::write_parquet()]. Compression is zstd unless
 #'   `compression` is given.
 #' @return `path`, invisibly.
@@ -72,7 +78,7 @@ ivt_write_parquet <- function(x, path = NULL, labels = TRUE, members = FALSE,
                               language = "en",
                               options = ivt_options(),
                               chunk_cells = options$chunk_cells,
-                              source = NULL,
+                              source = NULL, unique_labels = TRUE,
                               ...) {
   ivt_local_options(options)
   if (!requireNamespace("arrow", quietly = TRUE)) {
@@ -83,7 +89,8 @@ ivt_write_parquet <- function(x, path = NULL, labels = TRUE, members = FALSE,
     return(ivt_write_stream(x, path, "parquet", labels = labels,
                             members = members, missing = missing,
                             dim_names = dim_names, language = language,
-                            chunk_cells = chunk_cells, source = source, ...))
+                            chunk_cells = chunk_cells, source = source,
+                            unique_labels = unique_labels, ...))
   # from here on the metadata and `language` are under the language slots
   # (lang.R); what is written is named by the declared languages
   langs <- x$metadata$languages
@@ -95,14 +102,17 @@ ivt_write_parquet <- function(x, path = NULL, labels = TRUE, members = FALSE,
     path <- ivt_data_cache_file(x, paste0("_", ivt_lang_code(language, langs), ".parquet"))
   geo <- ivt_parquet_geo(x$metadata, language)
   kv <- ivt_parquet_kv(x, labels = labels, dim_names = dim_names,
-                       language = language, source = source, geo = geo)
+                       language = language, source = source, geo = geo,
+                       unique_labels = unique_labels)
   tab <- ivt_parquet_table(x, labels = labels, dim_names = dim_names,
-                           language = language, geo = geo)
+                           language = language, geo = geo,
+                           unique_labels = unique_labels)
   do.call(arrow::write_parquet,
           c(list(ivt_arrow_with_kv(tab, kv), path), ivt_parquet_args(...)))
   if (isTRUE(members)) {
     mem <- ivt_lang_declare(
-      ivt_members_impl(x, dim_names = dim_names, language = language), langs)
+      ivt_members_impl(x, dim_names = dim_names, language = language,
+                       unique_labels = unique_labels), langs)
     if (nrow(mem)) arrow::write_parquet(mem, ivt_members_path(path))
   }
   # The published table holds its flagged cells as rows (`value = NA` with
@@ -110,7 +120,7 @@ ivt_write_parquet <- function(x, path = NULL, labels = TRUE, members = FALSE,
   if (isTRUE(missing) && !is.null(x$missing) && is.null(x$cells[["symbol"]])) {
     arrow::write_parquet(
       ivt_tidy_missing_impl(x, labels = labels, dim_names = dim_names,
-                            language = language),
+                            language = language, unique_labels = unique_labels),
       ivt_missing_path(path))
   }
   invisible(path)
@@ -118,48 +128,91 @@ ivt_write_parquet <- function(x, path = NULL, labels = TRUE, members = FALSE,
 
 #' Write an IVT table to CSV
 #'
-#' Writes the tidy table as CSV, gzipped by default: the repeated labels
-#' compress by about a factor of ten, and `readr`, `arrow`, `pandas` and
-#' `duckdb` open a `.csv.gz` directly.
+#' A CSV file holds the cells of a table and nothing else, so by default the
+#' table is written as a **zip archive** of CSV files that together hold what
+#' the `.ivt` file does:
+#'
+#' * `data.csv` -- one row per cell: for each dimension a label column and a
+#'   `<column>_id` column, for the geography `geo_id` with its identifier and
+#'   name, then `value` and, on the published table, `symbol` / `status`;
+#' * `members.csv`, `geographies.csv`, `footnotes.csv`, `status_legend.csv`
+#'   and the other files of [ivt_write_metadata()] -- the members of every
+#'   dimension in every declared language, every geography attribute, the
+#'   footnotes and what they are attached to, the legends;
+#' * `columns.csv` -- what each column of `data.csv` is and what it joins to;
+#' * `table_info.csv` -- titles, reference period, the name, size and MD5 of
+#'   the source file, and how the archive was written;
+#' * `README.txt` -- generated for the table: what each file is, how they
+#'   join and how to read the values, for a reader who does not have this
+#'   package.
+#'
+#' The archive is the CSV counterpart of the file [ivt_write_parquet()]
+#' writes. What it cannot keep is what CSV has no place for: column types and
+#' the order of a dimension's members, which a reader restores from
+#' `members.csv`.
+#'
+#' A `path` ending in `.csv` or `.csv.gz` writes the tidy data table alone
+#' instead ([ivt_tidy()]: labels without ids), gzipped by default. Its
+#' metadata can be written beside it with [ivt_write_metadata()].
 #'
 #' @inheritParams ivt_write_parquet
-#' @param path Output path. Defaults to `<product_id>.csv.gz` in the data
-#'   cache ([ivt_cache_dir("data")][ivt_cache_dir]).
-#' @param compress Gzip the output (`TRUE`, default). `.gz` is appended to a
-#'   `path` that lacks it, and a `path` ending in `.gz` is always compressed.
-#' @param missing Also write the missing cells ([ivt_tidy_missing()]) as
-#'   `<name>_missing.csv.gz` next to `path` (`TRUE`, default) when `x` was
-#'   read with `read_ivt(missing = TRUE)`.
+#' @param path Output path. One ending in `.zip` writes the archive; so does
+#'   the default, `<product_id>_<language>.zip` in the data cache
+#'   ([ivt_cache_dir("data")][ivt_cache_dir]). Any other path writes the data
+#'   table alone.
+#' @param compress Only for the data table alone: gzip it (`TRUE`, default).
+#'   `.gz` is appended to a `path` that lacks it, and a `path` ending in
+#'   `.gz` is always compressed.
+#' @param missing For the archive, and only for a store-only table read with
+#'   `read_ivt(missing = TRUE, complete = FALSE)`: add its missing cells as
+#'   `missing.csv` (`TRUE`, default). For the data table alone: also write
+#'   the missing cells ([ivt_tidy_missing()]) as `<name>_missing.csv.gz` next
+#'   to `path` when `x` was read with `read_ivt(missing = TRUE)`.
+#' @param source For the archive: where the `.ivt` came from, as for
+#'   [ivt_write_parquet()]; written to `table_info.csv`.
 #' @param ... Passed to [readr::write_csv()] if available, else
 #'   [utils::write.table()].
 #' @return The path written, invisibly.
 #' @examples
 #' path <- system.file("extdata", "98100044.ivt", package = "canivt")
 #' ivt <- read_ivt(path)
+#' \donttest{
+#' # the archive: data, metadata and a README
+#' out <- ivt_write_csv(ivt, file.path(tempdir(), "98100044.zip"))
+#' utils::unzip(out, list = TRUE)$Name
+#' # the same archive, decoded and written a chunk at a time
+#' ivt_write_csv(path, file.path(tempdir(), "streamed.zip"))
+#' }
+#' # the data table alone
 #' out <- ivt_write_csv(ivt, file.path(tempdir(), "98100044.csv"))
 #' basename(out)                       # .gz appended
 #' head(readLines(out), 3)             # ... and read back transparently
-#' # the same file, decoded and written a chunk at a time, uncompressed
-#' ivt_write_csv(path, file.path(tempdir(), "streamed.csv"), compress = FALSE)
 #' @export
 ivt_write_csv <- function(x, path = NULL, labels = TRUE, missing = TRUE,
                           dim_names = c("slug", "label"), language = "en",
                           compress = TRUE,
                           options = ivt_options(),
                           chunk_cells = options$chunk_cells,
+                          source = NULL, unique_labels = TRUE,
                           ...) {
   ivt_local_options(options)
   dim_names <- match.arg(dim_names)
+  # the extension is the truth about the file: `.zip` (and the default) is
+  # the archive, anything else the data table alone
+  if (is.null(path) || ivt_is_zip_path(path))
+    return(ivt_write_bundle(x, path, labels = labels, missing = missing,
+                            dim_names = dim_names, language = language,
+                            unique_labels = unique_labels,
+                            chunk_cells = chunk_cells, source = source, ...))
   if (is.character(x))
     return(ivt_write_stream(x, path, "csv", labels = labels, members = FALSE,
                             missing = missing, dim_names = dim_names,
                             language = language, compress = compress,
-                            chunk_cells = chunk_cells, ...))
+                            chunk_cells = chunk_cells,
+                            unique_labels = unique_labels, ...))
   langs <- x$metadata$languages
   language <- ivt_norm_lang(language, langs)
   x <- ivt_slot_meta(x)
-  if (is.null(path))
-    path <- ivt_data_cache_file(x, paste0("_", ivt_lang_code(language, langs), ".csv"))
   path <- ivt_csv_path(path, compress)
   # Both the whole-table and the chunked path write through the same sink, so
   # the two files are identical by construction rather than by agreement.
@@ -168,11 +221,13 @@ ivt_write_csv <- function(x, path = NULL, labels = TRUE, missing = TRUE,
     on.exit(ivt_sink_close(s), add = TRUE)
     ivt_sink_write(s, df)
   }
-  wr(ivt_tidy_impl(x, labels = labels, dim_names = dim_names, language = language),
+  wr(ivt_tidy_impl(x, labels = labels, dim_names = dim_names, language = language,
+                   unique_labels = unique_labels),
      path)
   if (isTRUE(missing) && !is.null(x$missing)) {
     wr(ivt_tidy_missing_impl(x, labels = labels, dim_names = dim_names,
-                             language = language),
+                             language = language,
+                             unique_labels = unique_labels),
        ivt_csv_missing_path(path))
   }
   invisible(path)
@@ -198,6 +253,12 @@ ivt_write_csv <- function(x, path = NULL, labels = TRUE, missing = TRUE,
 #' list.files(out)
 #' @export
 ivt_write_metadata <- function(x, dir = NULL) {
+  ivt_write_metadata_impl(x, dir)
+}
+
+# `na` is how a missing value is written: `NA` in the stand-alone files (as
+# they always were), an empty field in the CSV bundle (bundle.R).
+ivt_write_metadata_impl <- function(x, dir = NULL, na = "NA") {
   meta <- if (inherits(x, "ivt")) x$metadata else x
   if (is.null(dir)) dir <- ivt_data_cache_file(meta, "_metadata")
   dir.create(dir, showWarnings = FALSE, recursive = TRUE)
@@ -215,7 +276,7 @@ ivt_write_metadata <- function(x, dir = NULL) {
         v <- sub(paste0("(^|_)", IVT_LANG_SLOTS[i], "$"), paste0("\\1", codes[i]), v)
       df[[c]] <- v
     }
-    utils::write.csv(df, file.path(dir, name), row.names = FALSE)
+    utils::write.csv(df, file.path(dir, name), row.names = FALSE, na = na)
   }
 
   members <- lapply(meta$dimensions, function(d) {
@@ -394,6 +455,15 @@ ivt_unique_labels <- function(labels, unit = 2L) {
   # a label that already reads like one of the above
   while (any(d <- !is.na(cur) & duplicated(cur))) cur[d] <- paste0(cur[d], " (", which(d), ")")
   cur
+}
+
+# A dimension's labels as a tidy table writes them: as the file has them
+# (`trim = FALSE`), trimmed of their indentation, or trimmed and made unique
+# (the default). Only trimmed labels are made unique -- the indentation is
+# what tells two same-named members apart in the untrimmed form.
+ivt_written_labels <- function(labels, trim = TRUE, unique = TRUE) {
+  if (!isTRUE(trim)) return(labels)
+  if (isTRUE(unique)) ivt_unique_labels(labels) else trimws(labels)
 }
 
 # Parent member (1-based member id) of each label in the hierarchy the

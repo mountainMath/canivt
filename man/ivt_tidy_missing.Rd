@@ -10,7 +10,8 @@ ivt_tidy_missing(
   trim_labels = TRUE,
   dim_names = c("slug", "label"),
   language = "en",
-  depth = FALSE
+  depth = FALSE,
+  unique_labels = TRUE
 )
 }
 \arguments{
@@ -37,6 +38,13 @@ does not declare is an error.}
 \item{depth}{Add a \verb{<column>_depth} column after each data-dimension
 column: the member's depth in the hierarchy its label indentation
 implies. Default \code{FALSE}.}
+
+\item{unique_labels}{Make the trimmed labels unique within their dimension
+(\code{TRUE}, default), so that a filter on a label selects one member: a name
+two members share is qualified by its ancestors
+(\code{"Male > 0 to 4 years"}), then by its member id. \code{FALSE} writes every
+label as the file declares it; tell members apart by their ids then.
+Without \code{trim_labels} the labels are never changed.}
 }
 \value{
 A tibble: the coordinate columns of \code{\link[=ivt_tidy]{ivt_tidy()}}, then \code{symbol} and

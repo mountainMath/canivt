@@ -1,8 +1,8 @@
 ---
-title: "The Beyond 20/20 IVT file format"
+title: "The IVT file format"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{The Beyond 20/20 IVT file format}
+  %\VignetteIndexEntry{The IVT file format}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -14,8 +14,9 @@ knitr::opts_chunk$set(
   eval = nzchar(Sys.getenv("COMPILE_VIG")))
 ```
 
-This vignette describes the Statistics Canada *Beyond 20/20* `.ivt` binary
-format as reverse-engineered for `canivt`, and how the package's functions map
+This vignette describes the `.ivt` binary table format -- the files
+Statistics Canada and other agencies distribute for the Beyond 20/20 table
+browser -- as reverse-engineered for `canivt`, and how the package's functions map
 onto each part of the file. It is for anyone who wants to understand, validate
 or extend the parser; for day-to-day use see `?read_ivt`. Two fuller references
 are kept with the source, in the repository's

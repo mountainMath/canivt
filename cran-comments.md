@@ -19,7 +19,8 @@ published on CRAN.
 
 ## Notes for reviewers
 
-* The package reads Statistics Canada 'Beyond 20/20' `.ivt` tables. A small
+* The package reads data tables in the `.ivt` file format, most of them
+  published by Statistics Canada. A small
   sample table (`inst/extdata/98100044.ivt`) is bundled, so the core examples,
   the tests and the vignettes run without network access.
 * Examples that download are in `\donttest{}`. Every function that uses the

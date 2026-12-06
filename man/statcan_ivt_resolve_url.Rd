@@ -15,7 +15,7 @@ The direct-download URL.
 }
 \description{
 StatCan publishes the IVT link in two forms. The 2021-era products link
-straight to a Beyond 20/20 \code{.zip}; older products link to an
+straight to a zipped \code{.ivt}; older products link to an
 \verb{Alternative.cfm?PID=} landing page that itself forwards to a
 \verb{Download.cfm?PID=} endpoint serving the raw \code{.ivt}. This returns the direct
 URL in either case (a \code{.zip} is returned unchanged).

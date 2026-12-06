@@ -2,7 +2,7 @@
 % Please edit documentation in R/borealis.R
 \name{borealis_ivt_catalogue}
 \alias{borealis_ivt_catalogue}
-\title{Catalogue of Borealis Dataverse Beyond 20/20 IVT products}
+\title{Catalogue of Borealis Dataverse IVT products}
 \usage{
 borealis_ivt_catalogue(refresh = FALSE, quiet = FALSE)
 }

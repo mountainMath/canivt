@@ -48,7 +48,7 @@ ivt_scrape_years <- function() {
   )
 }
 
-#' Catalogue of StatCan Beyond 20/20 IVT products
+#' Catalogue of StatCan IVT products
 #'
 #' The catalogue of every IVT product in the StatCan census datasets index.
 #' A snapshot ships with the package and is what you get until you refresh:
@@ -249,7 +249,7 @@ ivt_parse_index_row <- function(r) {
 #' Resolve a published IVT link to its direct-download URL
 #'
 #' StatCan publishes the IVT link in two forms. The 2021-era products link
-#' straight to a Beyond 20/20 `.zip`; older products link to an
+#' straight to a zipped `.ivt`; older products link to an
 #' `Alternative.cfm?PID=` landing page that itself forwards to a
 #' `Download.cfm?PID=` endpoint serving the raw `.ivt`. This returns the direct
 #' URL in either case (a `.zip` is returned unchanged).

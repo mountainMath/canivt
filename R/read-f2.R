@@ -723,7 +723,7 @@ ivt_norm_lang <- function(language = "en", langs = NULL) {
 # names -- falling back to English wherever the file carries no French copy (the
 # language-neutral `geo_uid` is unaffected).
 ivt_f2_tidy <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
-                        language = "en", depth = FALSE) {
+                        language = "en", depth = FALSE, unique_labels = TRUE) {
   dim_names <- match.arg(dim_names)
   cells <- x$cells
   meta <- x$metadata
@@ -765,11 +765,12 @@ ivt_f2_tidy <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
       else if (language == "fr" && !is.null(d$members_fr) &&
                length(d$members_fr) == length(d$members)) d$members_fr
       else d$members
-    # trimmed labels are made unique (`ivt_unique_labels()`): two members that
-    # share a name are told apart by their ancestors, so a filter on a label
-    # never silently selects more than one member
+    # trimmed labels are made unique (`ivt_unique_labels()`) unless the caller
+    # asks for them as declared: two members that share a name are told apart
+    # by their ancestors, so a filter on a label never silently selects more
+    # than one member
     out[[outnames[j]]] <- if (is.null(labs)) cells[[col]]
-      else (if (trim_labels) ivt_unique_labels(labs) else labs)[cells[[col]]]
+      else ivt_written_labels(labs, trim_labels, unique_labels)[cells[[col]]]
     # optional per-member hierarchy depth, read from the label indentation of the
     # (untrimmed) member list -- a `<col>_depth` integer column right after the
     # dimension. Opt-in so default output, parquet and members sidecar are unchanged.

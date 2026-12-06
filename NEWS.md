@@ -1,5 +1,29 @@
 # canivt (development version)
 
+The package is described as what it is: a decoder of the `.ivt` file format.
+The title, README and help pages lead with the format; finding and
+downloading Statistics Canada and Borealis tables is a convenience on top.
+
+* **`ivt_write_csv()` writes a zip archive by default** (no path, or a path
+  ending in `.zip`): `data.csv` with member ids beside the labels, the
+  metadata as CSV files (`members.csv`, `geographies.csv`, `footnotes.csv`,
+  `status_legend.csv`, `table_info.csv`, ...), `columns.csv` describing every
+  column of `data.csv` and what it joins to, and a `README.txt` generated for
+  the table. A CSV file has room for the cells only; the archive is the form
+  to hand to somebody who does not use R. Flagged cells are rows of
+  `data.csv`, so there is no `_missing` file, and a missing value is an empty
+  field. A path ending in `.csv` or `.csv.gz` writes the bare tidy table as
+  before. **Changed default:** `ivt_write_csv(x)` with no path used to write
+  `<pid>_<lang>.csv.gz` into the cache and now writes `<pid>_<lang>.zip`.
+  Writing the archive needs the `zip` package or a `zip` program.
+* **`unique_labels`**, a new argument of `ivt_tidy()`, `ivt_tidy_missing()`,
+  `ivt_members()`, `collect_ivt()`, `ivt_write_parquet()` and
+  `ivt_write_csv()`. The default, `TRUE`, is what was written before: a label
+  two members of a dimension share is qualified by its ancestors.
+  `unique_labels = FALSE` writes the labels as the file declares them (trimmed
+  of indentation); the member ids tell the members apart. A Parquet file
+  records the choice (`ivt_parquet_metadata(p)$unique_labels`).
+
 Three limits that only files from outside the test corpus reached, found on
 the first non-Statistics Canada tables tried (the JODI world oil database) and
 on Statistics Canada extracts republished by the Government of Alberta. The

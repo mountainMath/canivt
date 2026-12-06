@@ -37,9 +37,9 @@ ivt_family <- function(raw) {
 # A file is supported when it belongs to a recognised container family.
 ivt_is_supported <- function(raw) !is.na(ivt_family(raw))
 
-#' Read a Beyond 20/20 IVT file
+#' Read an `.ivt` file
 #'
-#' Decodes a Statistics Canada Beyond 20/20 `.ivt` table from its own bytes:
+#' Decodes a data table in the `.ivt` file format from its own bytes:
 #' the cells and the codebook (dimension members, geographies, footnotes). No
 #' companion CSV or metadata download is needed.
 #'
@@ -153,7 +153,7 @@ read_ivt <- function(path, missing = FALSE, complete = TRUE,
   if (is.na(family)) {
     cli::cli_abort(c(
       "Unsupported or unrecognised IVT format in {.path {path}}.",
-      i = "This package decodes the two 2021-era Beyond 20/20 container families."
+      i = "The file does not open as an {.file .ivt} table: its header declares no page directory this package can read."
     ))
   }
   # One decode path and one metadata path for every family (the "family" now only
@@ -335,6 +335,12 @@ print.ivt_metadata <- function(x, ...) {
 #'   keep the compact integer-id table.
 #' @param trim_labels Strip the hierarchy indentation from member labels
 #'   (`TRUE`, default).
+#' @param unique_labels Make the trimmed labels unique within their dimension
+#'   (`TRUE`, default), so that a filter on a label selects one member: a name
+#'   two members share is qualified by its ancestors
+#'   (`"Male > 0 to 4 years"`), then by its member id. `FALSE` writes every
+#'   label as the file declares it; tell members apart by their ids then.
+#'   Without `trim_labels` the labels are never changed.
 #' @param dim_names Name the data-dimension columns by a terse slug
 #'   (`"slug"`, default, e.g. `age`) or by the full dimension name
 #'   (`"label"`, e.g. `Age of primary household maintainer`).
@@ -361,27 +367,29 @@ print.ivt_metadata <- function(x, ...) {
 #' @export
 ivt_tidy <- function(x, labels = TRUE, trim_labels = TRUE,
                      dim_names = c("slug", "label"), language = "en",
-                     depth = FALSE, missing = FALSE) {
+                     depth = FALSE, missing = FALSE, unique_labels = TRUE) {
   stopifnot(inherits(x, "ivt"))
   dim_names <- match.arg(dim_names)
   langs <- x$metadata$languages
   ivt_lang_legend(
     ivt_tidy_impl(ivt_slot_meta(x), labels, trim_labels, dim_names,
-                  ivt_norm_lang(language, langs), depth, missing), langs)
+                  ivt_norm_lang(language, langs), depth, missing,
+                  unique_labels), langs)
 }
 
 # `ivt_tidy()` on an object whose metadata is under the language slots, with
 # `language` a slot (lang.R) -- what the package's own callers use.
 ivt_tidy_impl <- function(x, labels = TRUE, trim_labels = TRUE,
                           dim_names = "slug", language = "en",
-                          depth = FALSE, missing = FALSE) {
+                          depth = FALSE, missing = FALSE,
+                          unique_labels = TRUE) {
   # On the published table (`read_ivt(complete = TRUE)`) the missing cells are
   # already rows of `cells`, carrying `symbol`/`status`: `missing = TRUE` asks
   # for a shape it already has, so binding again would duplicate them.
   if (isTRUE(missing) && is.null(x$cells[["symbol"]])) {
     return(ivt_tidy_bind_missing(x, labels = labels, trim_labels = trim_labels,
                                  dim_names = dim_names, language = language,
-                                 depth = depth))
+                                 depth = depth, unique_labels = unique_labels))
   }
   if (!labels) {
     cells <- x$cells
@@ -391,7 +399,8 @@ ivt_tidy_impl <- function(x, labels = TRUE, trim_labels = TRUE,
     if (depth) cells <- ivt_tidy_add_depth(cells, out_names, x$metadata, language)
     return(ivt_tidy_status(cells, x, language))
   }
-  ivt_tidy_status(ivt_f2_tidy(x, trim_labels, dim_names, language, depth),
+  ivt_tidy_status(ivt_f2_tidy(x, trim_labels, dim_names, language, depth,
+                              unique_labels),
                   x, language)
 }
 
@@ -422,12 +431,13 @@ ivt_tidy_status <- function(out, x, language) {
 # them here means the coordinate labelling is computed by one code path, so the
 # halves cannot drift apart.
 ivt_tidy_bind_missing <- function(x, labels, trim_labels, dim_names, language,
-                                  depth) {
+                                  depth, unique_labels = TRUE) {
   val <- ivt_tidy_impl(x, labels = labels, trim_labels = trim_labels,
-                       dim_names = dim_names, language = language, depth = depth)
+                       dim_names = dim_names, language = language, depth = depth,
+                       unique_labels = unique_labels)
   mis <- ivt_tidy_missing_impl(x, labels = labels, trim_labels = trim_labels,
                                dim_names = dim_names, language = language,
-                               depth = depth)
+                               depth = depth, unique_labels = unique_labels)
   val$symbol <- NA_character_
   val$status <- NA_character_
   mis$value <- NA_real_
@@ -453,18 +463,19 @@ ivt_tidy_bind_missing <- function(x, labels, trim_labels, dim_names, language,
 #' @export
 ivt_tidy_missing <- function(x, labels = TRUE, trim_labels = TRUE,
                              dim_names = c("slug", "label"), language = "en",
-                             depth = FALSE) {
+                             depth = FALSE, unique_labels = TRUE) {
   stopifnot(inherits(x, "ivt"))
   dim_names <- match.arg(dim_names)
   langs <- x$metadata$languages
   ivt_lang_legend(
     ivt_tidy_missing_impl(ivt_slot_meta(x), labels, trim_labels, dim_names,
-                          ivt_norm_lang(language, langs), depth), langs)
+                          ivt_norm_lang(language, langs), depth,
+                          unique_labels), langs)
 }
 
 ivt_tidy_missing_impl <- function(x, labels = TRUE, trim_labels = TRUE,
                                   dim_names = "slug", language = "en",
-                                  depth = FALSE) {
+                                  depth = FALSE, unique_labels = TRUE) {
   miss <- x$missing
   if (is.null(miss)) {
     cli::cli_abort(c(
@@ -481,7 +492,8 @@ ivt_tidy_missing_impl <- function(x, labels = TRUE, trim_labels = TRUE,
   y$cells <- miss[setdiff(names(miss), status_cols)]
   y$cells$value <- NA_real_
   out <- ivt_tidy_impl(y, labels = labels, trim_labels = trim_labels,
-                  dim_names = dim_names, language = language, depth = depth)
+                  dim_names = dim_names, language = language, depth = depth,
+                  unique_labels = unique_labels)
   out$value <- NULL
   for (nm in status_cols) out[[nm]] <- miss[[nm]]
   leg <- attr(miss, "legend", exact = TRUE)

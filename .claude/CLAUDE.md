@@ -1,8 +1,13 @@
 # CLAUDE.md — canivt
 
-**canivt** downloads and parses StatCan *Beyond 20/20* `.ivt` tables into tidy
-data / Parquet / CSV, plus their metadata (dimension members, geographic
-identifiers/DGUIDs, footnotes).
+**canivt** decodes `.ivt` data tables (the format of the Beyond 20/20 table
+browser; StatCan is the main publisher) into tidy data, Parquet (the faithful
+export) or a zip archive of CSV files, with their metadata (dimension members,
+geographic identifiers/DGUIDs, footnotes). Finding and downloading StatCan /
+Borealis tables is a convenience on top. **The package is a decoder of the
+file format, not a replacement for the product: user-facing text leads with
+"`.ivt`" and names Beyond 20/20 at most once, as where the format comes
+from.**
 
 **Parsing must be driven by metadata and markers found in the file itself.**
 External ground truth (2021 CSVs, the web viewer) is for *validation only* —
@@ -122,7 +127,8 @@ Key semantics:
 | `net.R` | the one network transport: `ivt_fetch_file()` / `ivt_fetch_html()` / `ivt_fetch_final_url()` — through `safeconduct` when installed (www12 is behind a Cloudflare browser check that a cleared browser passes ONCE per browser; page reads AND file downloads there get a fresh browser per request, retried on a 403/429, `ivt_read_page()`; needs safeconduct ≥ 0.1.1, whose read spills a body over 16 MB to a download; older hangs above ~24 MB), base R otherwise; failures are `canivt_offline`, a warning + `NULL` at every exported entry point, carrying the server's own status and message where it answered (`ivt_server_answer()`, through `curl`) and safeconduct's install advice where no Chrome can be opened (`ivt_transport_abort()`) |
 | `stream.R` | chunked conversion — the published grid written a slice at a time |
 | `collect.R` | `ivt_members()` / `collect_ivt()` factor levels + the `_missing` sidecar resolver |
-| `write.R` | `ivt_write_parquet()/_csv()/_metadata()`; CSV gzipped by default; label indentation → hierarchy; `ivt_unique_labels()` — written labels are unique per dimension (ancestor path, then member id) |
+| `write.R` | `ivt_write_parquet()/_csv()/_metadata()`; a `.csv` / `.csv.gz` path writes the bare tidy table (gzipped by default), anything else the bundle; label indentation → hierarchy; `ivt_unique_labels()` — written labels are unique per dimension (ancestor path, then member id) unless `unique_labels = FALSE` (`ivt_written_labels()`) |
+| `bundle.R` | **the CSV bundle** (`ivt_write_csv()` to a `.zip`, the default): `data.csv` (the Parquet's table, geography reduced to id + identifier + name), the metadata CSVs, `columns.csv`, a generated `README.txt`; `IVT_BUNDLE_LAYOUT` |
 | `parquet.R` | **the single-file Parquet layout**: ids beside labels, geography attributes as columns, all other metadata (canivt version, layout number, source of the `.ivt`, members in both languages, footnotes, geography dictionaries) as plain JSON key-value metadata; `ivt_parquet_metadata()` / `ivt_parquet_geography()` / `ivt_coordinate()` read it back. A geography column leaves the data only where the table's own values make it a function of one that stays |
 | `get.R` | `get_statcan_ivt()` — resolve → download → decode → cache Parquet → Arrow connection |
 | `ground-truth.R` | internal B20/20 viewer scraper for validation fixtures |

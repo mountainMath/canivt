@@ -2,7 +2,7 @@
 % Please edit documentation in R/catalogue.R
 \name{statcan_ivt_catalogue}
 \alias{statcan_ivt_catalogue}
-\title{Catalogue of StatCan Beyond 20/20 IVT products}
+\title{Catalogue of StatCan IVT products}
 \usage{
 statcan_ivt_catalogue(temporal = NULL, refresh = FALSE, quiet = FALSE)
 }

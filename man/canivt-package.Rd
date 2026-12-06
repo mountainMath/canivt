@@ -4,11 +4,11 @@
 \name{canivt-package}
 \alias{canivt}
 \alias{canivt-package}
-\title{canivt: Download and Parse Statistics Canada 'Beyond 20/20' Tables}
+\title{canivt: Read '.ivt' Data Tables and Convert Them to 'Parquet' and 'CSV'}
 \description{
 \if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
 
-Parses Statistics Canada 'Beyond 20/20' '.ivt' tables into tidy data frames, 'Parquet' or 'CSV' files, and extracts the table metadata that is not part of the cells: dimension members, geographic identifiers and footnotes. Statistics Canada publishes these tables under its Open Licence (\url{https://www.statcan.gc.ca/en/reference/licence}), the package facilitates data discovery and download.
+Decodes data tables stored in the '.ivt' file format, the multidimensional table files that statistical agencies such as Statistics Canada distribute for the 'Beyond 20/20' table browser, into tidy data frames. Converts them to 'Parquet' files, or to archives of 'CSV' files, that keep the metadata of the table beside its cells: dimension members in every language the file declares, geographic identifiers, footnotes, and the flags of suppressed or unavailable cells. The format is undocumented; the decoder reads the declarations in the file itself and is described in the package vignettes. Helper functions find and download the tables Statistics Canada publishes under its Open Licence (\url{https://www.statcan.gc.ca/en/reference/licence}) and those held by the 'Borealis' Dataverse.
 }
 \seealso{
 Useful links:

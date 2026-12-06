@@ -2,7 +2,7 @@
 % Please edit documentation in R/read.R
 \name{read_ivt}
 \alias{read_ivt}
-\title{Read a Beyond 20/20 IVT file}
+\title{Read an \code{.ivt} file}
 \usage{
 read_ivt(path, missing = FALSE, complete = TRUE, options = ivt_options())
 }
@@ -85,7 +85,7 @@ geographies are marked in \code{dqf_note_truncated} and a
 mode too); the full text is in StatCan's own metadata for the table.
 }
 \description{
-Decodes a Statistics Canada Beyond 20/20 \code{.ivt} table from its own bytes:
+Decodes a data table in the \code{.ivt} file format from its own bytes:
 the cells and the codebook (dimension members, geographies, footnotes). No
 companion CSV or metadata download is needed.
 }

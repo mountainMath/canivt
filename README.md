@@ -5,9 +5,13 @@
 [![R-CMD-check](https://github.com/mountainMath/canivt/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/mountainMath/canivt/actions/workflows/R-CMD-check.yaml)
 <!-- badges: end -->
 
-**canivt** parses [Statistics Canada *Beyond 20/20* `.ivt` data tables](https://www.statcan.gc.ca/en/public/beyond20-20) into tidy data frames, Parquet, or CSV. It also extracts the table metadata, which is bundled into the Parquet file and can be written as companion CSV files when exporting to CSV.
+**canivt** reads data tables in the `.ivt` file format and converts them to tidy data frames, Parquet, or CSV.
 
-The package also facilitates data discovery and download from StatCan, and from the Borealis Dataverse if a Borealis API key is set.
+An `.ivt` file holds one multidimensional table: the cells, and with them the dimensions and their members, often in two languages, geographic identifiers, footnotes, and the reason a cell has no value. Statistical agencies have distributed tables this way for decades, to be opened in the Beyond 20/20 table browser. The format is binary and undocumented. canivt decodes it, so that the data and its metadata can be used in R, or in any tool that reads Parquet or CSV.
+
+Statistics Canada is the largest publisher of `.ivt` tables, and the package includes helpers to find and download them from Statistics Canada and from the Borealis Dataverse. Tables from other publishers read the same way.
+
+canivt is an independent open-source project. It decodes a file format; it is not a table browser, and is not affiliated with or endorsed by the makers of the Beyond 20/20 software or by Statistics Canada.
 
 See the [documentation and articles](https://mountainmath.github.io/canivt/) for more.
 
@@ -18,48 +22,16 @@ See the [documentation and articles](https://mountainmath.github.io/canivt/) for
 remotes::install_github("mountainMath/canivt")
 ```
 
-`arrow` (Parquet) and `readr` (faster CSV) are optional but improve performance if present.
+Reading a file needs nothing further. Writing Parquet needs `arrow` and `jsonlite`; `readr` makes CSV writing faster and `zip` makes it independent of a system `zip` program.
 
-Pre-2021 tables are served from `www12.statcan.gc.ca`, which refuses plain
-HTTP requests with a Cloudflare browser check. With the
-[`safeconduct`](https://CRAN.R-project.org/package=safeconduct) package (0.1.1
-or later) installed, canivt fetches from that host through a real browser;
-without it those fetches fail with a message saying so. The 2021 tables and
-Borealis need no browser.
+## Reading an `.ivt` file
 
-## Usage
-
-`get_statcan_ivt()` does everything in one call: it downloads a table,
-decodes it, caches it as Parquet and returns an
-[`arrow`](https://arrow.apache.org/docs/r/) connection to query lazily. A
-table is named by its StatCan catalogue number, a Borealis id, or the name of
-an `.ivt` file that was manually placed in the cache.
+`read_ivt()` decodes a file into its cells and its metadata, in memory.
 
 ```r
 library(canivt)
 
-ds <- get_statcan_ivt("98-10-0241")   # cached: a second call is instant
-collect_ivt(ds)                       # a tibble, dimensions as factors
-ivt_parquet_metadata(ds)              # members, footnotes, source, ...
-```
-
-To find a table, search the catalogue of StatCan's census IVT products. A
-snapshot ships with the package; `statcan_ivt_catalogue(refresh = TRUE)`
-scrapes the current one, which takes a few minutes and needs `safeconduct`
-in an interactive session.
-
-```r
-catl <- statcan_ivt_catalogue()
-subset(catl, grepl("tenure", title, ignore.case = TRUE))
-```
-
-### Working with a file
-
-`read_ivt()` decodes an `.ivt` file into its cells and its codebook, in
-memory.
-
-```r
-tab <- read_ivt(ivt_download("98100044"))   # or the path of a local .ivt
+tab <- read_ivt("98100044.ivt")
 tab
 #> ── IVT table 98100044 ──
 #> Type of collective dwelling and collective dwellings occupied by usual residents ...
@@ -68,35 +40,74 @@ tab
 #> published grid: 448 values, 0 flagged as missing
 
 ivt_tidy(tab)                     # labelled long table, one value per row
-ivt_tidy(tab, language = "fr")    # French labels where the file has them
+ivt_tidy(tab, language = "fr")    # the file's second language, where it has one
 collect_ivt(tab)                  # dimensions as factors with all members as levels
+ivt_members(tab)                  # every member of every dimension
 
-ivt_metadata(tab$path)            # a summary of the file, without decoding a cell
+ivt_metadata("98100044.ivt")      # a summary of the file, without decoding a cell
 ```
 
-Tables can be converted to Parquet or CSV for more convenient and faster subsequent access. The conversion streams the data in chunks to avoid memory bottlenecks.
+The result is the table as published: one row per cell, zeros written out, and suppressed or unavailable cells as `NA` with the symbol and the reason the file gives for them.
+
+A small sample file ships with the package: `system.file("extdata", "98100044.ivt", package = "canivt")`.
+
+## Converting to Parquet or CSV
+
+Both converters take the path of an `.ivt` file and write the table a chunk at a time, so a table larger than memory converts.
 
 ```r
-ivt_write_parquet("98100241.ivt", "98100241.parquet")  # data and metadata in one file
-ivt_write_csv("98100241.ivt", "98100241.csv.gz")       # data only
-ivt_write_metadata(ivt_metadata("98100241.ivt"), "98100241_metadata")  # metadata as CSV files
+ivt_write_parquet("98100241.ivt", "98100241.parquet")  # one file: data and metadata
+ivt_write_csv("98100241.ivt", "98100241.zip")          # an archive of CSV files and a README
 ```
 
-The resulting Parquet file, or the CSV with its metadata files, faithfully encodes the information contained in the `.ivt` file. Suppressed or unavailable cells are marked as `NA` with the symbol and reason given in the `.ivt`.
+**Parquet** is the faithful export. The file holds the data, with member ids beside the labels and typed columns, and carries everything else as JSON in its key-value metadata, which any Parquet reader exposes. `ivt_parquet_metadata()` and `ivt_parquet_geography()` read it back in R.
+
+**CSV** has room for the cells only, so `ivt_write_csv()` writes a zip archive: `data.csv`, the metadata as further CSV files, and a `README.txt` generated for the table that says what each file is and how they join. It is meant to be handed to somebody who does not use R.
+
+| | Parquet | CSV archive (`.zip`) |
+|---|---|---|
+| Cells, published zeros, flagged cells with symbol and reason | ✓ | ✓ |
+| Member ids beside labels | ✓ | ✓ |
+| Members in every declared language, descriptions, hierarchy | file metadata | `members.csv` |
+| Geography identifiers and attributes | columns and file metadata | `geographies.csv` |
+| Footnotes and what they are attached to, legends | file metadata | `footnotes.csv`, `status_legend.csv`, … |
+| Name, size and MD5 of the source file | ✓ | `table_info.csv` |
+| Column types | ✓ | — (read identifiers as text) |
+| Order of a dimension's members | file metadata | `members.csv` |
+| Self-describing without canivt | key-value JSON | `README.txt`, `columns.csv` |
+
+Labels are written in one language (`language = `), trimmed of their indentation and made unique within their dimension: a name two members share is qualified by its ancestors (`"Male > 0 to 4 years"`), so that a filter on a label selects one member. `unique_labels = FALSE` writes the labels exactly as the file declares them; the member ids tell members apart either way.
+
+A path ending in `.csv` or `.csv.gz` writes the tidy data table alone, and `ivt_write_metadata()` writes the metadata files into a directory.
+
+## Getting tables from Statistics Canada
+
+`get_statcan_ivt()` downloads a table, decodes it, caches it as Parquet and returns an [`arrow`](https://arrow.apache.org/docs/r/) connection to query lazily. A table is named by its StatCan catalogue number, a Borealis id, or the name of an `.ivt` file that was manually placed in the cache.
+
+```r
+ds <- get_statcan_ivt("98-10-0241")   # cached: a second call is instant
+collect_ivt(ds)                       # a tibble, dimensions as factors
+ivt_parquet_metadata(ds)              # members, footnotes, source, ...
+```
+
+To find a table, search the catalogue of StatCan's census IVT products. A snapshot ships with the package; `statcan_ivt_catalogue(refresh = TRUE)` scrapes the current one, which takes a few minutes and needs `safeconduct` in an interactive session.
+
+```r
+catl <- statcan_ivt_catalogue()
+subset(catl, grepl("tenure", title, ignore.case = TRUE))
+```
+
+Pre-2021 tables are served from `www12.statcan.gc.ca`, which refuses plain HTTP requests with a Cloudflare browser check. With the [`safeconduct`](https://CRAN.R-project.org/package=safeconduct) package (0.1.1 or later) installed, canivt fetches from that host through a real browser; without it those fetches fail with a message saying so. The 2021 tables and Borealis need no browser. The [Borealis article](https://mountainmath.github.io/canivt/articles/borealis.html) covers the Dataverse holdings, which need an API key.
 
 ## Coverage
 
-canivt aims to read every IVT file, and has been validated against a sizeable
-corpus of standard and custom releases. There are currently no known failures of parsing `.ivt` files. The format is undocumented, though,
-so there may be vintages it does not cover. If you find one, please
-[open an issue](https://github.com/mountainMath/canivt/issues) with a link to
-the file and a brief description of the failure.
+canivt aims to read every `.ivt` file. It is tested against a corpus of 203 files, all of which decode: Statistics Canada census tables and profiles from 1981 to 2021, survey and justice tables, Canadian Business Patterns, custom extracts, and files from outside Statistics Canada — the JODI world oil database (English and Spanish) and extracts re-saved by Alberta's open-data portal.
+
+The format is undocumented, so there may be variants the package has not seen. If a file does not read, please [open an issue](https://github.com/mountainMath/canivt/issues) with a link to the file and a brief description of the failure.
 
 ## How it works
 
-The [file format article](https://mountainmath.github.io/canivt/articles/ivt-format.html)
-(`vignette("ivt-format")`) walks through the reverse-engineered format and
-how the package maps onto it.
+Everything is read from declarations in the file itself; the [file format article](https://mountainmath.github.io/canivt/articles/ivt-format.html) (`vignette("ivt-format")`) walks through the reverse-engineered format and how the package maps onto it.
 
 ## Related packages
 
@@ -111,15 +122,15 @@ The [cancensus package](https://mountainmath.github.io/cancensus/) ties into the
 
 If you wish to cite canivt:
 
-  von Bergmann, J. (2026). canivt: Download and Parse Statistics Canada
-  'Beyond 20/20' Tables. R package version 0.6.0.
+  von Bergmann, J. (2026). canivt: Read '.ivt' Data Tables and Convert Them to
+  'Parquet' and 'CSV'. R package version 0.6.0.
 
 A BibTeX entry for LaTeX users is
 
 ```
   @Manual{canivt,
     author = {Jens {von Bergmann}},
-    title = {canivt: Download and Parse Statistics Canada 'Beyond 20/20' Tables},
+    title = {canivt: Read '.ivt' Data Tables and Convert Them to 'Parquet' and 'CSV'},
     year = {2026},
     note = {R package version 0.6.0},
     url = {https://mountainmath.github.io/canivt/}
@@ -128,7 +139,7 @@ A BibTeX entry for LaTeX users is
 
 ## Statistics Canada Attribution
 
-Subject to the Statistics Canada Open Data License Agreement, licensed products using Statistics Canada data should employ the following acknowledgement of source:
+For tables published by Statistics Canada: subject to the Statistics Canada Open Data License Agreement, licensed products using Statistics Canada data should employ the following acknowledgement of source:
 
 ```
 Acknowledgment of Source

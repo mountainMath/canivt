@@ -144,8 +144,10 @@ ivt_parquet_geo <- function(meta, language = "en") {
 # every label and the geography's attribute columns. `labels = FALSE` is the
 # compact id table, which is ids already and is written as it is.
 ivt_parquet_table <- function(x, labels = TRUE, dim_names = "slug",
-                              language = "en", geo = NULL) {
-  td <- ivt_tidy_impl(x, labels = labels, dim_names = dim_names, language = language)
+                              language = "en", geo = NULL,
+                              unique_labels = TRUE) {
+  td <- ivt_tidy_impl(x, labels = labels, dim_names = dim_names, language = language,
+                      unique_labels = unique_labels)
   if (!isTRUE(labels)) return(td)
   cells <- x$cells
   tail_cols <- intersect(c("value", "symbol", "status"), names(td))
@@ -215,7 +217,7 @@ ivt_to_json <- function(x) {
 # entry is written under the DECLARED languages (`title_es`, `label_es`,
 # `language = "es"`), which `table$languages` lists.
 ivt_parquet_kv <- function(x, labels = TRUE, dim_names = "slug", language = "en",
-                           source = NULL, geo = NULL) {
+                           source = NULL, geo = NULL, unique_labels = TRUE) {
   if (!requireNamespace("jsonlite", quietly = TRUE))
     cli::cli_abort("Package {.pkg jsonlite} is required to write the Parquet metadata.")
   meta <- x$metadata
@@ -230,7 +232,8 @@ ivt_parquet_kv <- function(x, labels = TRUE, dim_names = "slug", language = "en"
   else outnames
   geo_id <- if (!has_geo) NULL else if (isTRUE(labels)) "geo_id" else "geo"
 
-  mem <- ivt_members_impl(x, dim_names = dim_names, language = language)
+  mem <- ivt_members_impl(x, dim_names = dim_names, language = language,
+                          unique_labels = unique_labels)
   dl <- function(v) ivt_lang_declare(v, meta$languages)
   data_dims <- Filter(function(d) !isTRUE(d$is_geography), meta$dimensions)
   k_data <- 0L
@@ -269,6 +272,7 @@ ivt_parquet_kv <- function(x, labels = TRUE, dim_names = "slug", language = "en"
     canivt_version = as.character(utils::packageVersion("canivt")),
     written = format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
     language = language, dim_names = dim_names, labels = isTRUE(labels),
+    unique_labels = isTRUE(unique_labels),
     complete = !is.null(cells[["symbol"]]),
     source = ivt_source_record(x$path, source),
     table = meta[table_keys],

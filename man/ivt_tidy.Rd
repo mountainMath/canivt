@@ -11,7 +11,8 @@ ivt_tidy(
   dim_names = c("slug", "label"),
   language = "en",
   depth = FALSE,
-  missing = FALSE
+  missing = FALSE,
+  unique_labels = TRUE
 )
 }
 \arguments{
@@ -43,6 +44,13 @@ implies. Default \code{FALSE}.}
 \code{read_ivt(missing = TRUE, complete = FALSE)}: append its missing cells
 as rows with \code{value = NA}, with \code{symbol} and \code{status} columns. The
 published table already holds them. Default \code{FALSE}.}
+
+\item{unique_labels}{Make the trimmed labels unique within their dimension
+(\code{TRUE}, default), so that a filter on a label selects one member: a name
+two members share is qualified by its ancestors
+(\code{"Male > 0 to 4 years"}), then by its member id. \code{FALSE} writes every
+label as the file declares it; tell members apart by their ids then.
+Without \code{trim_labels} the labels are never changed.}
 }
 \value{
 A tibble.

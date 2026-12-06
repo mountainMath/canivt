@@ -5,19 +5,6 @@ template:
   light-switch: true
 
 reference:
-- title: Finding and downloading tables
-  desc: Catalogues of the published IVT products and the downloads into the `ivt` cache. A StatCan catalogue snapshot ships with the package. The `www12.statcan.gc.ca` host sits behind a browser check; install `safeconduct` to refresh the catalogue or download a pre-2021 table (see the README).
-- subtitle: Statistics Canada
-  contents:
-  - statcan_ivt_years
-  - statcan_ivt_catalogue
-  - statcan_ivt_resolve_url
-  - statcan_ivt_download
-  - ivt_download
-- subtitle: Borealis Dataverse
-  contents:
-  - borealis_ivt_catalogue
-  - borealis_ivt_download
 - title: Reading a table
   desc: Decode an `.ivt` file into the published table, its codebook and footnotes, and label it.
   contents:
@@ -35,7 +22,8 @@ reference:
   contents:
   - ivt_missing
   - ivt_tidy_missing
-- title: Writing to Parquet and CSV
+- title: Converting to Parquet and CSV
+  desc: Parquet is the faithful export, one file holding data and metadata. `ivt_write_csv()` writes a zip archive of CSV files with a README, for use outside R.
   contents:
   - ivt_write_parquet
   - ivt_write_csv
@@ -44,6 +32,19 @@ reference:
   - ivt_parquet_metadata
   - ivt_parquet_geography
   - ivt_coordinate
+- title: Finding and downloading tables
+  desc: Catalogues of the published IVT products and the downloads into the `ivt` cache. A StatCan catalogue snapshot ships with the package. The `www12.statcan.gc.ca` host sits behind a browser check; install `safeconduct` to refresh the catalogue or download a pre-2021 table (see the README).
+- subtitle: Statistics Canada
+  contents:
+  - statcan_ivt_years
+  - statcan_ivt_catalogue
+  - statcan_ivt_resolve_url
+  - statcan_ivt_download
+  - ivt_download
+- subtitle: Borealis Dataverse
+  contents:
+  - borealis_ivt_catalogue
+  - borealis_ivt_download
 - title: The Parquet cache
   desc: One step from product id to an Arrow connection, and the cache behind it.
   contents:

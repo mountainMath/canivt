@@ -43,23 +43,24 @@
 #' ivt_members(ivt)
 #' @export
 ivt_members <- function(x, trim_labels = TRUE, dim_names = c("slug", "label"),
-                        language = "en") {
+                        language = "en", unique_labels = TRUE) {
   stopifnot(inherits(x, "ivt"))
   dim_names <- match.arg(dim_names)
   langs <- x$metadata$languages
   ivt_lang_declare(
     ivt_members_impl(ivt_slot_meta(x), trim_labels, dim_names,
-                     ivt_norm_lang(language, langs)), langs)
+                     ivt_norm_lang(language, langs), unique_labels), langs)
 }
 
 # `ivt_members()` under the language slots (lang.R): `x`'s metadata and
 # `language` are slots, and so are the `_fr` columns of the result.
 ivt_members_impl <- function(x, trim_labels = TRUE, dim_names = "slug",
-                             language = "en") {
+                             language = "en", unique_labels = TRUE) {
   meta <- x$metadata
-  # the levels are the labels as `ivt_tidy()` writes them: trimmed and made
-  # unique (`ivt_unique_labels()`), so every member is its own factor level
-  lev <- if (trim_labels) ivt_unique_labels else identity
+  # the levels are the labels as `ivt_tidy()` writes them: trimmed and, by
+  # default, made unique (`ivt_unique_labels()`), so every member is its own
+  # factor level
+  lev <- function(v) ivt_written_labels(v, trim_labels, unique_labels)
   out <- list()
   # data dimensions: the cells' data columns line up with the non-geography
   # dimensions in declaration order (the same positional match ivt_f2_tidy uses)
@@ -175,8 +176,9 @@ collect_ivt <- function(x, members = NULL,
     if (is.null(members)) {
       dots <- list(...)
       trim <- if (is.null(dots$trim_labels)) TRUE else isTRUE(dots$trim_labels)
+      uniq <- if (is.null(dots$unique_labels)) TRUE else isTRUE(dots$unique_labels)
       members <- ivt_members(x, trim_labels = trim, dim_names = dim_names,
-                             language = language)
+                             language = language, unique_labels = uniq)
     }
     df <- ivt_tidy(x, dim_names = dim_names, language = language, ...)
   } else if (is.character(x) && length(x) == 1L) {
