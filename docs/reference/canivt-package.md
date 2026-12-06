@@ -1,12 +1,11 @@
-# canivt: Download and Parse StatCan Beyond 20/20 IVT Tables
+# canivt: Download and Parse Statistics Canada 'Beyond 20/20' Tables
 
-Downloads and parses Statistics Canada Beyond 20/20 .ivt data tables
-into tidy data frames, Parquet, or CSV, and extracts table metadata such
-as dimension members, geographic identifiers, and footnotes that are not
-part of the data itself. The data itself is published by Statistics
-Canada under the Statistics Canada Open Licence
-(<https://www.statcan.gc.ca/en/reference/licence>); a small sample table
-is bundled for examples and tests.
+Parses Statistics Canada 'Beyond 20/20' '.ivt' tables into tidy data
+frames, 'Parquet' or 'CSV' files, and extracts the table metadata that
+is not part of the cells: dimension members, geographic identifiers and
+footnotes. Statistics Canada publishes these tables under its Open
+Licence (<https://www.statcan.gc.ca/en/reference/licence>), the package
+facilitates data discovery and download.
 
 ## See also
 

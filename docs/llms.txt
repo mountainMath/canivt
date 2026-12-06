@@ -1,19 +1,16 @@
 # canivt
 
-**canivt** downloads and parses [Statistics Canada *Beyond 20/20* `.ivt`
-data tables](https://www.statcan.gc.ca/en/public/beyond20-20) straight
-from their bytes — into tidy data frames, Parquet, or CSV — and extracts
-the table metadata that is *not* part of the data itself: dimension
-members, geographic identifiers (names + DGUIDs/GEOUIDs), and footnotes.
+**canivt** parses [Statistics Canada *Beyond 20/20* `.ivt` data
+tables](https://www.statcan.gc.ca/en/public/beyond20-20) into tidy data
+frames, Parquet, or CSV. It also extracts the table metadata, which is
+bundled into the Parquet file and can be written as companion CSV files
+when exporting to CSV.
 
-No companion CSV or metadata download is needed: everything, including
-the codebook, is decoded from the single `.ivt` file.
+The package also facilitates data discovery and download from StatCan,
+and from the Borealis Dataverse if a Borealis API key is set.
 
-## Documentation
-
-Please consult the [documentation and example
-articles](https://mountainmath.github.io/canivt/) for further
-information.
+See the [documentation and
+articles](https://mountainmath.github.io/canivt/) for more.
 
 ## Installation
 
@@ -23,134 +20,99 @@ information.
 remotes::install_github("mountainMath/canivt")
 ```
 
-`arrow` (for Parquet) and `readr` (faster CSV) are optional and used if
-present.
+`arrow` (Parquet) and `readr` (faster CSV) are optional but improve
+performance if present.
 
-StatCan’s census datasets host (`www12.statcan.gc.ca`: the catalogue
-index, `Download.cfm` and the Beyond 20/20 viewer) sits behind a
-Cloudflare browser check that refuses plain HTTP requests. Install the
-[`safeconduct`](https://github.com/mountainMath/safeconduct) package and
-canivt fetches from that host through a real browser when, and only
-when, a plain request is refused; without it those fetches fail with a
-message saying so. The `www150.statcan.gc.ca` Beyond 20/20 zips and
-Borealis need no browser.
-
-``` r
-
-remotes::install_github("mountainMath/safeconduct")
-```
+Pre-2021 tables are served from `www12.statcan.gc.ca`, which refuses
+plain HTTP requests with a Cloudflare browser check. With the
+[`safeconduct`](https://CRAN.R-project.org/package=safeconduct) package
+(0.1.1 or later) installed, canivt fetches from that host through a real
+browser; without it those fetches fail with a message saying so. The
+2021 tables and Borealis need no browser.
 
 ## Usage
 
-The recommended way to access IVT tables is to parse them to Parquet,
-with the download (if needed) and parsing handled under the hood. IVT
-tables can be addressed by their StatCan catalogue number, a Borealis
-id, or a local file id.
+[`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
+does everything in one call: it downloads a table, decodes it, caches it
+as Parquet and returns an [`arrow`](https://arrow.apache.org/docs/r/)
+connection to query lazily. A table is named by its StatCan catalogue
+number, a Borealis id, or the name of an `.ivt` file that was manually
+placed in the cache.
 
 ``` r
 
 library(canivt)
 
-# read data for StatCan catalogue number 98-10-0241
-ds <- get_statcan_ivt("98-10-0241")
+ds <- get_statcan_ivt("98-10-0241")   # cached: a second call is instant
+collect_ivt(ds)                       # a tibble, dimensions as factors
+ivt_parquet_metadata(ds)              # members, footnotes, source, ...
 ```
 
-For finer control there is a range of functions that handle the
-different aspects of the download and parsing process.
+To find a table, search the catalogue of StatCan’s census IVT products.
+A snapshot ships with the package;
+`statcan_ivt_catalogue(refresh = TRUE)` scrapes the current one, which
+takes a few minutes and needs `safeconduct` in an interactive session.
+
+``` r
+
+catl <- statcan_ivt_catalogue()
+subset(catl, grepl("tenure", title, ignore.case = TRUE))
+```
+
+### Working with a file
 
 [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-is the core: point it at an `.ivt` file (local or freshly downloaded)
-and it returns a decoded table with both the cells and the codebook.
+decodes an `.ivt` file into its cells and its codebook, in memory.
 
 ``` r
 
-library(canivt)
-
-# Read a local .ivt file
-tab <- read_ivt("path/to/98100241.ivt")
-
-# ...or download by StatCan product id first, then read
-tab <- read_ivt(ivt_download("98100241"))
+tab <- read_ivt(ivt_download("98100044"))   # or the path of a local .ivt
 tab
-#> ── IVT table 98100241 ──
-#> Housing indicators by tenure ... period of construction: Canada, provinces ...
-#> 7489464 cells | 166 geographies | 7 dimensions | 20 footnotes
+#> ── IVT table 98100044 ──
+#> Type of collective dwelling and collective dwellings occupied by usual residents ...
+#> 448 cells | 14 geographies | 3 dimensions | 10 footnotes
 #> geography labelled by name + uid
+#> published grid: 448 values, 0 flagged as missing
 
-# Tidy, labelled long table (one value per row)
-ivt_tidy(tab)
-ivt_tidy(tab, language = "fr")                # French labels where the file has them
+ivt_tidy(tab)                     # labelled long table, one value per row
+ivt_tidy(tab, language = "fr")    # French labels where the file has them
+collect_ivt(tab)                  # dimensions as factors with all members as levels
 
-# Dimension members as factors carrying the FULL member list as levels,
-# so members filtered out of the data still show up in tables/plots
-collect_ivt(tab)
-
-# Write outputs
-ivt_write_parquet(tab, "98100241.parquet")   # ~17 MB
-ivt_write_csv(tab, "98100241.csv")           # labelled long CSV
-ivt_write_metadata(tab, "98100241_metadata") # dimension_members / geographies /
-                                             # footnotes / table_info CSVs
-
-# Just the metadata (fast — no value decoding)
-meta <- ivt_metadata(ivt_download("98100241"))
-meta$geographies$geo_uid[1:3]
-#> "2021A000011124" "2021A000210" "2021S0504015"
+ivt_metadata(tab$path)            # a summary of the file, without decoding a cell
 ```
 
-`ivt_read_table("98100241")` is a one-shot shortcut for
-`read_ivt(ivt_download(...))`.
-
-### Finding a table (catalogue lookup)
-
-If you don’t already know the product id, scrape the StatCan census
-datasets index into a searchable catalogue (cached as Parquet after the
-first call):
+Tables can be converted to Parquet or CSV for more convenient and faster
+subsequent access. The conversion streams the data in chunks to avoid
+memory bottlenecks.
 
 ``` r
 
-catl <- statcan_ivt_catalogue()              # every census version, one row each
-subset(catl, grepl("tenure", title, ignore.case = TRUE))
-# then read the table you picked
-tab <- read_ivt(ivt_download("98100241"))
+ivt_write_parquet("98100241.ivt", "98100241.parquet")  # data and metadata in one file
+ivt_write_csv("98100241.ivt", "98100241.csv.gz")       # data only
+ivt_write_metadata(ivt_metadata("98100241.ivt"), "98100241_metadata")  # metadata as CSV files
 ```
 
-For repeated/programmatic access,
-[`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
-downloads, decodes and **caches** in one call (accepting a catalogue
-number, a Borealis id, or a local id), returning an
-[`arrow`](https://arrow.apache.org/docs/r/) dataset connection:
-
-``` r
-
-ds <- get_statcan_ivt("98-10-0241")          # cached; second call is instant
-```
+The resulting Parquet file, or the CSV with its metadata files,
+faithfully encodes the information contained in the `.ivt` file.
+Suppressed or unavailable cells are marked as `NA` with the symbol and
+reason given in the `.ivt`.
 
 ## Coverage
 
-The package is designed with the goal of handling all IVT files. It has
-been tested and validated against a sizeable corpus of standard- and
-custom-release IVT files. But given the undocumented nature of the
-format and its versions it may well not be comprehensive, and there may
-be IVT format vintages that it currently does not cover. If you run
-across one of these please [open an
-issue](https://github.com/mountainMath/canivt/issues) with a link to the
-offending IVT and a brief description of the failure.
+canivt aims to read every IVT file, and has been validated against a
+sizeable corpus of standard and custom releases. There are currently no
+known failures of parsing `.ivt` files. The format is undocumented,
+though, so there may be vintages it does not cover. If you find one,
+please [open an issue](https://github.com/mountainMath/canivt/issues)
+with a link to the file and a brief description of the failure.
 
 ## How it works
 
 The [file format
 article](https://mountainmath.github.io/canivt/articles/ivt-format.html)
+([`vignette("ivt-format")`](https://mountainmath.github.io/canivt/articles/ivt-format.md))
 walks through the reverse-engineered format and how the package maps
-onto it;
-[`vignette("ivt-format", package = "canivt")`](https://mountainmath.github.io/canivt/articles/ivt-format.md)
-is the same text offline. The authoritative byte-level spec and the
-byte-marker catalog ship with the package as
-`system.file("notes/ivt-format.md", package = "canivt")` and
-`system.file("notes/markers.md", package = "canivt")`, alongside the
-per-file code map (`notes/code-map.md`) and the dev workflow
-(`notes/testing.md`). See
-[`CLAUDE.md`](https://github.com/mountainMath/canivt/blob/main/.claude/CLAUDE.md)
-for the key invariants and an index of those notes.
+onto it.
 
 ## Related packages
 
@@ -174,11 +136,38 @@ data, albeit with several downsides. The **cancensus** package is
 available on CRAN and on
 [Github](https://github.com/mountainMath/cancensus).
 
-The [statcanXtabs](https://mountainmath.github.io/statcanXtabs/) package
-is a fairly rough package that provides an interface to intermediate
-year StatCan census data tables that are available in CSV or SDXML
-format. The package is functional but data processing is somewhat
-limited.
+## Cite **canivt**
+
+If you wish to cite canivt:
+
+von Bergmann, J. (2026). canivt: Download and Parse Statistics Canada
+‘Beyond 20/20’ Tables. R package version 0.6.0.
+
+A BibTeX entry for LaTeX users is
+
+      @Manual{canivt,
+        author = {Jens {von Bergmann}},
+        title = {canivt: Download and Parse Statistics Canada 'Beyond 20/20' Tables},
+        year = {2026},
+        note = {R package version 0.6.0},
+        url = {https://mountainmath.github.io/canivt/}
+      }
+
+## Statistics Canada Attribution
+
+Subject to the Statistics Canada Open Data License Agreement, licensed
+products using Statistics Canada data should employ the following
+acknowledgement of source:
+
+    Acknowledgment of Source
+
+    (a) You shall include and maintain the following notice on all licensed rights of the Information:
+
+      - Source: Statistics Canada, name of product, reference date. Reproduced and distributed on an "as is" basis with the permission of Statistics Canada.
+
+    (b) Where any Information is contained within a Value-added Product, you shall include on such Value-added Product the following notice:
+
+      - Adapted from Statistics Canada, name of product, reference date. This does not constitute an endorsement by Statistics Canada of this product.
 
 ## License
 
@@ -189,8 +178,10 @@ MIT
 ## Finding and downloading tables
 
 Catalogues of the published IVT products and the downloads into the
-`ivt` cache. The `www12.statcan.gc.ca` host sits behind a browser check;
-install `safeconduct` to pass it (see the README).
+`ivt` cache. A StatCan catalogue snapshot ships with the package. The
+`www12.statcan.gc.ca` host sits behind a browser check; install
+`safeconduct` to refresh the catalogue or download a pre-2021 table (see
+the README).
 
 ### Statistics Canada
 
@@ -220,10 +211,15 @@ footnotes, and label it.
 - [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
   : Read a Beyond 20/20 IVT file
 
+- [`ivt_options()`](https://mountainmath.github.io/canivt/reference/ivt_options.md)
+  : Reader options
+
 - [`ivt_read_table()`](https://mountainmath.github.io/canivt/reference/ivt_read_table.md)
   : Download and read a StatCan IVT table in one step
 
 - [`ivt_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md)
+  [`format(`*`<ivt_metadata>`*`)`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md)
+  [`print(`*`<ivt_metadata>`*`)`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md)
   : Read only the metadata of an IVT file (no value decoding)
 
 - [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md)
@@ -237,19 +233,23 @@ footnotes, and label it.
 - [`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md)
   : Member levels of an IVT table
 
+- [`ivt_parse_geo_label()`](https://mountainmath.github.io/canivt/reference/ivt_parse_geo_label.md)
+  : Split a combined geography label into its parts
+
 - [`collect_ivt()`](https://mountainmath.github.io/canivt/reference/collect_ivt.md)
   : Collect IVT data with dimension columns as factors
 
 ## Flagged cells
 
-The cell-status block, opt-in with `read_ivt(missing = TRUE)`. Which
-absent cells are suppressed, not applicable, and so on, per the file’s
-own legend.
+Which absent cells are suppressed, not applicable, and so on, per the
+file’s own legend. Needed only for a store-only read
+(`read_ivt(complete = FALSE, missing = TRUE)`); the published table
+already carries them.
 
 - [`ivt_missing()`](https://mountainmath.github.io/canivt/reference/ivt_missing.md)
-  : Get the cell-status (missing-cell) table
+  : Get the missing cells of a table
 - [`ivt_tidy_missing()`](https://mountainmath.github.io/canivt/reference/ivt_tidy_missing.md)
-  : Tidy the cell-status (missing-cell) table
+  : Tidy the missing-cell table
 
 ## Writing to Parquet and CSV
 
@@ -258,9 +258,17 @@ own legend.
 - [`ivt_write_csv()`](https://mountainmath.github.io/canivt/reference/ivt_write_csv.md)
   : Write an IVT table to CSV
 - [`ivt_write_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_write_metadata.md)
-  : Write the table metadata (codebook + footnotes) to disk
+  : Write the table metadata to CSV files
 - [`ivt_parquet_language()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_language.md)
   : Detect the language of an IVT Parquet
+- [`ivt_parquet_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md)
+  [`format(`*`<ivt_parquet_metadata>`*`)`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md)
+  [`print(`*`<ivt_parquet_metadata>`*`)`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md)
+  : Read the metadata a canivt Parquet file carries
+- [`ivt_parquet_geography()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_geography.md)
+  : The geography table of a canivt Parquet file
+- [`ivt_coordinate()`](https://mountainmath.github.io/canivt/reference/ivt_coordinate.md)
+  : StatCan's coordinate of each row
 
 ## The Parquet cache
 

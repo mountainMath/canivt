@@ -1,7 +1,9 @@
 # Prune files from the canivt cache
 
-Deletes raw `.ivt` inputs and/or parsed data Parquets from the cache.
-The target files can be given three ways (combinable):
+Deletes cached `.ivt` files and data Parquets: those matching `x`,
+`kind` and `language`, or every listed file when all three are `NULL`. A
+sidecar no remaining Parquet refers to goes with it, and emptied
+per-table folders are removed. The cached catalogue is never touched.
 
 ## Usage
 
@@ -19,55 +21,33 @@ prune_ivt_cache(
 
 - x:
 
-  A character vector of catalogue numbers / cache keys, **or** a data
-  frame from
-  [`list_ivt_cache()`](https://mountainmath.github.io/canivt/reference/list_ivt_cache.md)
-  (its `path` column is used), or `NULL` (all listed files, subject to
-  `kind`/`language`).
+  Catalogue numbers or cache keys (matched as in
+  [`list_ivt_cache()`](https://mountainmath.github.io/canivt/reference/list_ivt_cache.md),
+  exact or prefix), or a data frame from
+  [`list_ivt_cache()`](https://mountainmath.github.io/canivt/reference/list_ivt_cache.md),
+  e.g. filtered with `dplyr`: exactly its `path` files are removed.
 
 - kind:
 
-  Restrict to `"ivt"` and/or `"parquet"` files. `NULL` = both.
+  Restrict to `"ivt"` and/or `"parquet"` files.
 
 - language:
 
-  Restrict Parquets to these languages (`"en"`/`"fr"`); `.ivt` files
-  (language `NA`) are excluded when `language` is set. `NULL` = all.
+  Restrict to Parquets in these languages (`"en"`, `"fr"`).
 
 - sidecars:
 
-  Also delete a `<key>_members.parquet` / `<key>_<lang>_missing.parquet`
-  sidecar once no Parquet references it (default `TRUE`).
+  Also delete the `_members` / `_missing` sidecar of a removed Parquet
+  once no other refers to it (default `TRUE`).
 
 - dry_run:
 
-  If `TRUE`, report what would be removed without deleting.
+  Report what would be removed without deleting.
 
 ## Value
 
-Invisibly, a tibble of the removed (or, for `dry_run`, matched) files
-with `kind` (`"ivt"`/`"parquet"`/`"sidecar"`), `path` and `bytes`.
-
-## Details
-
-- **catalogue numbers / cache keys** via `x` (a character vector),
-  matched as in
-  [`list_ivt_cache()`](https://mountainmath.github.io/canivt/reference/list_ivt_cache.md)
-  (normalised key or catalogue number, exact or prefix);
-
-- **format / language filters** via `kind` (`"ivt"` / `"parquet"`) and
-  `language` (`"en"` / `"fr"`);
-
-- a **filtered listing** via `x` (a data frame from
-  [`list_ivt_cache()`](https://mountainmath.github.io/canivt/reference/list_ivt_cache.md),
-  e.g. `list_ivt_cache() |> dplyr::filter(census_year == 2016)`):
-  exactly its `path` files are removed.
-
-With no `x`/`kind`/`language`, **every** listed cache file is targeted
-(the member sidecars and the catalogue cache are never touched here).
-When a Parquet is removed and no remaining Parquet references its shared
-`<key>_members.parquet` sidecar, the orphaned sidecar is removed too
-(`sidecars = TRUE`); emptied per-table `.ivt` folders are cleaned up.
+Invisibly, a tibble of the removed (or matched) files: `kind` (`"ivt"`,
+`"parquet"` or `"sidecar"`), `path` and `bytes`.
 
 ## See also
 
@@ -78,5 +58,5 @@ When a Parquet is removed and no remaining Parquet references its shared
 ``` r
 # Preview what a prune would remove without deleting anything:
 prune_ivt_cache(dry_run = TRUE)
-#> Would remove 241 files (4.8 Gb).
+#> Would remove 252 files (4.8 Gb).
 ```

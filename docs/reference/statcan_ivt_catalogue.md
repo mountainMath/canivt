@@ -1,13 +1,11 @@
 # Catalogue of StatCan Beyond 20/20 IVT products
 
-Scrapes the StatCan census datasets index into a tidy catalogue of every
-IVT product: census year, catalogue number, release date, topic, title
-and the download URLs. The full catalogue (all census versions) is
-cached as a Parquet file in the data cache
-([ivt_cache_dir("data")](https://mountainmath.github.io/canivt/reference/ivt_cache_dir.md))
-so it is scraped only once; pass `refresh = TRUE` to rebuild it. When
-the cached catalogue is a month or more old a warning (once per session)
-suggests refreshing it.
+The catalogue of every IVT product in the StatCan census datasets index.
+A snapshot ships with the package and is what you get until you refresh:
+`refresh = TRUE` scrapes the live index and caches the result as a
+Parquet file in the data cache
+([ivt_cache_dir("data")](https://mountainmath.github.io/canivt/reference/ivt_cache_dir.md)),
+which is used from then on.
 
 ## Usage
 
@@ -28,7 +26,7 @@ statcan_ivt_catalogue(temporal = NULL, refresh = FALSE, quiet = FALSE)
 
 - refresh:
 
-  Re-scrape the index even if a cached catalogue exists.
+  Scrape the live index and replace the cached catalogue.
 
 - quiet:
 
@@ -42,15 +40,21 @@ A tibble with columns `census_year`, `temporal`, `catalogue`,
 `Alternative.cfm` intermediate page or a direct b2020 `.zip`);
 `download_url` is the resolved direct-download URL (see
 [`statcan_ivt_resolve_url()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_resolve_url.md)).
-`NULL` (invisibly, with a warning) if the index had to be scraped and
-could not be reached.
+`attr(, "scraped")` is the date it was scraped, and `attr(, "bundled")`
+is `TRUE` for the bundled snapshot.
+
+## Details
+
+A refresh takes about 3-4 minutes and needs the rvest, xml2 and
+safeconduct packages in an interactive session, where safeconduct can
+open a browser to pass StatCan's browser check. A catalogue a month or
+more old warns once per session, saying how old it is and how to refresh
+it. If a refresh fails, the catalogue you already had is returned, with
+a warning.
 
 ## Examples
 
 ``` r
-# Scrapes the StatCan datasets index (and caches it). Returns NULL with a
-# warning if offline (no error), so no try() is needed.
-# \donttest{
 catl <- statcan_ivt_catalogue(temporal = 2021)
 head(catl)
 #> # A tibble: 6 × 12
@@ -63,5 +67,6 @@ head(catl)
 #> 5        2021 2021     98-402-X20… FALSE    2022-02-09   Febr… Popu… Popu… NA   
 #> 6        2021 2021     98-402-X20… FALSE    2022-02-09   Febr… Popu… Popu… NA   
 #> # ℹ 3 more variables: ivt_url <chr>, download_url <chr>, http_url <chr>
-# }
+attr(catl, "scraped")
+#> [1] "2026-12-02"
 ```

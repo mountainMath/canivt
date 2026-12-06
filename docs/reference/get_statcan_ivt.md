@@ -1,22 +1,16 @@
 # Get a StatCan IVT table as a Parquet connection
 
-One-stop accessor: given a table id, this resolves the product (the
-[`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md)
-first, then the
-[`borealis_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_catalogue.md)
-of custom tabulations), downloads its `.ivt` (cached in the ivt cache),
-decodes it with
-[`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md),
-writes the tidy table to Parquet (cached in the data cache) and returns
-an Arrow connection to that Parquet so the data can be queried lazily
-(e.g. with `dplyr`) without loading it all into memory.
+Resolves a table id, downloads its `.ivt`, decodes it, caches the tidy
+table as Parquet in the data cache and returns an Arrow connection to
+it, so the data can be queried lazily (e.g. with `dplyr`). The table is
+written a slice at a time, so tables larger than memory work. A table
+already in the cache is opened without a download.
 
 ## Usage
 
 ``` r
 get_statcan_ivt(
   catalogue,
-  geo_attributes = FALSE,
   labels = TRUE,
   missing = FALSE,
   dim_names = c("slug", "label"),
@@ -24,7 +18,8 @@ get_statcan_ivt(
   keep_ivt = FALSE,
   refresh = FALSE,
   quiet = FALSE,
-  complete = TRUE
+  complete = TRUE,
+  options = ivt_options()
 )
 ```
 
@@ -32,71 +27,32 @@ get_statcan_ivt(
 
 - catalogue:
 
-  A StatCan catalogue number (e.g. `"98-10-0241-01"`,
-  `"95F0436XCB2001003"`), a Borealis id (a filename like `"CD1T29M3"`,
-  its DOI-qualified key like `"SP3/6DGOTF/CD1T29M3"`, or a numeric
-  `file_id`), or a custom identifier matching a local `.ivt` in the ivt
-  cache. Matching is case- and punctuation-insensitive. A bare Borealis
-  filename that occurs in several datasets is ambiguous and aborts with
-  the disambiguating keys. **A one-row tibble from
-  [`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md)
-  or
-  [`borealis_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_catalogue.md)**
-  may be passed instead of an id, routing straight to that row's source
-  with no catalogue lookup. A **named** length-one vector/list
-  (`c(key = "url-or-path")`) is a manual import: its name is the cache
-  key and its value a URL or local file path to a zipped or raw `.ivt`.
+  A StatCan catalogue number (`"98-10-0241-01"`, `"95F0436XCB2001003"`);
+  a Borealis file name (`"CD1T29M3"`), key (`"SP3/6DGOTF/CD1T29M3"`) or
+  `file_id`; the name of an `.ivt` in the ivt cache; a named URL or
+  path; or a one-row tibble from either catalogue. Case and punctuation
+  are ignored. A Borealis file name that occurs in several datasets is
+  an error naming the keys that tell them apart.
 
-- geo_attributes:
+- labels, dim_names, language:
 
   Passed to
-  [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md):
-  decode the full family-2 geography attribute table (slower) so
-  geographies can be labelled by name.
-
-- labels:
-
-  Passed to
-  [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md):
-  write labelled columns (`TRUE`, default) or the compact integer-id
-  table.
+  [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md).
 
 - missing:
 
-  Passed to
-  [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md):
-  additionally cache the flagged cells on their own as a
-  `<key>_<lang>_missing.parquet` sidecar. Off by default because the
-  cached table already carries them (see `complete`); the sidecar is
-  only worth writing when the same cells are wanted in isolation. A
-  cached Parquet with no sidecar is re-decoded when this is `TRUE`.
-
-- dim_names:
-
-  Passed to
-  [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md):
-  name the data-dimension columns by the full dimension label
-  (`"label"`, default) or the terse structural slug (`"slug"`).
-
-- language:
-
-  Passed to
-  [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md):
-  output labels and label-derived column names in English (`"en"`,
-  default) or French (`"fr"`).
+  Only with `complete = FALSE`: also cache the missing cells, as a
+  `<key>_<lang>_missing.parquet` sidecar. The published table holds them
+  as rows.
 
 - keep_ivt:
 
-  Persist the downloaded/imported raw `.ivt` in the ivt cache
-  ([ivt_cache_dir("ivt")](https://mountainmath.github.io/canivt/reference/ivt_cache_dir.md)).
-  The default `FALSE` decodes the `.ivt` from a temporary copy and then
-  discards it, keeping only the parsed Parquet (re-fetched if the
-  Parquet is later rebuilt). A raw `.ivt` already persisted in the ivt
-  cache is reused regardless of this flag.
+  Keep the downloaded `.ivt` in the ivt cache. Default `FALSE`: it is
+  decoded from a temporary copy and only the Parquet stays.
 
 - refresh:
 
-  Re-download and re-parse even if cached outputs exist.
+  Download and decode again even if cached.
 
 - quiet:
 
@@ -104,49 +60,60 @@ get_statcan_ivt(
 
 - complete:
 
-  Passed to
-  [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md):
-  cache the **published table** – every grid coordinate, published zeros
-  included, flagged cells carrying `symbol`/`status` and a `NA` value
-  (`TRUE`, default). A Parquet cached in the older store-only form is
-  re-decoded rather than answering with fewer rows.
+  Cache the **published table** (`TRUE`, default) or only the stored
+  cells; see
+  [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md).
+  A table cached in the other form, or in an older file layout, is
+  decoded again.
+
+- options:
+
+  Reader options from
+  [`ivt_options()`](https://mountainmath.github.io/canivt/reference/ivt_options.md).
+  A cached table keeps the options it was decoded under;
+  `refresh = TRUE` decodes again.
 
 ## Value
 
 An
 [`arrow::open_dataset()`](https://arrow.apache.org/docs/r/reference/open_dataset.html)
-connection to the Parquet file. The Parquet path is attached as
-`attr(., "path")`; the resolved catalogue row (if any) as
-`attr(., "catalogue_row")`; the member-level table
+connection to the Parquet file
+([`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md)
+describes it), or `NULL` with a warning if the table could not be
+downloaded. Attributes: `path`, `catalogue_row` (if resolved), `members`
 ([`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md),
-read from the `_members.parquet` sidecar when present) as
-`attr(., "members")` –
-[`collect_ivt()`](https://mountainmath.github.io/canivt/reference/collect_ivt.md)
-uses it to convert dimension columns into full-level factors – and, when
-`missing = TRUE`, a lazy connection to the cell-status sidecar as
-`attr(., "missing")`.
+used by
+[`collect_ivt()`](https://mountainmath.github.io/canivt/reference/collect_ivt.md))
+and, for a store-only table cached with `missing = TRUE`, `missing`.
 
 ## Details
 
-`catalogue` may also be a **custom identifier** for an `.ivt` file you
-have placed in the ivt cache yourself (as `<id>.ivt` directly in
-[ivt_cache_dir("ivt")](https://mountainmath.github.io/canivt/reference/ivt_cache_dir.md),
-or as the only `.ivt` in a `<id>/` subfolder). Such files are used
-directly, with no catalogue lookup or download – handy for tables that
-are not on either index, or for local experiments.
+The id is looked up in the
+[`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md),
+then in the
+[`borealis_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_catalogue.md)
+of custom tabulations. Two other sources skip the catalogues:
 
-For an ad-hoc table on neither index, pass a **named** length-one vector
-or list whose name is the local cache key and whose value is a URL or a
-local file path to a (zipped or raw) `.ivt`:
-`get_statcan_ivt(c(my_table = "~/Downloads/foo.zip"))`. The name keys
-the cached Parquet; the value is fetched (URL) or copied in place (local
-path, never moved), sniffed so a `.zip` is unzipped and a raw `.ivt`
-used as-is, then decoded.
+- an `.ivt` already in the ivt cache, by its name: `<id>.ivt` in
+  [ivt_cache_dir("ivt")](https://mountainmath.github.io/canivt/reference/ivt_cache_dir.md),
+  or the only `.ivt` in an `<id>/` subfolder;
+
+- a named length-one vector, `c(my_table = "~/Downloads/foo.zip")`: the
+  value is a URL or local path to a zipped or raw `.ivt`, the name its
+  cache key.
+
+Pre-2021 tables are served from `www12.statcan.gc.ca`, behind a browser
+check that the `safeconduct` package (if installed) passes with a real
+browser; a "Verify you are human" box may want a click. If the download
+is refused, the warning names the URL to download by hand and the path
+to save the file at, where the next call picks it up.
 
 ## See also
 
 [`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md),
-[`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
+[`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md),
+[`ivt_parquet_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md),
+[`ivt_parquet_geography()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_geography.md)
 
 ## Examples
 
@@ -154,20 +121,22 @@ used as-is, then decoded.
 # Downloads, decodes and caches. Returns NULL with a warning if offline
 # (no error), so no try() is needed.
 # \donttest{
-ds <- get_statcan_ivt("98-10-0241-01")
+ds <- get_statcan_ivt("98-10-0044-01")
 # `ds` is an Arrow connection; query it lazily and then collect:
 if (!is.null(ds) && requireNamespace("dplyr", quietly = TRUE)) {
   print(dplyr::collect(head(ds)))
 }
-#> # A tibble: 6 × 13
-#>   geo_label geo_name geo_uid geo_level age   household period statistics housing
-#> * <chr>     <chr>    <chr>   <chr>     <chr> <chr>     <chr>  <chr>      <chr>  
-#> 1 Canada    Canada   2021A0… Country   Tota… Total - … Total… Number of… Total …
-#> 2 Canada    Canada   2021A0… Country   Tota… Total - … Total… Number of… Total …
-#> 3 Canada    Canada   2021A0… Country   Tota… Total - … Total… Number of… Total …
-#> 4 Canada    Canada   2021A0… Country   Tota… Total - … Total… Number of… Total …
-#> 5 Canada    Canada   2021A0… Country   Tota… Total - … Total… Number of… Total …
-#> 6 Canada    Canada   2021A0… Country   Tota… Total - … Total… Number of… Total …
-#> # ℹ 4 more variables: tenure <chr>, value <dbl>, symbol <fct>, status <fct>
+#> # A tibble: 6 × 18
+#>   geo_id geo_uid        geo_name geo_label geo_level geo_type_abbr prov_abbr
+#>    <int> <chr>          <chr>    <chr>     <chr>     <chr>         <chr>    
+#> 1      1 2021A000011124 Canada   Canada    Country   Country       ...      
+#> 2      1 2021A000011124 Canada   Canada    Country   Country       ...      
+#> 3      1 2021A000011124 Canada   Canada    Country   Country       ...      
+#> 4      1 2021A000011124 Canada   Canada    Country   Country       ...      
+#> 5      1 2021A000011124 Canada   Canada    Country   Country       ...      
+#> 6      1 2021A000011124 Canada   Canada    Country   Country       ...      
+#> # ℹ 11 more variables: alt_geo_code <chr>, pr_code <chr>, dqf_code <chr>,
+#> #   tnr_short_form <chr>, type <chr>, type_id <int>, collective <chr>,
+#> #   collective_id <int>, value <dbl>, symbol <fct>, status <fct>
 # }
 ```

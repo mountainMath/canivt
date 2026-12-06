@@ -1,11 +1,9 @@
 # bundle-catalogue.R -- refresh the catalogue snapshot shipped with the package.
 #
-# inst/extdata/statcan_ivt_catalogue.rds is what statcan_ivt_catalogue() (and so
-# get_statcan_ivt()'s catalogue-number lookup) falls back to when there is no
-# cached catalogue and the live index cannot be scraped -- no network, the
-# Cloudflare check refusing a plain client, or rvest/xml2 not installed. It is
-# a plain data frame (RDS, so reading it needs no arrow), stamped with the date
-# it was scraped in attr(, "scraped").
+# inst/extdata/statcan_ivt_catalogue.rds is the catalogue statcan_ivt_catalogue()
+# (and so get_statcan_ivt()'s catalogue-number lookup) uses until the user
+# refreshes it. It is a plain data frame (RDS, so reading it needs no arrow),
+# stamped with the date it was scraped in attr(, "scraped").
 #
 #   Rscript dev/bundle-catalogue.R            # reuse the cached catalogue
 #   Rscript dev/bundle-catalogue.R --refresh  # re-scrape first (needs safeconduct)
@@ -16,16 +14,13 @@ suppressMessages(devtools::load_all(pkg))
 
 refresh <- "--refresh" %in% commandArgs(trailingOnly = TRUE)
 cache_file <- file.path(ivt_cache_dir("data"), "statcan_ivt_catalogue.parquet")
-if (refresh) .ivt_session$catalogue_bundled <- NULL
-catl <- ivt_build_catalogue(refresh = refresh)
+catl <- withCallingHandlers(
+  ivt_build_catalogue(refresh = refresh),
+  canivt_catalogue_not_refreshed = function(w)
+    stop("the live index could not be scraped; nothing to bundle"))
 if (isTRUE(attr(catl, "bundled", exact = TRUE)))
-  stop("the live index could not be scraped; nothing to bundle")
-
-scraped <- if (!refresh && file.exists(cache_file)) {
-  as.Date(file.mtime(cache_file))
-} else {
-  Sys.Date()
-}
+  stop("no cached catalogue to bundle; run with --refresh")
+scraped <- attr(catl, "scraped", exact = TRUE)
 snap <- as.data.frame(catl, stringsAsFactors = FALSE)
 attr(snap, "scraped") <- scraped
 out <- file.path(pkg, "inst", "extdata", "statcan_ivt_catalogue.rds")

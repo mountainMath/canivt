@@ -12,7 +12,7 @@ return (the \code{temporal} values from \code{\link[=statcan_ivt_years]{statcan_
 \code{c(2021, 2016)}). When \code{NULL} (default) the whole catalogue is returned.
 Filtering does not avoid building the full cache the first time.}
 
-\item{refresh}{Re-scrape the index even if a cached catalogue exists.}
+\item{refresh}{Scrape the live index and replace the cached catalogue.}
 
 \item{quiet}{Suppress per-page progress messages.}
 }
@@ -22,27 +22,26 @@ A tibble with columns \code{census_year}, \code{temporal}, \code{catalogue},
 \code{download_url} and \code{http_url}. \code{ivt_url} is the link as published (the
 \code{Alternative.cfm} intermediate page or a direct b2020 \code{.zip});
 \code{download_url} is the resolved direct-download URL (see
-\code{\link[=statcan_ivt_resolve_url]{statcan_ivt_resolve_url()}}). When the bundled snapshot is returned it
-carries \code{attr(, "bundled") = TRUE} and its scrape date in
-\code{attr(, "scraped")}.
+\code{\link[=statcan_ivt_resolve_url]{statcan_ivt_resolve_url()}}). \code{attr(, "scraped")} is the date it was
+scraped, and \code{attr(, "bundled")} is \code{TRUE} for the bundled snapshot.
 }
 \description{
-Scrapes the StatCan census datasets index into a catalogue of every IVT
-product. The whole catalogue is cached as a Parquet file in the data cache
-(\link[=ivt_cache_dir]{ivt_cache_dir("data")}) and scraped only once; \code{refresh = TRUE} rebuilds it, and a warning suggests doing so once it is a month old.
+The catalogue of every IVT product in the StatCan census datasets index.
+A snapshot ships with the package and is what you get until you refresh:
+\code{refresh = TRUE} scrapes the live index and caches the result as a Parquet
+file in the data cache (\link[=ivt_cache_dir]{ivt_cache_dir("data")}), which is
+used from then on.
 }
 \details{
-Where there is no cached catalogue and the index cannot be scraped
-(offline, refused by StatCan's browser check, or \pkg{rvest} / \pkg{xml2}
-not installed), the snapshot bundled with the package is returned, with a
-warning naming its date. It is not cached, so the next session tries the
-live index again.
+A refresh takes about 3-4 minutes and needs the \pkg{rvest}, \pkg{xml2}
+and \pkg{safeconduct} packages in an interactive session, where
+safeconduct can open a browser to pass StatCan's browser check. A
+catalogue a month or more old warns once per session, saying how old it is
+and how to refresh it. If a refresh fails, the catalogue you already had
+is returned, with a warning.
 }
 \examples{
-# Scrapes the StatCan datasets index (and caches it). If the index cannot be
-# reached it warns and returns the bundled snapshot, so no try() is needed.
-\donttest{
 catl <- statcan_ivt_catalogue(temporal = 2021)
 head(catl)
-}
+attr(catl, "scraped")
 }

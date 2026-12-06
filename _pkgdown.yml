@@ -6,7 +6,7 @@ template:
 
 reference:
 - title: Finding and downloading tables
-  desc: Catalogues of the published IVT products and the downloads into the `ivt` cache. The `www12.statcan.gc.ca` host sits behind a browser check; install `safeconduct` to pass it (see the README).
+  desc: Catalogues of the published IVT products and the downloads into the `ivt` cache. A StatCan catalogue snapshot ships with the package. The `www12.statcan.gc.ca` host sits behind a browser check; install `safeconduct` to refresh the catalogue or download a pre-2021 table (see the README).
 - subtitle: Statistics Canada
   contents:
   - statcan_ivt_years

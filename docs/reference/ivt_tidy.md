@@ -1,8 +1,8 @@
 # Tidy an `ivt` object into a labelled data frame
 
-Joins the decoded cells to the codebook so each dimension column holds
-its member label (and geography gains a `dguid` column), producing a
-long table analogous to the StatCan CSV download.
+Joins the decoded cells to the codebook: each dimension column holds its
+member label and the geography becomes `geo_label`, `geo_name`,
+`geo_uid` and `geo_level` – a long table like the StatCan CSV download.
 
 ## Usage
 
@@ -27,56 +27,38 @@ ivt_tidy(
 
 - labels:
 
-  If `TRUE` (default) replace member-id columns with member labels; if
-  `FALSE` return the compact integer-id table (member ids).
+  Replace member ids with member labels (`TRUE`, default) or keep the
+  compact integer-id table.
 
 - trim_labels:
 
-  If `TRUE` (default) strip the hierarchy-indentation spaces from member
-  labels.
+  Strip the hierarchy indentation from member labels (`TRUE`, default).
 
 - dim_names:
 
-  How to name the data-dimension columns: `"slug"` (default) uses the
-  terse structural slug (e.g. `age`), which is compact and
-  language-neutral; `"label"` uses the full dimension name (e.g.
-  `Age of primary household maintainer`, or its French equivalent when
-  `language = "fr"`). Slug output can be labelled afterwards with
-  [`label_ivt_columns()`](https://mountainmath.github.io/canivt/reference/label_ivt_columns.md).
-  The choice applies to both `labels` values.
+  Name the data-dimension columns by a terse slug (`"slug"`, default,
+  e.g. `age`) or by the full dimension name (`"label"`, e.g.
+  `Age of primary household maintainer`).
+  [`label_ivt_columns()`](https://mountainmath.github.io/canivt/reference/label_ivt_columns.md)
+  relabels slug columns afterwards.
 
 - language:
 
-  Output language for labels and label-derived column names: `"en"`
-  (default) or `"fr"`. Also accepts `"eng"`/`"fra"` and any case (it is
-  lower-cased). French falls back to English wherever the file carries
-  no French copy (e.g. the language-neutral `geo_uid`, or a dimension
-  with no French name).
+  Language of labels and label-derived column names: `"en"` (default) or
+  `"fr"`. English is used wherever the file has no French.
 
 - depth:
 
-  If `TRUE` (default `FALSE`) add a `<col>_depth` integer column after
-  each data-dimension column giving that member's hierarchy depth (read
-  from the label indentation, the same measure carried by
-  [`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md)).
-  Opt-in, so the default output – and hence the Parquet written by
-  [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md)
-  – is unchanged.
+  Add a `<column>_depth` column after each data-dimension column: the
+  member's depth in the hierarchy its label indentation implies. Default
+  `FALSE`.
 
 - missing:
 
-  If `TRUE` (default `FALSE`) append the table's **missing** cells – the
-  ones the file marks as not available rather than zero – as rows with
-  `value = NA`, and add `symbol` and `status` columns giving the reason
-  the file states (`NA` on every cell that has a value, and on a missing
-  cell whose page carries only the bare absent mask). Requires
-  `read_ivt(path, missing = TRUE)`. This is the form to use when the
-  result will be completed to a full grid, since an absent row is
-  otherwise indistinguishable from a published zero;
-  [`ivt_tidy_missing()`](https://mountainmath.github.io/canivt/reference/ivt_tidy_missing.md)
-  returns the same cells on their own, which is what
-  [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md)
-  writes as a sidecar rather than doubling the exported table.
+  For a store-only table read with
+  `read_ivt(missing = TRUE, complete = FALSE)`: append its missing cells
+  as rows with `value = NA`, with `symbol` and `status` columns. The
+  published table already holds them. Default `FALSE`.
 
 ## Value
 
@@ -104,7 +86,7 @@ ivt_tidy(ivt)
 #> # ℹ 438 more rows
 ivt_tidy(ivt, dim_names = "label")
 #> # A tibble: 448 × 9
-#>    geo_label geo_name geo_uid        geo_level `Type of collective dwelling`    
+#>    geo_label geo_name geo_uid        geo_level Type of collective dwelling (16…¹
 #>    <chr>     <chr>    <chr>          <chr>     <chr>                            
 #>  1 Canada    Canada   2021A000011124 Country   Total - Type of collective dwell…
 #>  2 Canada    Canada   2021A000011124 Country   Total - Type of collective dwell…
@@ -117,7 +99,8 @@ ivt_tidy(ivt, dim_names = "label")
 #>  9 Canada    Canada   2021A000011124 Country   Residences for senior citizens   
 #> 10 Canada    Canada   2021A000011124 Country   Residences for senior citizens   
 #> # ℹ 438 more rows
+#> # ℹ abbreviated name: ¹​`Type of collective dwelling (16)`
 #> # ℹ 4 more variables:
-#> #   `Collective dwellings occupied by usual residents and population in collective dwellings` <chr>,
+#> #   `Collective dwellings occupied by usual residents and population in collective dwellings (2)` <chr>,
 #> #   value <dbl>, symbol <fct>, status <fct>
 ```

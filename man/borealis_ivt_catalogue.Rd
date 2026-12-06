@@ -26,7 +26,8 @@ deposited \code{.ivt} file: custom StatCan tabulations that complement the
 }
 \details{
 The search takes about 90 s, so the catalogue is cached as a Parquet file
-in the data cache (\link[=ivt_cache_dir]{ivt_cache_dir("data")}); \code{refresh = TRUE} rebuilds it. A live search needs the \code{dataverse} package and a
+in the data cache (\link[=ivt_cache_dir]{ivt_cache_dir("data")}); \code{refresh = TRUE} rebuilds it, and a cached catalogue a month or more old warns once
+per session. A live search needs the \code{dataverse} package and a
 \strong{Borealis API key}, from your Borealis account
 (\url{https://borealisdata.ca/dataverseuser.xhtml?selectTab=apiTokenTab}), in
 the environment variable \code{BOREALIS_DATAVERSE_KEY}. Reading the cache needs

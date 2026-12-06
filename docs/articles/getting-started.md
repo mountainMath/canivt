@@ -1,17 +1,14 @@
 # Getting started: reading an older census table
 
-This vignette walks through a typical use case: **look up a table in the
+This vignette walks through the typical use: **look up a table in the
 Statistics Canada catalogue, download and decode it, and work with the
 data**.
 
-This example uses an **old** table that is not available in any
-alternative format: the **1981 Census Profile for Canada, Provinces,
+The example is the **1981 Census Profile for Canada, Provinces,
 Territories, Census Divisions and Census Subdivisions**
-(`97-570-X1981004`). Modern census tables come with a tidy CSV and a Web
-Data Service API, and more recent vintages are also available in SDMX
-format, but the pre-2001 vintages are published **only** as *Beyond
-20/20* `.ivt` files — there is no CSV, no API, no easy-to-parse
-alternative. `canivt` decodes them straight from the bytes, so a 1981
+(`97-570-X1981004`). Modern census tables come with a CSV and an API,
+but the pre-2001 vintages are published **only** as *Beyond 20/20*
+`.ivt` files. `canivt` decodes them straight from their bytes, so a 1981
 profile becomes an ordinary data frame.
 
 ``` r
@@ -21,9 +18,9 @@ library(canivt)
 
 ## (Optional) set a cache
 
-`canivt` can cache downloaded `.ivt` files and the decoded Parquet so
-the second run is instant. Point it at a directory (e.g. in `.Renviron`
-via `CANIVT_IVT_CACHE` / `CANIVT_DATA_CACHE`, or per session):
+`canivt` can cache the downloaded `.ivt` files and the decoded Parquet,
+so a second run is instant. Set the directories in `.Renviron`
+(`CANIVT_IVT_CACHE`, `CANIVT_DATA_CACHE`) or per session:
 
 ``` r
 
@@ -33,28 +30,22 @@ options(
 )
 ```
 
-Without a cache everything still works; it just re-downloads each
-session. The IVT cache is not needed if the Parquet files are the
-primary target — omitting it reduces the storage footprint without
-impeding work with the cached Parquet files.
+Without a cache everything still works, and is downloaded again each
+session. The Parquet files are what you work with, so the data cache
+alone is enough.
 
 ## 1. Look up the table in the catalogue
 
 [`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md)
-scrapes the StatCan census datasets index into one tibble (one row per
-published table version), cached as Parquet after the first call. Each
-row carries the `catalogue` number, `census_year`, `title`, `topic` and
-the download URLs. The package ships with a cached version for
-convenience, but this can be replaced with an up-to-date scrape by
-passing the `refresh = TRUE` option.
-
-The index lives on `www12.statcan.gc.ca`, which answers plain requests
-with a Cloudflare browser check. A refresh, and any `Download.cfm`
-download, needs the
-[`safeconduct`](https://github.com/mountainMath/safeconduct) package
-installed; canivt then fetches through a real browser only when a plain
-request is refused. The shipped catalogue and the `www150` Beyond 20/20
-zips work without it.
+is the StatCan census datasets index as one tibble, one row per table,
+with its `catalogue` number, `census_year`, `title`, `topic` and
+download URLs. A snapshot ships with the package, so this needs no
+network. `refresh = TRUE` scrapes the current index and caches it; that
+takes a few minutes and, because the index sits behind a Cloudflare
+browser check, needs the
+[`safeconduct`](https://CRAN.R-project.org/package=safeconduct) package
+in an interactive session. Downloading a pre-2021 table needs
+`safeconduct` for the same reason.
 
 ``` r
 
@@ -80,8 +71,7 @@ catl |>
 #> 2 97-570-X1981005        1981 Census Profile for Canada, Provinces and Territor…
 ```
 
-If you already know the product id you can skip this step entirely and
-go straight to step 2.
+If you already know the catalogue number, skip this step.
 
 ## 2. Download and decode with `get_statcan_ivt()`
 
@@ -96,12 +86,18 @@ second call skips the download and decode.
 ds <- get_statcan_ivt("97-570-X1981004")
 ds
 #> FileSystemDataset with 1 Parquet file
-#> 8 columns
-#> geo_label: string
-#> geo_name: string
+#> 14 columns
+#> geo_id: int32
 #> geo_uid: string
+#> geo_name: string
+#> geo_label: string
+#> geo_type_abbr: string
+#> geo_label_unof: string
+#> dqf_code: string
 #> values: string
+#> values_id: int32
 #> profile: string
+#> profile_id: int32
 #> value: double
 #> symbol: dictionary<values=string, indices=int8>
 #> status: dictionary<values=string, indices=int8>
@@ -192,10 +188,10 @@ predominantly English.](getting-started_files/figure-html/plot-1.png)
 
 ## A note on cells that aren’t there
 
-An IVT stores only the cells that have a value: zeros are not written,
-and neither are suppressed or not-applicable cells. What you get back,
-though, is the **published table** — every coordinate of the grid,
-exactly the rows StatCan’s own CSV download carries:
+An IVT stores only its non-zero cells: zeros are not written, and
+neither are suppressed or not-applicable cells. What you get back is the
+**published table** — every coordinate of the grid, the rows StatCan’s
+own CSV download carries:
 
 ``` r
 
@@ -207,48 +203,27 @@ ivt_tidy(tab)
 #>         NA  x      Suppressed ...   # flagged, and why
 ```
 
-Three kinds of row, and the difference between the last two is the
-point: completing the grid yourself from a stored-values-only table
-would turn every suppressed cell into a `0`. The file does say which is
-which, in a status block after each page’s values, and that is what
-separates them here. Each flagged cell carries `symbol` and `status`
-**in the file’s own words** — the legend the table declares in its own
-header, so `x` means whatever this table says `x` means.
-`attr(ivt_tidy(tab), "legend")` is that legend.
+The last two kinds of row are the point: filling the grid yourself from
+the stored values would turn every suppressed cell into a `0`. The file
+says which is which, and `symbol` and `status` are **the file’s own
+words**: each table declares its own legend, so `x` means what this
+table says it means.
 
-`read_ivt(complete = FALSE)` gives you the raw store instead — smaller
-and faster, but then absence is ambiguous again, so pair it with
-`missing = TRUE` and
+`read_ivt(complete = FALSE)` returns only the stored cells — smaller and
+faster, but absence is ambiguous again; add `missing = TRUE` and use
 [`ivt_missing()`](https://mountainmath.github.io/canivt/reference/ivt_missing.md)
-if you plan to fill the grid in. See
+if you plan to fill the grid.
 [`?read_ivt`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-for the caveats: a page whose status block cannot be read has its
-absences published as zeros and warns rather than staying silent.
+has the details.
 
-## Recap
+## Other tables
 
-``` r
-
-library(canivt); library(dplyr); library(ggplot2)
-
-statcan_ivt_catalogue() |>                       # 1. find the table
-  filter(census_year == 1981, grepl("Profile", title))
-
-ds  <- get_statcan_ivt("97-570-X1981004")        # 2. download + decode + cache
-res <- ds |> filter(...) |> collect()            # 3. query the slice you want
-ggplot(res, ...) + geom_col()                    # 4. graph
-```
-
-The same four steps work for **any** table in the catalogue — 1981
-profiles, 2021 dissemination-area crosstabs, commuting-flow tables —
-because
-[`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-(which
-[`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
-calls) decodes every vintage through one path. For the full public API
-see
-[`?read_ivt`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-and
-[`?get_statcan_ivt`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md);
-for the binary format itself see
-[`vignette("ivt-format")`](https://mountainmath.github.io/canivt/articles/ivt-format.md).
+The same steps work for any table in the catalogue — 1981 profiles, 2021
+dissemination-area crosstabs, commuting-flow tables — because every
+vintage is decoded through one path. See
+[`vignette("borealis")`](https://mountainmath.github.io/canivt/articles/borealis.md)
+for custom tabulations,
+[`vignette("custom-files")`](https://mountainmath.github.io/canivt/articles/custom-files.md)
+for files you already have, and
+[`vignette("ivt-format")`](https://mountainmath.github.io/canivt/articles/ivt-format.md)
+for the format itself.

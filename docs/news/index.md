@@ -1,5 +1,396 @@
 # Changelog
 
+## canivt 0.6.0
+
+The reader now follows what each file declares about itself – its page
+directory, its dimensions’ members, labels, notes, groups and languages,
+and its geography – and the content scans and recoveries that used to
+stand in for those declarations are removed. Every table in the
+194-table corpus decodes, 193 of them with no fallback at all. Stored
+cell values are unchanged throughout; what changed is metadata, the
+Parquet layout and three arguments.
+
+### Breaking changes
+
+- **`geo_attributes` is removed** from
+  [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
+  and
+  [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md).
+  Every table carries its full geography attribute set on the default
+  path.
+- **Reader options are an argument:
+  [`ivt_options()`](https://mountainmath.github.io/canivt/reference/ivt_options.md).**
+  [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md),
+  [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md)
+  /
+  [`ivt_write_csv()`](https://mountainmath.github.io/canivt/reference/ivt_write_csv.md)
+  (given a file path) and
+  [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
+  take `options = ivt_options(...)`, one object bundling `quieted_bit`,
+  `max_cells`, `chunk_cells` and `strict`. The session options
+  `canivt.max_cells`, `canivt.chunk_cells` and `canivt.strict` still
+  work as the defaults
+  [`ivt_options()`](https://mountainmath.github.io/canivt/reference/ivt_options.md)
+  starts from; `canivt.quieted_bit` is not a session option.
+- **One Parquet file holds the whole table** (below). The
+  `_members.parquet` sidecar is no longer written by default
+  (`members = TRUE` still writes one), and the `_missing.parquet`
+  sidecar only for a store-only table (`complete = FALSE`).
+- **A dimension is geography only where the file declares it** (below):
+  28 tables that used to get a `geo` column from their first dimension
+  now report that dimension as an ordinary data dimension under its own
+  name.
+- **A dimension’s members are the slots its `Code` column marks live.**
+  The 2006-era Business Register tables’ NAICS axis has 104 members, not
+  1,366 (the rest were codebook rows with no cells), `CDCSDNAIC3dec2006`
+  has 5,914 geographies, not 5,927, and `CACMA3-2`’s industry dimension
+  322 members.
+- Warning classes that no longer exist, because the read they reported
+  is gone: `canivt_chunked_count`, `canivt_underdeclared_count`,
+  `canivt_zero_count`, `canivt_container_count`, `canivt_deleted_slot`,
+  `canivt_declared_count`, `canivt_suba`, `canivt_suba_labels`,
+  `canivt_geo_by_name`, `canivt_geo_datadim`, `canivt_geo_bare_codes`,
+  `canivt_geo_unparsed`, `canivt_geo_count`.
+
+### Parquet output
+
+- **A single file, with its metadata inside.**
+  [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md)
+  and
+  [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
+  write the data plus the table’s metadata as plain JSON in the file’s
+  key-value metadata (keys `canivt`, `canivt_dimensions`,
+  `canivt_footnotes`, `canivt_geography`), which any Parquet reader
+  exposes.
+  [`ivt_parquet_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md)
+  reads it back: the canivt version and a layout number, **where the
+  `.ivt` came from** (the catalogue entry or URL, and the file’s own
+  name, size and MD5 – never a local directory), the titles, every
+  dimension’s members in both languages with descriptions, attributes
+  and declared groups, the footnotes and the cell-status legend. The
+  published table already holds its flagged cells as rows, and
+  [`ivt_missing()`](https://mountainmath.github.io/canivt/reference/ivt_missing.md)
+  reads them from there. The file also carries the conventional footer
+  entries of the r2parquet package, so
+  [`r2parquet::parquet_metadata()`](https://mountainmath.github.io/r2parquet/reference/parquet_metadata.html)
+  and `collect_parquet()` describe and label it. Files and caches
+  written by older versions still read;
+  [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
+  re-decodes a cached Parquet in the old layout the next time it is
+  asked for.
+- **Member ids and the geography’s attributes are columns.** Each data
+  dimension is a label column plus an integer `<column>_id` (StatCan’s
+  member id); the geography is `geo_id` plus one column per attribute
+  the file declares.
+  [`ivt_coordinate()`](https://mountainmath.github.io/canivt/reference/ivt_coordinate.md)
+  joins the ids into StatCan’s `COORDINATE` on request. What a column
+  that stays determines is stored once in the metadata instead of on
+  every row (quality notes by `dqf_code`, area types by `geo_level` +
+  `geo_type_abbr`, the other language’s names only where they differ);
+  every such rule is checked on the table’s own values, and a column
+  they do not determine stays a column.
+  [`ivt_parquet_geography()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_geography.md)
+  returns the complete geography table.
+- **zstd compression by default** (`compression = "snappy"` restores
+  arrow’s default): 20–36 % smaller on tables of 1 M to 76 M rows, at no
+  measured cost in write or read time.
+- **Member labels are unique within their dimension**, in
+  [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md),
+  `ivt_members()$level`,
+  [`collect_ivt()`](https://mountainmath.github.io/canivt/reference/collect_ivt.md)
+  factor levels and the Parquet / CSV output. A name shared by several
+  members (`"0 to 4 years"` under both sexes; 10,953 members on 42
+  corpus tables) used to select all of them in a filter and collapse
+  into one factor level. It is now qualified by its ancestors
+  (`"Male > 0 to 4 years"`) and, where that still does not tell two
+  members apart, by its member id. Labels that were unique are
+  unchanged, the label as declared stays in `ivt_members()$label`, and
+  geography names are not altered.
+
+### Looking at a file
+
+- **[`ivt_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md)
+  prints as a summary**: titles, the reference period, the size of the
+  published grid, one row per dimension with its first members, and the
+  geography’s levels and columns – a quick look at what a file holds
+  before converting it, with no cell decoded.
+  [`ivt_parquet_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md)
+  prints the same way. Both results are still ordinary lists.
+
+### Downloads
+
+- **Every download fails gracefully and says why.** The Borealis
+  functions stopped with an error where their StatCan counterparts warn;
+  a file that cannot be fetched or a search that cannot reach the server
+  is now a warning and an invisible `NULL` everywhere. A download the
+  server refuses (a Borealis guestbook, a restricted file, a rejected
+  API key) carries the server’s HTTP status and message instead of
+  “check your internet connection”, and a page that needs a browser
+  where no Chrome or Chromium is installed says so, with what to
+  install. canivt now imports `curl`.
+- **A download into a folder you name no longer returns another table’s
+  file.**
+  [`ivt_download()`](https://mountainmath.github.io/canivt/reference/ivt_download.md),
+  [`statcan_ivt_download()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_download.md)
+  and
+  [`borealis_ivt_download()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_download.md)
+  reused *any* `.ivt` already in `dest_dir`; in a shared folder
+  ([`tempdir()`](https://rdrr.io/r/base/tempfile.html), say) that was
+  whichever table got there first. They now reuse only the file of the
+  table asked for. The package’s own per-table cache folders behave as
+  before.
+- canivt runs on R 4.2 and 4.3 as declared: it used base R’s `%||%`,
+  which exists only from R 4.4.
+
+### Geography
+
+- **Geography is read from the geography dimension’s field dictionary**,
+  the same column store every other dimension uses. The dictionary names
+  each attribute column and the `Code` column says which record belongs
+  to which member; one reader serves every geography-bearing table and
+  the chain of lineage-specific readers is gone. A dictionary that does
+  not parse yields no geography and a `canivt_geo_dict_declined` warning
+  – there is no second reader.
+- **A dimension is geography only where the file declares it**: its
+  field dictionary names a geography-only column (identifier, level,
+  geocode, quality flag, non-response rate), or its combined labels
+  reproduce the member’s declared `Code`. The role no longer falls to a
+  dimension with a geographic-looking name, nor silently to dimension 1.
+  On the 28 tables this affects the regional dimension keeps its own
+  column name in `cells`, its members are in `metadata$dimensions`, and
+  `metadata$geographies` is empty – including the three Census of
+  Agriculture tables, whose `"Canada [000000000]"` labels are reported
+  verbatim. Two `02`-generation tables that do declare a geocode column
+  (EDDTAB16, EMPLOY1) gain a geography.
+- **[`ivt_parse_geo_label()`](https://mountainmath.github.io/canivt/reference/ivt_parse_geo_label.md)**
+  splits a combined region label into name, code, type, quality flag and
+  non-response rate for the four shapes StatCan’s files use. It is for
+  tables that declare no geography; it is text matching, checked against
+  nothing in the file, and `matched` says where a pattern applied.
+- **Every declared geography column is surfaced, on the default path.**
+  The large DGUID tables carry names, level, type, geocodes, `dqf_code`,
+  `dqf_note` (with `dqf_note_truncated`) and `tnr_short_form` without
+  being asked. The French copy of an attribute is `<column>_fr`, the
+  2021 long-form non-response rate is `tnr_long_form`, the file’s
+  “unofficial language” label is `geo_label_unof`, and a column the
+  reader has no name for is passed through verbatim as
+  `geo_<slug of its field name>`. Only a value-for-value duplicate of a
+  surfaced column is left out.
+- **A declared column wins over a token parsed from a label**, and a
+  code read out of a display label is checked against the member’s
+  declared identifier (a code no column declares raises
+  `canivt_geo_label_code`). This corrects geography on ten tables –
+  swapped name and identifier, quality flags reported as `geo_uid`,
+  `(Part)` read as a code – and custom extracts’ labels are cut at their
+  declared quality flag, so `CRO0166131_CT1_1`’s geography is
+  `"Vancouver CMA 933"` as written.
+
+### Dimensions and members
+
+- **Counts, slots and labels come from each dimension’s own
+  declaration**: the `Code` column of its field dictionary (or its time
+  table) declares the members and their slot positions, and labels are
+  read at each member’s slot from the column the file names for each
+  language. Member codes of 13 characters and group pointers above 255
+  are read. A dimension whose directory declares no labels is reported
+  without them (`canivt_labels_undeclared`; no corpus dimension).
+- **Declared member groups.** Where a table states which members a
+  member is made of, `metadata$dimensions[[k]]$groups` carries it
+  (`member_id`, `child_id`, `kind`), geography included, and
+  [`ivt_write_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_write_metadata.md)
+  writes `dimension_groups.csv` (99 dimensions in 42 corpus tables).
+  Unlike the indentation-derived `parent_id`, a member can belong to
+  several groups.
+- **Decimals, rank and other attribute columns.** The dictionary’s
+  numeric columns are read: `_Decimals` becomes a member’s `decimals`
+  and, where the geography axis carries one value or the table record
+  states one, the table’s `metadata$decimals`; `_Sort` and `Order`
+  become `sort` / `order` (`geo_sort` / `geo_order`). A data dimension’s
+  other text columns – a classification code, a unit of measure, a
+  CANSIM id – are passed through as
+  `metadata$dimensions[[k]]$attributes` and `attr_<field name>` in
+  [`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md).
+  Values are never rounded or reordered by any of these.
+- **Label corrections.** `EMPLOY1` returned French labels as `members`;
+  `accs` had its fiscal-year dimension’s English and French swapped;
+  `00060221` returned English labels as `members_fr`;
+  `EO2654_2011_Van`’s first dimension gains its 1,245 labels; five
+  provincial Business Patterns tables gain French labels.
+
+### Titles, notes and table-level metadata
+
+- **Titles, identity and table footnotes are read through the file’s
+  language table**, not by assuming “first title block English, second
+  French” or scoring text for French. `title_fr` is `NA` on three
+  single-language custom extracts (the block the file assigns to no
+  language is in the new `metadata$title_undeclared`), two extracts gain
+  their `title_en` / `universe`, and one title is corrected. The
+  data-quality-flag legend pairs its English and French text through its
+  own index.
+- **`product_id`, titles and footnotes no longer come from released
+  blocks.** The header’s first table is the writer’s free list and is
+  not read any more. `metadata$product_id` is `NA` on 13 tables that
+  state none (it was text from a released block), three titles are
+  corrected, and four tables now report footnotes that were looked for
+  in the wrong place.
+- **Member notes and descriptions are read from the dimension’s note
+  columns**, which state per member which text is whose. On 50 corpus
+  tables: 601 footnotes reported with `scope = "dimension"` are member
+  notes with their `member_id`, 454 dropped per-member descriptions
+  appear in `description` / `description_fr`, and notes on three custom
+  extracts move to the member they describe. A note whose language the
+  file does not declare has `language = NA`. Unparsable note columns
+  raise `canivt_notes_declined`.
+- **`metadata$reference_period`, `metadata$view` and
+  `metadata$table_record`.** A time-series table’s span (`first`,
+  `last`, `periods_per_year`) is read from its table record and agrees
+  with the time dimension’s own first and last date on all 19 tables
+  that have one. `view` is the layout the table was saved in, one row
+  per dimension with its `placement` and `order`. `table_record` is the
+  32-byte record verbatim, keyed by byte offset.
+  [`ivt_write_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_write_metadata.md)
+  writes `view.csv` and `table_record.csv`, and the reference period
+  into `table_info.csv`.
+
+### Cell status
+
+- **The NaN-shaped mask word is judged from the file’s own values.**
+  Some files overwrite one cell-status bit in every 8-byte mask word
+  that is NaN-shaped as a double; a cell holding a value at that bit
+  shows whether a file does. `canivt_status_nan_quieted` fires only for
+  a table that shows the overwrite or has no value to check against, and
+  says how many absent cells read as zero unverified (it fired on 47
+  tables before). `ivt_options(quieted_bit = "missing")` reports those
+  cells as missing instead. `x$cell_status` gains `nan_forced`,
+  `nan_verified`, `nan_open` and `nan_reassigned`.
+- **The “second tail block” is identified, and no longer warns.** Tail
+  words past the absent mask (11 tables) are an older 16-bit copy of
+  part of that mask; they are checked against it and counted as
+  `cell_status$stale_words`. `canivt_status_extra_block` fires only for
+  a word that fails the check (none in the corpus).
+
+### Removed recovery code
+
+- **The container is read as declared**: the page directory and its
+  entry count from the header slot table, and every nesting level’s
+  padding from the dimension record – no pointer unwrapping, anchor
+  validation or marker scan. The provincial Business Patterns tables
+  (1997–98) decode on the ordinary path, and their dedicated reader is
+  gone.
+- **About 3,700 lines of fallback are deleted**, none of which supplied
+  a value on any corpus table: the descriptor byte walk and its rebuild
+  from the header slot table, the by-name count oracle, the chunk-run,
+  allocation and page-directory count recoveries, the deleted-slot
+  margin, the whole-file label and footnote scans. A file with no
+  dimension records and no `02`-generation codebook is refused rather
+  than guessed at.
+- A valid page-directory entry that does not land on a decodable page is
+  always counted in `canivt_skipped_pages`.
+
+### Packaging
+
+- The development notes (`inst/notes/`: byte-format spec, marker
+  catalog, code map, decode history) are no longer installed with the
+  package. They stay in the repository, and the file-format vignette
+  links to them.
+
+## canivt 0.5.3
+
+- **Full dimension names on the 2021-era tables.** The writer cuts every
+  dimension record name at 15 characters (`"Statistiques (3"`,
+  `"Population and"`); the table’s own `Variable List:` /
+  `Liste de variables :` lines state them whole. Each entry is tied to
+  its dimension by the record’s member count and the writer’s own cut,
+  and adopted only when the whole list pairs one-to-one (else a
+  `canivt_vl_names` fallback warning). On the 51 corpus tables that
+  carry a list, `metadata$dimension_names` and `dimension_names_fr` now
+  hold the full names **with their member-count suffix**, as StatCan’s
+  CSV column names do (`"Statistics (3C)"`, `"Gender (3)"`; English
+  names used to be count-stripped). French names from the list replace
+  the `Total - <name>` member’s wording (98-10-0644: `"Âge"` is now
+  `"Âge et la première langue officielle parlée (10)"`), and
+  `"Percent, Census year"` is read as the two dimensions it is.
+  `ivt_tidy(dim_names = "label")` column names change accordingly. No
+  member, count or cell changes.
+
+- **The master directory is read in full**
+  ([\#9](https://github.com/mountainMath/canivt/issues/9)). Header
+  `@544` points at a fixed table of 16 entry slots whose entries are
+  `[used][allocated]`; the old reader stopped at the first block written
+  short of its allocation, which cut the directory off on 77 of the 192
+  corpus tables. Those tables gain the title blocks, dimension records
+  and French blobs the cut-off hid: 17 table titles that read `NA` are
+  filled (every corpus table now has one), dimension types and five
+  tables’ dimension names are corrected, and four tables lose a
+  descriptor or footnote fallback warning. No member, count or cell
+  changes.
+
+- **French dimension names are read from their records**, not as text. A
+  dimension’s name block is two 86-byte zero-suppressed records, English
+  then French; read as text it produced names such as `"SEXods"` and
+  `"erPériodes"`. `metadata$dimension_names_fr` gains or corrects names
+  on 128 tables (`"Profil des régi"` is now
+  `"Profil des régions métropolitaines de recensement"`).
+
+- **A catalogue snapshot ships with the package and is the default**
+  ([\#1](https://github.com/mountainMath/canivt/issues/1)).
+  [`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md)
+  and the catalogue-number lookup in
+  [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
+  use the bundled snapshot (3,016 products, scraped 2026-12-02) until
+  you call `statcan_ivt_catalogue(refresh = TRUE)`, so a first session
+  scrapes nothing. A catalogue a month or more old – the snapshot, a
+  cached scrape or the cached Borealis catalogue – warns once per
+  session (`canivt_catalogue_stale`) with the number of days it is out
+  of date, the call that refreshes it and what a refresh takes: 3-4
+  minutes and `safeconduct` in an interactive session for StatCan, about
+  90 seconds and the API key for Borealis. A lookup that finds nothing
+  says the same, and a refresh that fails keeps the catalogue you had
+  (`canivt_catalogue_not_refreshed`). `dev/bundle-catalogue.R` refreshes
+  the snapshot.
+
+- **`safeconduct` 0.1.1 is on CRAN and is now the Suggests floor**;
+  install it with `install.packages("safeconduct")`. When
+  `Download.cfm?PID=` answers with the datasets index instead of the
+  file, the error now says so: StatCan has turned that redirect on for
+  every client, a real browser included, more than once (2026-11-01, and
+  again on 2026-12-02), so the fix is to try again later rather than to
+  check the connection.
+
+- **A www12 file that every headless browser is refused falls back to an
+  escorted download**
+  ([`safeconduct::fetch()`](https://mountainmath.github.io/safeconduct/reference/fetch.html),
+  which passes the check at the file’s own URL and may open a browser
+  window wanting one click), bounded at 10 minutes and refused if it
+  lands on a page
+  ([\#4](https://github.com/mountainMath/canivt/issues/4)). When that is
+  refused too, the error says the server’s browser check refused the
+  file – not “check your internet connection” – and gives the URL to
+  download by hand and the exact path in the ivt cache where
+  [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
+  /
+  [`statcan_ivt_download()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_download.md)
+  pick the `.ivt` up, with how to make that cache outlast the session.
+
+- **The 1986 enumeration-area profiles carry `geo_uid`**
+  ([\#5](https://github.com/mountainMath/canivt/issues/5)). Their
+  geography declares its own fields (`Geography desc.` \|
+  `Geography code` \| `_Sort`), and the 8-digit EA identifier is now
+  read as the declared code rather than as a French name:
+  `ea_profile_1986_2A` / `2B` give 44,042 unique `geo_uid`, none `NA`,
+  matching the 1986 GAF. Their descriptor is found through the master
+  directory instead of a signature scan, so a read no longer raises 18
+  `canivt_descriptor_reloc` warnings.
+
+- **14 more tables are verified in the corpus ledgers** (178 -\> 192
+  rows), with no decoder change beyond the above: the two 1986 EA
+  profiles, the 1981 EA profile 2B, and 1004521, 93-337-X, 93-338-X,
+  94-581-XCB2006004 / 007, 95F0168X, 95F0171X, 95F0182XDB,
+  95F0495XCB2001004, 98F0173X and 98F0174X. Rows 418-422 of the 1981 EA
+  profile 2B are wrong in StatCan’s source file past EA 4,096
+  ([\#6](https://github.com/mountainMath/canivt/issues/6)); they decode
+  as written.
+
 ## canivt 0.5.2
 
 - **The dimension descriptor and the table title are read as records,

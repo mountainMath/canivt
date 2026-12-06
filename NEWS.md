@@ -276,14 +276,19 @@ throughout; what changed is metadata, the Parquet layout and three arguments.
   128 tables (`"Profil des régi"` is now `"Profil des régions
   métropolitaines de recensement"`).
 
-* **A catalogue snapshot ships with the package** (#1). When there is no cached
-  catalogue and the live index cannot be scraped -- no connection, StatCan's
-  browser check refusing a client without `safeconduct`, or `rvest` / `xml2`
-  not installed -- `statcan_ivt_catalogue()` and the catalogue-number lookup in
-  `get_statcan_ivt()` fall back to the bundled snapshot (3,016 products, scraped
-  2026-12-02) with a `canivt_bundled_catalogue` warning naming its date, instead
-  of returning `NULL`. The snapshot is never written to the cache, so the next
-  session tries the live index again. `dev/bundle-catalogue.R` refreshes it.
+* **A catalogue snapshot ships with the package and is the default** (#1).
+  `statcan_ivt_catalogue()` and the catalogue-number lookup in
+  `get_statcan_ivt()` use the bundled snapshot (3,016 products, scraped
+  2026-12-02) until you call `statcan_ivt_catalogue(refresh = TRUE)`, so a
+  first session scrapes nothing. A catalogue a month or more old -- the
+  snapshot, a cached scrape or the cached Borealis catalogue -- warns once per
+  session (`canivt_catalogue_stale`) with the number of days it is out of
+  date, the call that refreshes it and what a refresh takes: 3-4 minutes and
+  `safeconduct` in an interactive session for StatCan, about 90 seconds and
+  the API key for Borealis. A lookup that finds nothing says the same, and a
+  refresh that fails keeps the catalogue you had
+  (`canivt_catalogue_not_refreshed`). `dev/bundle-catalogue.R` refreshes the
+  snapshot.
 
 * **`safeconduct` 0.1.1 is on CRAN and is now the Suggests floor**; install it
   with `install.packages("safeconduct")`. When `Download.cfm?PID=` answers with

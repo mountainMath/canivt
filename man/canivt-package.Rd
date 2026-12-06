@@ -8,7 +8,7 @@
 \description{
 \if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
 
-Downloads and parses Statistics Canada 'Beyond 20/20' '.ivt' tables into tidy data frames, 'Parquet' or 'CSV' files, and extracts the table metadata that is not part of the cells: dimension members, geographic identifiers and footnotes. Statistics Canada publishes these tables under its Open Licence (\url{https://www.statcan.gc.ca/en/reference/licence}); a small sample table is bundled for examples and tests.
+Parses Statistics Canada 'Beyond 20/20' '.ivt' tables into tidy data frames, 'Parquet' or 'CSV' files, and extracts the table metadata that is not part of the cells: dimension members, geographic identifiers and footnotes. Statistics Canada publishes these tables under its Open Licence (\url{https://www.statcan.gc.ca/en/reference/licence}), the package facilitates data discovery and download.
 }
 \seealso{
 Useful links:

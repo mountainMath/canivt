@@ -1,13 +1,8 @@
 # List the canivt cache contents
 
-Lists the raw `.ivt` inputs (in the ivt cache) and the parsed data
-Parquets (in the data cache), one row per file, enriched with catalogue
-metadata (matched product number, title, census year, topic) when the
-file's cache key matches a product in the
-[`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md).
-The member sidecars (`_members.parquet`), the cell-status sidecars
-(`_missing.parquet`) and the catalogue cache itself are infrastructure
-and are not listed.
+One row per cached `.ivt` (ivt cache) and data Parquet (data cache),
+with its catalogue entry where the cache key matches one. Sidecar files
+and the cached catalogue are not listed.
 
 ## Usage
 
@@ -19,21 +14,17 @@ list_ivt_cache(catalogue = NULL)
 
 - catalogue:
 
-  A catalogue tibble (from
-  [`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md))
-  used to enrich the listing. `NULL` (default) reads the **cached**
-  catalogue if one exists and skips enrichment otherwise – it never
-  triggers a scrape, so this function works offline.
+  A catalogue tibble from
+  [`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md).
+  `NULL` (default) uses the cached catalogue if there is one and never
+  scrapes, so this works offline.
 
 ## Value
 
-A tibble with one row per cached file: `kind` (`"ivt"` or `"parquet"`),
-`key` (the cache key – the catalogue number for downloaded tables, the
-folder/file name otherwise), `language` (`"en"`/`"fr"` for a
-language-marked Parquet, `NA` for `.ivt` files and old unmarked
-Parquets), `path`, `bytes`, `modified`, and the catalogue columns
-`catalogue`, `title`, `census_year`, `topic` (`NA` when the key matches
-no product).
+A tibble: `kind` (`"ivt"` or `"parquet"`), `key` (the cache key),
+`language` (of a Parquet; `NA` otherwise), `path`, `bytes`, `modified`,
+and the matched `catalogue`, `title`, `census_year`, `topic` (`NA` when
+the key matches no product).
 
 ## See also
 
@@ -45,7 +36,7 @@ no product).
 ``` r
 # Lists whatever is in the configured cache directories (empty when unset):
 list_ivt_cache()
-#> # A tibble: 216 × 10
+#> # A tibble: 224 × 10
 #>    kind    key               language catalogue   title census_year topic  bytes
 #>    <chr>   <chr>             <chr>    <chr>       <chr>       <int> <chr>  <dbl>
 #>  1 ivt     1003011           NA       1003011     E910…        1991 Age,… 2.67e7
@@ -55,9 +46,9 @@ list_ivt_cache()
 #>  5 ivt     1006454           NA       1006454     N910…        1991 Labo… 8.36e7
 #>  6 ivt     93-337-X          NA       93-337-X    Prof…        1991 Prof… 2.45e5
 #>  7 ivt     93-338-X          NA       93-338-X    Prof…        1991 Prof… 7.15e5
-#>  8 ivt     94-581-XCB2006007 NA       94-581-XCB… Prof…        2006 Inco… 4.38e6
-#>  9 parquet 94-581-XCB2006007 en       94-581-XCB… Prof…        2006 Inco… 1.76e6
-#> 10 ivt     94F0009XDB96078   NA       94F0009XDB… Cens…        1996 Sour… 1.17e5
-#> # ℹ 206 more rows
+#>  8 ivt     94-581-XCB2006004 NA       94-581-XCB… Prof…        2006 Inco… 2.74e6
+#>  9 parquet 94-581-XCB2006004 en       94-581-XCB… Prof…        2006 Inco… 7.33e5
+#> 10 ivt     94-581-XCB2006007 NA       94-581-XCB… Prof…        2006 Inco… 4.38e6
+#> # ℹ 214 more rows
 #> # ℹ 2 more variables: modified <dttm>, path <chr>
 ```

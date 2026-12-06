@@ -9,6 +9,12 @@ geographic identifiers (names + DGUIDs) and footnotes.
 
 ``` r
 ivt_metadata(path)
+
+# S3 method for class 'ivt_metadata'
+format(x, width = getOption("width"), max_members = 4L, ...)
+
+# S3 method for class 'ivt_metadata'
+print(x, ...)
 ```
 
 ## Arguments
@@ -17,22 +23,81 @@ ivt_metadata(path)
 
   Path to an `.ivt` file.
 
+- x:
+
+  The metadata list `ivt_metadata()` returned.
+
+- width:
+
+  Width of the printed lines; longer rows are cut to it.
+
+- max_members:
+
+  How many of a dimension's first members to list.
+
+- ...:
+
+  Passed from [`print()`](https://rdrr.io/r/base/print.html) to
+  [`format()`](https://rdrr.io/r/base/format.html); otherwise unused.
+
 ## Value
 
 A list of metadata (see
 [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)).
+It prints as a summary – titles, the size of the published grid, one row
+per dimension with its first members, the geography's levels and columns
+– a cheap way to see what a file holds before converting it; it is
+otherwise an ordinary list.
+
+[`format()`](https://rdrr.io/r/base/format.html) returns the printed
+lines as a character vector,
+[`print()`](https://rdrr.io/r/base/print.html) its argument, invisibly.
 
 ## Examples
 
 ``` r
 path <- system.file("extdata", "98100044.ivt", package = "canivt")
 meta <- ivt_metadata(path)
+meta
+#> <IVT metadata: 98100044>
+#> title       Type of collective dwelling and collective dwellings occupied by
+#>             usual residents and population in collective dwellings: Canada,
+#>             provinces and territories
+#> title (fr)  Type de logement collectif et logements collectifs occupés par des
+#>             résidents habituels et population dans les logements collectifs :
+#>             Canada, provinces et territoires
+#> universe    Persons in collective dwellings and collective dwellings occupied
+#>             by usual residents, 2021 Census — 100% data
+#> decimals    0
+#> grid        14 x 16 x 2 = 448 cells in the published table
+#> 
+#> dimensions (3), in `$dimensions`
+#>      members             name
+#>   1  14       geography  Geography
+#>   2  16                  Type of collective dwelling (16) / Type de logement ...
+#>   3  2                   Collective dwellings occupied by usual residents and...
+#> 
+#> first members
+#>   2  Total - Type of collective dwelling; Health care and related facilities;...
+#>   3  Collective dwellings occupied by usual residents; Population in collecti...
+#> 
+#> geography, in `$geographies`: 14 members: Country (1), Province or territory
+#>   (13)
+#>   columns  geo_label, geo_name, geo_uid, geo_label_fr, geo_name_fr, geo_level...
+#> 
+#> also: `$footnotes` (10); `$dqf_legend` (7); `$view`; `$dimensions[[k]]$members`
 meta$dimensions
 #> [[1]]
 #> [[1]]$name
 #> [1] "Geography"
 #> 
 #> [[1]]$name_fr
+#> [1] NA
+#> 
+#> [[1]]$text
+#> [1] NA
+#> 
+#> [[1]]$text_fr
 #> [1] NA
 #> 
 #> [[1]]$count
@@ -59,13 +124,25 @@ meta$dimensions
 #> [[1]]$description_fr
 #> NULL
 #> 
+#> [[1]]$attributes
+#> NULL
+#> 
+#> [[1]]$groups
+#> NULL
+#> 
 #> 
 #> [[2]]
 #> [[2]]$name
-#> [1] "Type of collective dwelling"
+#> [1] "Type of collective dwelling (16)"
 #> 
 #> [[2]]$name_fr
-#> [1] "Type de logement collectif"
+#> [1] "Type de logement collectif (16)"
+#> 
+#> [[2]]$text
+#> [1] NA
+#> 
+#> [[2]]$text_fr
+#> [1] NA
 #> 
 #> [[2]]$count
 #> [1] 16
@@ -121,13 +198,34 @@ meta$dimensions
 #> [[2]]$description_fr
 #> NULL
 #> 
+#> [[2]]$decimals
+#> NULL
+#> 
+#> [[2]]$sort
+#> NULL
+#> 
+#> [[2]]$order
+#> NULL
+#> 
+#> [[2]]$attributes
+#> NULL
+#> 
+#> [[2]]$groups
+#> NULL
+#> 
 #> 
 #> [[3]]
 #> [[3]]$name
-#> [1] "Collective dwellings occupied by usual residents and population in collective dwellings"
+#> [1] "Collective dwellings occupied by usual residents and population in collective dwellings (2)"
 #> 
 #> [[3]]$name_fr
-#> [1] "Logements colle"
+#> [1] "Logements collectifs occupés par des résidents habituels et population dans les logements collectifs (2)"
+#> 
+#> [[3]]$text
+#> [1] NA
+#> 
+#> [[3]]$text_fr
+#> [1] NA
 #> 
 #> [[3]]$count
 #> [1] 2
@@ -153,6 +251,21 @@ meta$dimensions
 #> NULL
 #> 
 #> [[3]]$description_fr
+#> NULL
+#> 
+#> [[3]]$decimals
+#> NULL
+#> 
+#> [[3]]$sort
+#> NULL
+#> 
+#> [[3]]$order
+#> NULL
+#> 
+#> [[3]]$attributes
+#> NULL
+#> 
+#> [[3]]$groups
 #> NULL
 #> 
 #> 

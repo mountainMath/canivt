@@ -1,12 +1,10 @@
-# Get the cell-status (missing-cell) table
+# Get the missing cells of a table
 
-The one accessor for "which of the cells this table does not carry are
-missing rather than zero, and why", whichever form the table is in: an
-`ivt` object from [read_ivt(missing =
-TRUE)](https://mountainmath.github.io/canivt/reference/read_ivt.md), a
-Parquet path, or the Arrow connection
-[`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
-returns.
+The cells the file marks as missing rather than zero, with the reason it
+states (`symbol` / `status`; `NA` where it states none), from whichever
+form the table is in. On the published table these are its
+`is.na(value)` rows; for a store-only table (`complete = FALSE`) they
+are the only thing that separates a suppressed cell from a zero.
 
 ## Usage
 
@@ -18,29 +16,16 @@ ivt_missing(x)
 
 - x:
 
-  An `ivt` object, a `.parquet` path, or an Arrow dataset / dplyr query
-  from
+  An `ivt` object from `read_ivt(missing = TRUE)`, a `.parquet` path, or
+  the Arrow connection from
   [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md).
 
 ## Value
 
-For an `ivt`, the `missing` tibble (member-id coordinates); for a
-Parquet source, a lazy
-[`arrow::open_dataset()`](https://arrow.apache.org/docs/r/reference/open_dataset.html)
-connection to the `_missing.parquet` sidecar with the same labelled
-coordinates as the data. `NULL` when the table carries none – i.e. it
-was decoded without `missing = TRUE`.
-
-## Details
-
-Every row is a cell the file marks as **not** a zero, with the reason
-the file states (`symbol` / `status`), or `NA` where the page carries
-only the bare absent mask. On the published table
-([`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)'s
-default `complete = TRUE`) these are simply its `is.na(value)` rows, so
-this is a convenience view; under `complete = FALSE` it is the only
-thing separating a suppressed cell from a published zero, since neither
-is stored.
+For an `ivt`, its `missing` tibble (member-id coordinates). For a
+Parquet, a lazy Arrow query with the coordinates of the data: the rows
+without a value, or a store-only table's `_missing.parquet` sidecar.
+`NULL` where there is neither.
 
 ## See also
 

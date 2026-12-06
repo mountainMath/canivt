@@ -4,8 +4,7 @@
 metadata-harvest sweeps flagged 20-odd tables; all are onboarded or ledgered as
 deliberately UNSUPPORTED. What survives here is the **repeatable recipe** for the
 next sweep. Per-table narratives live in [`decode-history.md`](decode-history.md);
-current status in [`coverage.md`](coverage.md); refusals in
-[`unsupported-formats.md`](unsupported-formats.md).
+current status in [`coverage.md`](coverage.md).
 
 **Sampling log — [`sampled-tables.csv`](sampled-tables.csv).** Every table drawn in
 a random sweep is recorded there (one row per `sweep_date`/`source`/`key` with
@@ -62,7 +61,7 @@ single commit before starting the next.
 - `test-corpus.R` and the marker sweep stay green.
 
 When a table cannot be onboarded honestly, ledger it `supported = FALSE` (with the
-reason in `unsupported-formats.md`) rather than emitting unvalidated values.
+reason in `coverage.md`) rather than emitting unvalidated values.
 
 ## What the sweeps taught (recurring root causes)
 

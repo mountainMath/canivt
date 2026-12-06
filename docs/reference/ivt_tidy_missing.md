@@ -1,12 +1,9 @@
-# Tidy the cell-status (missing-cell) table
+# Tidy the missing-cell table
 
-The companion of
+Labels `x$missing` exactly as
 [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md)
-for `x$missing`: labels the coordinate columns exactly as
-[`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md)
-labels `x$cells`, so the two tables line up column for column and the
-missing cells can be joined onto – or unioned with – the values.
-Requires `read_ivt(path, missing = TRUE)`.
+labels `x$cells`, so the two line up column for column. Requires
+`read_ivt(path, missing = TRUE)`.
 
 ## Usage
 
@@ -30,63 +27,45 @@ ivt_tidy_missing(
 
 - labels:
 
-  If `TRUE` (default) replace member-id columns with member labels; if
-  `FALSE` return the compact integer-id table (member ids).
+  Replace member ids with member labels (`TRUE`, default) or keep the
+  compact integer-id table.
 
 - trim_labels:
 
-  If `TRUE` (default) strip the hierarchy-indentation spaces from member
-  labels.
+  Strip the hierarchy indentation from member labels (`TRUE`, default).
 
 - dim_names:
 
-  How to name the data-dimension columns: `"slug"` (default) uses the
-  terse structural slug (e.g. `age`), which is compact and
-  language-neutral; `"label"` uses the full dimension name (e.g.
-  `Age of primary household maintainer`, or its French equivalent when
-  `language = "fr"`). Slug output can be labelled afterwards with
-  [`label_ivt_columns()`](https://mountainmath.github.io/canivt/reference/label_ivt_columns.md).
-  The choice applies to both `labels` values.
+  Name the data-dimension columns by a terse slug (`"slug"`, default,
+  e.g. `age`) or by the full dimension name (`"label"`, e.g.
+  `Age of primary household maintainer`).
+  [`label_ivt_columns()`](https://mountainmath.github.io/canivt/reference/label_ivt_columns.md)
+  relabels slug columns afterwards.
 
 - language:
 
-  Output language for labels and label-derived column names: `"en"`
-  (default) or `"fr"`. Also accepts `"eng"`/`"fra"` and any case (it is
-  lower-cased). French falls back to English wherever the file carries
-  no French copy (e.g. the language-neutral `geo_uid`, or a dimension
-  with no French name).
+  Language of labels and label-derived column names: `"en"` (default) or
+  `"fr"`. English is used wherever the file has no French.
 
 - depth:
 
-  If `TRUE` (default `FALSE`) add a `<col>_depth` integer column after
-  each data-dimension column giving that member's hierarchy depth (read
-  from the label indentation, the same measure carried by
-  [`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md)).
-  Opt-in, so the default output – and hence the Parquet written by
-  [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md)
-  – is unchanged.
+  Add a `<column>_depth` column after each data-dimension column: the
+  member's depth in the hierarchy its label indentation implies. Default
+  `FALSE`.
 
 ## Value
 
 A tibble: the coordinate columns of
 [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md),
-then `symbol` and `status`.
-
-## Details
-
-The result has no `value` column (these cells have no value); in its
-place are `symbol` and `status`, the reason the file states for the
-absence, or `NA` where the page carries only the bare absent mask
-(missing, cause not stated). The file's own reason-code legend rides
-along as `attr(., "legend")`, and the per-page-class tally as
+then `symbol` and `status` – the reason the file states, `NA` where it
+states none. The file's legend is `attr(., "legend")`, the page tally
 `attr(., "pages")`.
 
 ## See also
 
-[`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-(the "Missing values" section),
-[`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md),
-which writes this table as a `_missing.parquet` sidecar.
+[`ivt_missing()`](https://mountainmath.github.io/canivt/reference/ivt_missing.md),
+and "Missing values" in
+[`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md).
 
 ## Examples
 

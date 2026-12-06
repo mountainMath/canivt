@@ -25,7 +25,8 @@ BOREALIS_DOI_SHOULDER <- "10.5683/"
 #'
 #' The search takes about 90 s, so the catalogue is cached as a Parquet file
 #' in the data cache ([ivt_cache_dir("data")][ivt_cache_dir]); `refresh =
-#' TRUE` rebuilds it. A live search needs the `dataverse` package and a
+#' TRUE` rebuilds it, and a cached catalogue a month or more old warns once
+#' per session. A live search needs the `dataverse` package and a
 #' **Borealis API key**, from your Borealis account
 #' (<https://borealisdata.ca/dataverseuser.xhtml?selectTab=apiTokenTab>), in
 #' the environment variable `BOREALIS_DATAVERSE_KEY`. Reading the cache needs
@@ -53,8 +54,10 @@ borealis_ivt_catalogue <- function(refresh = FALSE, quiet = FALSE) {
   if (!refresh && file.exists(cache_file) &&
       requireNamespace("arrow", quietly = TRUE)) {
     catl <- tibble::as_tibble(arrow::read_parquet(cache_file))
-    ivt_warn_stale_catalogue(cache_file, label = "Borealis",
+    attr(catl, "scraped") <- as.Date(format(file.mtime(cache_file), "%Y-%m-%d"))
+    ivt_warn_stale_catalogue(catl, label = "Borealis",
                              refresh_call = "borealis_ivt_catalogue(refresh = TRUE)",
+                             needs = IVT_BOREALIS_REFRESH_NEEDS,
                              flag = "borealis_catalogue_stale_warned")
     return(catl)
   }

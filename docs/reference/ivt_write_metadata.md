@@ -1,13 +1,12 @@
-# Write the table metadata (codebook + footnotes) to disk
+# Write the table metadata to CSV files
 
-Emits the parts of an IVT that are not the data table itself, as a set
-of CSV files in `dir`: the dimension members (`dimension_members.csv`),
-the geography table (`geographies.csv` – bilingual labels/names, uid,
-and whatever attributes the vintage stores: aggregation level, geography
-type / municipal status, data-quality flag + note, total non-response
-rate), the footnotes (`footnotes.csv`), the data-quality-flag legend
-(`dqf_legend.csv`, when the table carries one) and the table identity
-(`table_info.csv`).
+Writes everything but the data as CSV files in `dir`: `table_info.csv`
+(identity, reference period), `dimension_members.csv`,
+`geographies.csv`, `footnotes.csv`, `table_record.csv` and, where the
+file has them, `dimension_groups.csv`, `dimension_texts.csv`,
+`dqf_legend.csv` and `view.csv`.
+[`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
+describes their content.
 
 ## Usage
 
@@ -40,5 +39,6 @@ ivt <- read_ivt(path)
 out <- ivt_write_metadata(ivt, file.path(tempdir(), "98100044_metadata"))
 list.files(out)
 #> [1] "dimension_members.csv" "dqf_legend.csv"        "footnotes.csv"        
-#> [4] "geographies.csv"       "table_info.csv"       
+#> [4] "geographies.csv"       "table_info.csv"        "table_record.csv"     
+#> [7] "view.csv"             
 ```

@@ -54,8 +54,35 @@ warning) if the endpoint could not be reached.
 # Downloads from Statistics Canada. Returns NULL with a warning if offline
 # (no error), so no try() is needed.
 # \donttest{
-path <- ivt_download("98100241", dest_dir = tempdir())
-#> Downloading <https://www150.statcan.gc.ca/n1/en/tbl/b2020/98100241.zip>
-if (!is.null(path)) ivt <- read_ivt(path)
+path <- ivt_download("98100044", dest_dir = tempdir())
+#> Downloading <https://www150.statcan.gc.ca/n1/en/tbl/b2020/98100044.zip>
+if (!is.null(path)) ivt_metadata(path)
+#> <IVT metadata: 98100044>
+#> title       Type of collective dwelling and collective dwellings occupied by
+#>             usual residents and population in collective dwellings: Canada,
+#>             provinces and territories
+#> title (fr)  Type de logement collectif et logements collectifs occupés par des
+#>             résidents habituels et population dans les logements collectifs :
+#>             Canada, provinces et territoires
+#> universe    Persons in collective dwellings and collective dwellings occupied
+#>             by usual residents, 2021 Census — 100% data
+#> decimals    0
+#> grid        14 x 16 x 2 = 448 cells in the published table
+#> 
+#> dimensions (3), in `$dimensions`
+#>      members             name
+#>   1  14       geography  Geography
+#>   2  16                  Type of collective dwelling (16) / Type de logement ...
+#>   3  2                   Collective dwellings occupied by usual residents and...
+#> 
+#> first members
+#>   2  Total - Type of collective dwelling; Health care and related facilities;...
+#>   3  Collective dwellings occupied by usual residents; Population in collecti...
+#> 
+#> geography, in `$geographies`: 14 members: Country (1), Province or territory
+#>   (13)
+#>   columns  geo_label, geo_name, geo_uid, geo_label_fr, geo_name_fr, geo_level...
+#> 
+#> also: `$footnotes` (10); `$dqf_legend` (7); `$view`; `$dimensions[[k]]$members`
 # }
 ```

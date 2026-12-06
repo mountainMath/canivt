@@ -1,6 +1,6 @@
 # Write an IVT table to Parquet
 
-Write an IVT table to Parquet
+Writes one Parquet file that holds the whole decoded table:
 
 ## Usage
 
@@ -9,11 +9,13 @@ ivt_write_parquet(
   x,
   path = NULL,
   labels = TRUE,
-  members = TRUE,
+  members = FALSE,
   missing = TRUE,
   dim_names = c("slug", "label"),
   language = "en",
-  chunk_cells = getOption("canivt.chunk_cells", 5e+06),
+  options = ivt_options(),
+  chunk_cells = options$chunk_cells,
+  source = NULL,
   ...
 )
 ```
@@ -24,91 +26,119 @@ ivt_write_parquet(
 
   An `ivt` object from
   [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md),
-  **or the path to an `.ivt` file** – then the table is decoded and
-  written a chunk at a time and the completed grid is never held whole,
-  so a table far larger than memory converts on a small machine. The
-  written file is the same one the in-memory path produces. See
-  `chunk_cells`.
+  or the path to an `.ivt` file. A file is decoded and written a chunk
+  at a time, so a table larger than memory converts; the written file is
+  the same either way.
 
 - path:
 
   Output `.parquet` path. Defaults to `<product_id>.parquet` in the data
   cache
-  ([ivt_cache_dir("data")](https://mountainmath.github.io/canivt/reference/ivt_cache_dir.md),
-  i.e. option `canivt.data_cache` or
-  [`tempdir()`](https://rdrr.io/r/base/tempfile.html) when unset).
+  ([ivt_cache_dir("data")](https://mountainmath.github.io/canivt/reference/ivt_cache_dir.md)).
 
 - labels:
 
-  Passed to
-  [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md):
-  write labelled columns (`TRUE`, default) or the compact integer-id
-  table (`FALSE`).
+  Write labelled columns with their ids (`TRUE`, default) or the compact
+  integer-id table of
+  [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md)`(labels = FALSE)`.
 
 - members:
 
-  Also write the member-level table
-  ([`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md))
-  as a `<name>_members.parquet` sidecar next to `path` (`TRUE`,
-  default), so
-  [`collect_ivt()`](https://mountainmath.github.io/canivt/reference/collect_ivt.md)
-  can convert dimension columns to full-level factors.
+  Also write
+  [`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md)
+  as `<name>_members.parquet` next to `path`. Default `FALSE`: the file
+  carries its members in its metadata.
 
 - missing:
 
-  Also write the cell-status table
+  Only for a store-only table, read with
+  `read_ivt(missing = TRUE, complete = FALSE)`: also write its missing
+  cells
   ([`ivt_tidy_missing()`](https://mountainmath.github.io/canivt/reference/ivt_tidy_missing.md))
-  as a `<name>_missing.parquet` sidecar next to `path` (`TRUE`,
-  default), when `x` carries one – i.e. when it was read with
-  `read_ivt(missing = TRUE)`. The data table holds only the cells that
-  have a value; this sidecar is what says of the rest which are genuine
-  zeros (absent from both) and which are missing, and why. Its
-  coordinate columns are labelled exactly like the data table's, so the
-  two join. Silently skipped when `x$missing` is `NULL`.
+  as `<name>_missing.parquet` next to `path` (`TRUE`, default). The
+  published table needs none: its flagged cells are rows of the data.
 
-- dim_names:
+- dim_names, language:
 
-  How to name the data-dimension columns (passed to
-  [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md)
-  and the member sidecar): `"slug"` (default, the terse structural slug)
-  or `"label"` (the full dimension name). Slug columns can be labelled
-  on read with
-  [`label_ivt_columns()`](https://mountainmath.github.io/canivt/reference/label_ivt_columns.md).
+  Passed to
+  [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md).
+  The metadata carries both languages whatever `language` is.
 
-- language:
+- options:
 
-  Output language for labels and label-derived column names (passed to
-  [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md)):
-  `"en"` (default) or `"fr"`. The member sidecar carries both languages
-  regardless.
+  Only when `x` is a file path: reader options from
+  [`ivt_options()`](https://mountainmath.github.io/canivt/reference/ivt_options.md).
 
 - chunk_cells:
 
-  Only when `x` is a file path: how many grid rows to decode, write and
-  drop at a time (default `getOption("canivt.chunk_cells", 5e6)`).
-  Chunks are cut along the outermost paged dimension – usually geography
-  – which is the axis the file itself pages on, so a chunk is a
-  contiguous run of output rows and no page is read twice. A table whose
-  layout pages on nothing but the straddle window cannot be sliced and
-  is held whole, subject to the usual `canivt.max_cells` guard.
+  Only when `x` is a file path: how many grid rows to decode and write
+  at a time (default: the `chunk_cells` of `options`, 5e6). Chunks
+  follow the dimension the file pages on, usually geography; a table
+  that pages on none is held whole, within `max_cells`.
+
+- source:
+
+  Where the `.ivt` came from, if known: a named list recorded as it is
+  in the metadata, e.g.
+  `list(kind = "statcan", catalogue = "98-10-0044-01")`.
+  [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
+  fills it in. The file's name, size and MD5 are always recorded, never
+  its directory.
 
 - ...:
 
   Passed to
-  [`arrow::write_parquet()`](https://arrow.apache.org/docs/r/reference/write_parquet.html)
-  (or, on the streaming path, to
-  [arrow::ParquetFileWriter](https://arrow.apache.org/docs/r/reference/ParquetFileWriter.html)`$create()`).
+  [`arrow::write_parquet()`](https://arrow.apache.org/docs/r/reference/write_parquet.html).
+  Compression is zstd unless `compression` is given.
 
 ## Value
 
 `path`, invisibly.
+
+## Details
+
+- **the data**, one row per cell. Each data dimension is a label column
+  and an integer `<column>_id` column (StatCan's member id); the
+  geography is `geo_id` and one column per attribute the file declares
+  for it. Then `value` and, on the published table, `symbol` / `status`.
+
+- **the metadata**, as JSON in the file's key-value metadata, which any
+  Parquet reader exposes: the canivt version, the source of the `.ivt`,
+  titles, every dimension's members in both languages, footnotes and the
+  cell-status legend.
+  [`ivt_parquet_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md)
+  reads it back. Entries a reader that knows nothing of canivt can use
+  sit beside it (`title_en`, `title_fr`, `language`, `languages`,
+  `columns`, `primary_key`, `source_url`).
+
+Labels are written in one language, trimmed of their indentation and
+made unique within their dimension: a name two members share is
+qualified by its ancestors (`"Male > 0 to 4 years"`), then by its member
+id. The label as the file declares it is in the metadata. Geography
+names are written as they are, and many repeat: tell geographies apart
+by `geo_uid` or `geo_id`.
+
+What a geography column already determines is stored once, in the
+metadata, instead of on every row: the quality notes (by `dqf_code`),
+the area type (by `geo_level` and `geo_type_abbr`) and the other
+language's names.
+[`ivt_parquet_geography()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_geography.md)
+returns the complete geography table.
+
+## See also
+
+[`ivt_parquet_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md),
+[`ivt_parquet_geography()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_geography.md),
+[`ivt_coordinate()`](https://mountainmath.github.io/canivt/reference/ivt_coordinate.md),
+[`collect_ivt()`](https://mountainmath.github.io/canivt/reference/collect_ivt.md)
 
 ## Examples
 
 ``` r
 path <- system.file("extdata", "98100044.ivt", package = "canivt")
 ivt <- read_ivt(path)
-if (requireNamespace("arrow", quietly = TRUE)) {
+if (requireNamespace("arrow", quietly = TRUE) &&
+    requireNamespace("jsonlite", quietly = TRUE)) {
   out <- ivt_write_parquet(ivt, file.path(tempdir(), "98100044.parquet"))
   file.exists(out)
   # the same file, without holding the completed table in memory

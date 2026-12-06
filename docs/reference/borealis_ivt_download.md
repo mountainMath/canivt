@@ -1,10 +1,7 @@
 # Download a Borealis IVT file into the ivt cache
 
-Downloads one Borealis `.ivt` (identified by a one-row
-[`borealis_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_catalogue.md)
-slice, or by a bare numeric `file_id`) from the Dataverse access API
-into the ivt cache and returns the local `.ivt` path. Requires the
-Borealis API key (`BOREALIS_DATAVERSE_KEY`).
+Downloads one Borealis `.ivt` into the ivt cache and returns its local
+path. Requires the Borealis API key (`BOREALIS_DATAVERSE_KEY`).
 
 ## Usage
 
@@ -33,11 +30,9 @@ borealis_ivt_download(
 
 - dest_dir:
 
-  Directory the `.ivt` is written to. Defaults to a per-table folder
-  under the ivt cache
-  ([ivt_cache_dir("ivt")](https://mountainmath.github.io/canivt/reference/ivt_cache_dir.md));
-  [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
-  passes a temporary folder when `keep_ivt = FALSE`.
+  Directory to download into. Defaults to a per-table folder under the
+  ivt cache
+  ([ivt_cache_dir("ivt")](https://mountainmath.github.io/canivt/reference/ivt_cache_dir.md)).
 
 - overwrite:
 
@@ -49,7 +44,10 @@ borealis_ivt_download(
 
 ## Value
 
-Path to the local `.ivt` file.
+Path to the local `.ivt` file, or `NULL` (invisibly, with a warning that
+carries the server's own message) if the file could not be fetched – the
+server unreachable, or the file refused (restricted, or behind a
+guestbook that has to be answered in a browser).
 
 ## See also
 
@@ -59,9 +57,14 @@ Path to the local `.ivt` file.
 ## Examples
 
 ``` r
-# Requires a Borealis API key (BOREALIS_DATAVERSE_KEY) and network access:
-if (FALSE) { # \dontrun{
+# Runs only where a Borealis API key (BOREALIS_DATAVERSE_KEY) is set
+# \donttest{
 hits <- borealis_ivt_catalogue()
-path <- borealis_ivt_download(hits[1, ], dest_dir = tempdir())
-} # }
+if (!is.null(hits)) {
+  smallest <- hits[which.min(hits$size_in_bytes), ]
+  path <- borealis_ivt_download(smallest, dest_dir = tempdir())
+}
+#> Downloading Borealis file "449359"
+#> (<https://borealisdata.ca/api/access/datafile/449359>)
+# }
 ```

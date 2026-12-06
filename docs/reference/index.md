@@ -3,8 +3,10 @@
 ## Finding and downloading tables
 
 Catalogues of the published IVT products and the downloads into the
-`ivt` cache. The `www12.statcan.gc.ca` host sits behind a browser check;
-install `safeconduct` to pass it (see the README).
+`ivt` cache. A StatCan catalogue snapshot ships with the package. The
+`www12.statcan.gc.ca` host sits behind a browser check; install
+`safeconduct` to refresh the catalogue or download a pre-2021 table (see
+the README).
 
 ### Statistics Canada
 
@@ -34,10 +36,15 @@ footnotes, and label it.
 - [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
   : Read a Beyond 20/20 IVT file
 
+- [`ivt_options()`](https://mountainmath.github.io/canivt/reference/ivt_options.md)
+  : Reader options
+
 - [`ivt_read_table()`](https://mountainmath.github.io/canivt/reference/ivt_read_table.md)
   : Download and read a StatCan IVT table in one step
 
 - [`ivt_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md)
+  [`format(`*`<ivt_metadata>`*`)`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md)
+  [`print(`*`<ivt_metadata>`*`)`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md)
   : Read only the metadata of an IVT file (no value decoding)
 
 - [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md)
@@ -51,19 +58,23 @@ footnotes, and label it.
 - [`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md)
   : Member levels of an IVT table
 
+- [`ivt_parse_geo_label()`](https://mountainmath.github.io/canivt/reference/ivt_parse_geo_label.md)
+  : Split a combined geography label into its parts
+
 - [`collect_ivt()`](https://mountainmath.github.io/canivt/reference/collect_ivt.md)
   : Collect IVT data with dimension columns as factors
 
 ## Flagged cells
 
-The cell-status block, opt-in with `read_ivt(missing = TRUE)`. Which
-absent cells are suppressed, not applicable, and so on, per the file’s
-own legend.
+Which absent cells are suppressed, not applicable, and so on, per the
+file’s own legend. Needed only for a store-only read
+(`read_ivt(complete = FALSE, missing = TRUE)`); the published table
+already carries them.
 
 - [`ivt_missing()`](https://mountainmath.github.io/canivt/reference/ivt_missing.md)
-  : Get the cell-status (missing-cell) table
+  : Get the missing cells of a table
 - [`ivt_tidy_missing()`](https://mountainmath.github.io/canivt/reference/ivt_tidy_missing.md)
-  : Tidy the cell-status (missing-cell) table
+  : Tidy the missing-cell table
 
 ## Writing to Parquet and CSV
 
@@ -72,9 +83,17 @@ own legend.
 - [`ivt_write_csv()`](https://mountainmath.github.io/canivt/reference/ivt_write_csv.md)
   : Write an IVT table to CSV
 - [`ivt_write_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_write_metadata.md)
-  : Write the table metadata (codebook + footnotes) to disk
+  : Write the table metadata to CSV files
 - [`ivt_parquet_language()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_language.md)
   : Detect the language of an IVT Parquet
+- [`ivt_parquet_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md)
+  [`format(`*`<ivt_parquet_metadata>`*`)`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md)
+  [`print(`*`<ivt_parquet_metadata>`*`)`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md)
+  : Read the metadata a canivt Parquet file carries
+- [`ivt_parquet_geography()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_geography.md)
+  : The geography table of a canivt Parquet file
+- [`ivt_coordinate()`](https://mountainmath.github.io/canivt/reference/ivt_coordinate.md)
+  : StatCan's coordinate of each row
 
 ## The Parquet cache
 

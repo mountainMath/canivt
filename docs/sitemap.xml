@@ -17,11 +17,16 @@
 <url><loc>https://mountainmath.github.io/canivt/reference/get_statcan_ivt.html</loc></url>
 <url><loc>https://mountainmath.github.io/canivt/reference/index.html</loc></url>
 <url><loc>https://mountainmath.github.io/canivt/reference/ivt_cache_dir.html</loc></url>
+<url><loc>https://mountainmath.github.io/canivt/reference/ivt_coordinate.html</loc></url>
 <url><loc>https://mountainmath.github.io/canivt/reference/ivt_download.html</loc></url>
 <url><loc>https://mountainmath.github.io/canivt/reference/ivt_members.html</loc></url>
 <url><loc>https://mountainmath.github.io/canivt/reference/ivt_metadata.html</loc></url>
 <url><loc>https://mountainmath.github.io/canivt/reference/ivt_missing.html</loc></url>
+<url><loc>https://mountainmath.github.io/canivt/reference/ivt_options.html</loc></url>
+<url><loc>https://mountainmath.github.io/canivt/reference/ivt_parquet_geography.html</loc></url>
 <url><loc>https://mountainmath.github.io/canivt/reference/ivt_parquet_language.html</loc></url>
+<url><loc>https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.html</loc></url>
+<url><loc>https://mountainmath.github.io/canivt/reference/ivt_parse_geo_label.html</loc></url>
 <url><loc>https://mountainmath.github.io/canivt/reference/ivt_read_table.html</loc></url>
 <url><loc>https://mountainmath.github.io/canivt/reference/ivt_tidy.html</loc></url>
 <url><loc>https://mountainmath.github.io/canivt/reference/ivt_tidy_missing.html</loc></url>

@@ -78,9 +78,32 @@ test_that("a stale cached catalogue warns once per session", {
 
   # backdate the cache beyond the staleness threshold
   Sys.setFileTime(cache_file, Sys.time() - as.difftime(45, units = "days"))
-  expect_warning(statcan_ivt_catalogue(), "catalogue is .* days old")
+  w <- expect_warning(statcan_ivt_catalogue(), class = "canivt_catalogue_stale")
+  msg <- conditionMessage(w)
+  expect_match(msg, "cached StatCan IVT catalogue is 4[456] days out of date")
+  expect_match(msg, "statcan_ivt_catalogue(refresh = TRUE)", fixed = TRUE)
+  expect_match(msg, "3-4 minutes")
+  expect_match(msg, "safeconduct")
+  expect_match(msg, "interactive session")
   # second call in the same session is silent
   expect_no_warning(statcan_ivt_catalogue())
+})
+
+test_that("a stale Borealis catalogue says what a refresh needs", {
+  skip_if_not_installed("arrow")
+  cache <- withr::local_tempdir()
+  withr::local_options(canivt.data_cache = cache)
+  .ivt_session$borealis_catalogue_stale_warned <- NULL
+  withr::defer(.ivt_session$borealis_catalogue_stale_warned <- NULL)
+  cache_file <- file.path(cache, "borealis_ivt_catalogue.parquet")
+  arrow::write_parquet(tibble::tibble(key = "a/b", file_id = "1"), cache_file)
+  Sys.setFileTime(cache_file, Sys.time() - as.difftime(45, units = "days"))
+  w <- expect_warning(borealis_ivt_catalogue(), class = "canivt_catalogue_stale")
+  msg <- conditionMessage(w)
+  expect_match(msg, "Borealis IVT catalogue is 4[456] days out of date")
+  expect_match(msg, "borealis_ivt_catalogue(refresh = TRUE)", fixed = TRUE)
+  expect_match(msg, "BOREALIS_DATAVERSE_KEY")
+  expect_match(msg, "90 seconds")
 })
 
 test_that("ivt_find_cached_ivt locates a deposited custom file", {
@@ -110,43 +133,89 @@ test_that("the bundled catalogue snapshot is well-formed", {
   expect_true(all(c("2021", "2016", "2001", "1991") %in% catl$temporal))
 })
 
-test_that("an unreachable index with no cache falls back to the bundled snapshot", {
+test_that("without a cache the bundled snapshot is the catalogue, and nothing is scraped", {
   cache <- withr::local_tempdir()
   withr::local_options(canivt.data_cache = cache)
-  .ivt_session$catalogue_bundled <- NULL
-  withr::defer(.ivt_session$catalogue_bundled <- NULL)
-  scrapes <- 0L
+  .ivt_session$catalogue_stale_warned <- TRUE     # staleness is tested below
+  withr::defer(.ivt_session$catalogue_stale_warned <- NULL)
   local_mocked_bindings(
-    ivt_have_scrape_pkgs = function() TRUE,
-    ivt_require_scrape_pkgs = function() invisible(),
-    ivt_scrape_catalogue = function(...) {
-      scrapes <<- scrapes + 1L
-      ivt_offline_abort("https://example.invalid/")
-    })
+    ivt_scrape_catalogue = function(...) stop("must not scrape"))
 
-  expect_warning(catl <- statcan_ivt_catalogue(temporal = 2021),
-                 class = "canivt_bundled_catalogue")
+  expect_no_warning(catl <- statcan_ivt_catalogue(temporal = 2021))
   expect_true(isTRUE(attr(catl, "bundled")))
+  expect_s3_class(attr(catl, "scraped"), "Date")
   expect_true(all(catl$temporal == "2021"))
   expect_gt(nrow(catl), 0L)
-  # the snapshot is not cached, and the session does not retry the scrape
   expect_false(file.exists(file.path(cache, "statcan_ivt_catalogue.parquet")))
-  expect_no_warning(catl2 <- statcan_ivt_catalogue())
-  expect_equal(scrapes, 1L)
-  expect_gt(nrow(catl2), nrow(catl))
   # a catalogue-number lookup resolves against it
   expect_equal(ivt_lookup_catalogue("98-10-0044", quiet = TRUE)$catalogue[1],
                "98-10-0044-01")
 })
 
-test_that("without rvest/xml2 the bundled snapshot is used, but refresh still aborts", {
+test_that("an old bundled snapshot says how old it is and what a refresh takes", {
   cache <- withr::local_tempdir()
   withr::local_options(canivt.data_cache = cache)
-  .ivt_session$catalogue_bundled <- NULL
-  withr::defer(.ivt_session$catalogue_bundled <- NULL)
-  local_mocked_bindings(ivt_have_scrape_pkgs = function() FALSE,
-                        ivt_require_scrape_pkgs = function() stop("needs rvest"))
-  expect_warning(catl <- statcan_ivt_catalogue(), class = "canivt_bundled_catalogue")
+  .ivt_session$catalogue_stale_warned <- NULL
+  withr::defer(.ivt_session$catalogue_stale_warned <- NULL)
+  real <- ivt_bundled_catalogue()
+  local_mocked_bindings(ivt_bundled_catalogue = function() {
+    attr(real, "scraped") <- Sys.Date() - 100
+    real
+  })
+  w <- expect_warning(statcan_ivt_catalogue(), class = "canivt_catalogue_stale")
+  msg <- conditionMessage(w)
+  expect_match(msg, "bundled StatCan IVT catalogue is 100 days out of date")
+  expect_match(msg, "statcan_ivt_catalogue(refresh = TRUE)", fixed = TRUE)
+  expect_match(msg, "3-4 minutes")
+  expect_match(msg, "safeconduct")
+  expect_match(msg, "interactive session")
+  expect_no_warning(statcan_ivt_catalogue())
+})
+
+test_that("a refresh that cannot reach the index keeps the catalogue it had", {
+  cache <- withr::local_tempdir()
+  withr::local_options(canivt.data_cache = cache)
+  local_mocked_bindings(
+    ivt_require_scrape_pkgs = function() invisible(),
+    ivt_scrape_catalogue = function(...)
+      ivt_offline_abort("https://example.invalid/"))
+  w <- expect_warning(catl <- statcan_ivt_catalogue(refresh = TRUE),
+                      class = "canivt_catalogue_not_refreshed")
+  expect_match(conditionMessage(w), "keeping the bundled one")
   expect_true(isTRUE(attr(catl, "bundled")))
+  expect_false(file.exists(file.path(cache, "statcan_ivt_catalogue.parquet")))
+})
+
+test_that("a refresh caches the scrape, which then replaces the snapshot", {
+  skip_if_not_installed("arrow")
+  cache <- withr::local_tempdir()
+  withr::local_options(canivt.data_cache = cache)
+  local_mocked_bindings(
+    ivt_require_scrape_pkgs = function() invisible(),
+    ivt_scrape_catalogue = function(...)
+      tibble::tibble(temporal = "2021", catalogue = "99-99-9999-01"))
+  catl <- statcan_ivt_catalogue(refresh = TRUE)
+  expect_null(attr(catl, "bundled"))
+  again <- statcan_ivt_catalogue()
+  expect_equal(again$catalogue, "99-99-9999-01")
+  expect_identical(attr(again, "scraped"), Sys.Date())
+})
+
+test_that("a refresh without rvest/xml2 aborts", {
+  local_mocked_bindings(ivt_require_scrape_pkgs = function() stop("needs rvest"))
   expect_error(statcan_ivt_catalogue(refresh = TRUE), "needs rvest")
+})
+
+test_that("a failed lookup says how old the catalogue is and what Borealis needs", {
+  cache <- withr::local_tempdir()
+  withr::local_options(canivt.data_cache = cache, canivt.ivt_cache = cache)
+  withr::local_envvar(BOREALIS_DATAVERSE_KEY = "")
+  .ivt_session$catalogue_stale_warned <- TRUE
+  withr::defer(.ivt_session$catalogue_stale_warned <- NULL)
+  e <- expect_error(ivt_resolve_source("no-such-table", quiet = TRUE))
+  msg <- conditionMessage(e)
+  expect_match(msg, "bundled StatCan catalogue .* is [0-9]+ days old")
+  expect_match(msg, "interactive session")
+  expect_match(msg, "Borealis was not searched")
+  expect_match(msg, "BOREALIS_DATAVERSE_KEY")
 })

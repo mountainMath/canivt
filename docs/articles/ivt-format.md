@@ -1,58 +1,49 @@
 # The Beyond 20/20 IVT file format
 
-This vignette documents the Statistics Canada *Beyond 20/20* `.ivt`
-binary format as reverse-engineered for `canivt`, and shows how the
-package’s functions map onto each part of the file. It is aimed at
-anyone who wants to understand, validate, or extend the parser. For
-day-to-day use see
+This vignette describes the Statistics Canada *Beyond 20/20* `.ivt`
+binary format as reverse-engineered for `canivt`, and how the package’s
+functions map onto each part of the file. It is for anyone who wants to
+understand, validate or extend the parser; for day-to-day use see
 [`?read_ivt`](https://mountainmath.github.io/canivt/reference/read_ivt.md).
-Two more detailed references ship with the package: the authoritative
-byte-format spec
-`system.file("notes/ivt-format.md", package = "canivt")`, and a terse
-catalog of every byte marker/signature the decoder keys on,
-`system.file("notes/markers.md", package = "canivt")` (self-checked by
-`tests/testthat/test-markers.R`).
+Two fuller references are kept with the source, in the repository’s
+[`inst/notes/`](https://github.com/mountainMath/canivt/tree/main/inst/notes)
+folder (they are not installed): the byte-format spec (`ivt-format.md`)
+and a catalog of every byte marker the decoder keys on (`markers.md`,
+self-checked by the test suite). The `inst/notes/` paths below refer to
+that folder.
 
 ## One layout, one decoder
 
-Every `.ivt` starts with a 4-byte signature ending `00 20 00`; the
-modern census/custom lineage sets the leading byte to `04`. (A second,
-older container generation sets it to `02` instead — see “An older
-survey-generation container” near the end of this vignette; everything
-in this section applies to both.) The file is one contiguous binary, and
-there is a single, descriptor-driven, name/type-agnostic decoder: it
-reads the dimension structure from the header, nests **every** dimension
-into a power-of-two positional bitmap (data dimensions innermost,
-geography outermost), and walks the value pages. What used to be
-documented as “family 1” and “family 2” are **not two formats** — they
-are two cases of this one layout, differing only in *which* dimension
-straddles the fixed **2048-bit (256-byte) page boundary**:
+Every `.ivt` opens with a 4-byte signature ending `00 20 00`. The
+leading byte is a container generation: `04` for the census and custom
+lineage, `02` for an older survey generation (below). Both are the same
+design, and one descriptor-driven decoder reads them: it takes the
+dimension structure from the header, nests **every** dimension into a
+power-of-two positional grid (last dimension fastest), and walks the
+value pages. It never asks what a dimension is called.
 
-- **A data dimension straddles** → geography is pushed fully into the
-  page directory, one page per (geography, outer-data-coordinate). The
-  reference table is **98-10-0241** (housing indicators by tenure; 166
-  geographies, 7 dimensions). Historically “family 1.”
-- **The data dimensions fit in ≤ 2048 bits** → *geography* straddles:
-  several geographies share each page’s presence record, and the
-  directory is a flat list of geography-window pages. The reference
-  table is **98-10-0023** (age × gender, down to dissemination areas;
-  63,404 geographies, 14.5 M cells). Historically “family 2.”
+Each page carries a fixed **2048-bit (256-byte) presence record**, so
+exactly one dimension straddles the page boundary: the dimensions inside
+it are addressed by bits within a page, the ones outside it by entries
+of the page directory. What used to be called “family 1” and “family 2”
+are the two cases of that one rule:
 
-The **1991 census** files (e.g. **1003011**, E9101 — population by
-single year of age × sex) are the *same* container with pre-DGUID
-conventions: `int16`/`int32` value pages and a bilingual, inline
-codebook. They decode through the same path.
+- **A data dimension straddles** — the page holds only data dimensions
+  and every geography has its own block of directory entries. Reference
+  table **98-10-0241** (housing indicators by tenure; 166 geographies, 7
+  dimensions).
+- **Geography straddles** — the data dimensions fit inside one presence
+  record with room to spare, so several geographies share a page.
+  Reference table **98-10-0023** (age × gender down to dissemination
+  areas; 63,404 geographies, 14.5 M cells).
 
 [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-auto-detects the case via `ivt_family()` (which just reports whether
-geography straddles), but the cell decode and metadata read are **shared
-for every file** — `family` only tags provenance. Every `.ivt` in the
-test corpus decodes, and no file in it is currently refused. That is not
-a promise about files the corpus has never seen: detection is
-structural, and
+detects which case a file is; its `family` field only tags provenance.
+Every `.ivt` in the 194-file test corpus decodes. That is not a promise
+about unseen files:
 [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-still refuses anything whose page geometry it cannot verify rather than
-emit misindexed cells.
+refuses a file whose page geometry it cannot verify rather than emit
+misindexed cells.
 
 ``` r
 
@@ -64,7 +55,7 @@ tab
 #> Age (in single years), average age and median age and gender: Canada, provinces
 #> and territories, census divisions, census subdivisions and dissemination areas
 #> 24347136 cells | 63404 geographies | 3 dimensions | 8 footnotes
-#> geography labelled by uid (read_ivt(geo_attributes=TRUE) for names)
+#> geography labelled by name + uid
 #> published grid: 23433112 values, 914024 flagged as missing
 #> cell status: every absent cell is classified by the file (15851 pages with a
 #> status tail): 914024 missing, every other absence a declared zero; legend .. X
@@ -73,13 +64,11 @@ tab
 
 ## File layout at a glance
 
-The high-level region order is the same for every IVT: a small
-**header**, the **page directory**, the **value pages** (which dominate
-— typically ~85–90 % of the file), then the **codebook** (geography
-identifiers/labels and the data dimension members), with **footnotes**
-near the tail. The bitmaps that make the format work all live *inside*
-the value pages, so they do not appear as regions at this scale — the
-next figure opens one page up.
+The region order is the same in every file: a small **header**, the
+**page directory**, the **value pages** (typically 85–90 % of the file),
+then the **codebook** — each dimension’s members, labels, identifiers
+and notes. All multi-byte integers are little-endian, value runs often
+begin on odd byte offsets, and offsets in the parser are 0-based.
 
 ``` r
 
@@ -158,23 +147,14 @@ dimension blocks. Each region's tile count is proportional to its byte
 size, with a one-tile minimum so the slivers stay
 visible.](ivt-format_files/figure-html/layout-plot-1.png)
 
-So roughly 87 % of the file is data; the geography codebook is the
-second-largest region (~12 %), and the header, directory, footnotes and
-per-dimension member blocks are slivers. All multi-byte integers are
-**little-endian**, and value runs frequently begin on **odd (unaligned)
-byte offsets** — a property that defeats naive aligned scans. Byte
-offsets in the parser are 0-based to match the layout.
+### Inside a value page
 
-### Inside a value page: where the bitmaps are
-
-A page is not just values. It has five regions in a fixed order, and
-three of them are bitmaps or bitmap-addressed:
+A page has five regions in a fixed order, and its first four bytes give
+the widths of everything after them:
 
     [4-byte marker][presence bitmap][index bitmap][value run][cell-status tail]
 
-The marker’s bytes give the widths of everything after it, so the whole
-page can be walked from its first four bytes. Two real pages,
-byte-exact:
+Two real pages, byte-exact:
 
 ``` r
 
@@ -240,13 +220,11 @@ together take 402 of 800
 bytes.](ivt-format_files/figure-html/page-anatomy-1.png)
 
 The two pages are the same structure with the weights redistributed. On
-the 98-10-0023 page the values dominate, as one would expect. On the
-98-10-0128 page they do not: 138 bytes hold the 69 stored values while
-402 bytes — **half the page** — describe what is *absent*, because that
-page’s grid is mostly “not applicable” and the file says so cell by
-cell.
+the 98-10-0128 page 138 bytes hold the 69 stored values while 402 bytes
+— half the page — describe what is *absent*, because that page’s grid is
+mostly “not applicable” and the file says so cell by cell.
 
-### The bitmap arrays, and what each one addresses
+### The bitmaps, and what each one addresses
 
 | bitmap | where | one bit / word per | read as |
 |----|----|----|----|
@@ -254,168 +232,154 @@ cell.
 | **Index bitmap** | every page, between presence and values (the marker’s trailer + head span) | `width`-byte *word* of the cell-status tail — 1 = that word was written | pair-swapped, MSB-first |
 | **Cell-status mask** (`0x8` pages) | the page tail, once the index is undone | grid cell — 1 = absent *and a genuine zero* | MSB-first, **not** pair-swapped |
 | **Cell-status codes** (`0xa` pages) | the page tail, once the index is undone | grid cell, `W` bits each — a reason code, `0` = value or zero | MSB-first, not pair-swapped |
-| **Slot table** | each dimension’s codebook block (`81 02 <alloc> 16 00`) | allocated member slot, 22 bits each — live / deleted, code length | pair-swapped, MSB-first |
-| **Footnote member bitmap** | each dimension’s footnote region (`84 01`) | member — 1 = this member carries a note | member order |
+| **Slot table** | each dimension’s codebook block (`81 02 <alloc> 16 00`) | allocated member slot, 22 bits each — live / retained, code length, group pointer mask | pair-swapped, MSB-first |
+| **Note-column bitmap** | a chunk of a dimension’s note column (`84 01`) | slot — 1 = this member has a text; its entry number follows the bitmap | slot order |
 
-The presence and index bitmaps are read on every page of every read; the
-tail bitmaps only under `read_ivt(complete = TRUE)` (the default) or
-`missing = TRUE`. The two page-level bitmaps are nested, which is the
-part that is easy to miss: **the index bitmap is a bitmap over a
-bitmap.** The tail is stored sparsely — all-zero words are simply not
-written — so the index says which words are present, and the gate
-`popcount(index) · width == tail length` is what proves the page was
-read correctly. On the 98-10-0023 page above the index is 4 bytes = 32
-bits, all set, addressing 32 float64 words = the 256-byte tail. On the
-98-10-0128 page it is 34 bytes = 272 bits with 184 set, addressing 184
-int16 words = the 368-byte tail; the other 88 words were all zero and
-never written.
+The presence and index bitmaps are read on every page; the tail only
+under `read_ivt(complete = TRUE)` (the default) or `missing = TRUE`.
+**The index bitmap is a bitmap over a bitmap**: the tail is stored
+sparsely — all-zero words are not written — so the index says which
+words are present, and the identity
+`popcount(index) · width == tail length` proves the page was read
+correctly. On the 98-10-0023 page the index is 32 bits, all set,
+addressing 32 float64 words (the 256-byte tail); on the 98-10-0128 page
+it is 272 bits with 184 set, addressing 184 int16 words (368 bytes).
 
-## Reading the layout from the header
+## The header: one table of directories
 
-The fixed header points at every major section, so the layout can be
-read up front without scanning for markers. `ivt_f2_header_layout()`
-(uniform across the modern and legacy formats) returns these as byte
-offsets:
+Everything in the file is reached through the header; nothing is found
+by scanning. Three fixed fields describe two tables:
 
-| header offset | section |
+| header offset | what it declares |
 |----|----|
-| `u32 @32` | dimension descriptor (per-dimension count, type, name + title) |
-| `u32 @40` / `u32 @48` | French / English title blocks — **set in the legacy format, zero in the modern one** (the version indicator) |
-| `u32 @552` | geography field/attribute count (11 modern / 12 legacy) |
-| `u16 @558` | page-directory start — **low 16 bits only** (the true start is `u16 + k·65536` for the smallest `k` whose first entry validates; `k = 0` for the reference tables, `k > 0` for a few large tables) |
-| `u32 @572` | codebook region start |
+| `u32 @12`, `u16 @16`, `u16 @18` | **the slot table**: at 544, 32 records of 14 bytes |
+| `u32 @20` | the largest directory stored unchunked (4096 entries) |
+| `u32 @4`, `u16 @8`, `u16 @10` | the writer’s **free list**: at 32, 64 entries of 8 bytes naming released blocks. Nothing is read through it |
 
-A further **section-pointer region** (`≈ @544..1080`) is read the same
-way, each pointer resolving to a block directory of the identical 8-byte
-entry shape: `@544` → the master directory (titles, the dimension
-descriptor, identity/notes blobs, product id), `@712` → the
-data-quality-flag legend, and `@824 + 14·(k−1)` → the per-dimension
-codebook block directory (member labels, ordinals, footnotes) for
-dimension `k`. So the codebook, notes and legends are all located **from
-the header**, with bounded tail scans surviving only as fallbacks.
+Each slot record, `[u32 ptr][u32 alloc][u32 n][u16 chunked]`, declares
+one **block directory** of `n` entries (`alloc == max(2, nextpow2(n))`;
+a directory of more than 4096 entries is stored as a table of chunk
+offsets). A directory entry is `[u32 offset][u16 size][u16 size]` and
+points at one block.
 
-The page directory itself is a contiguous run of
-`[u32 offset][u16 size][u16 size]` records (the two sizes agree; the
-size is the page’s *allocated* length), in geography member order. Each
-record points at a *page* of value data.
+| slot | offset | directory |
+|----|----|----|
+| 0 | `@544` | the **master directory**: dimension records, table record, title blocks, identity and notes texts, and the language table saying which title and text belongs to which language |
+| 1 | `@558` | the **page directory** — one entry per value page |
+| 2 | `@572` | the saved view (`metadata$view`; see the end of this vignette) |
+| 11 | `@698` | the cell-status legend |
+| 12 | `@712` | the data-quality-flag legend |
+| 20–31 | `@824 + 14·(k−1)` | dimension `k`’s codebook |
 
 ## Dimensions
 
-The dimension descriptor declares each dimension uniformly. For
-98-10-0023: Geography (63,404) × Age (128) × Gender (3). The decoder
-nests them **positionally** — geography outermost, the data dimensions
-inner in descriptor order with the **last** (here Gender)
-fastest-varying / the unit of value storage — and never asks which
-dimension is which by name or type byte. Geography is the first
-descriptor dimension in every layout **except the profile lineage** (a
-few 1981/1991 profile tables store a one-member “Values” placeholder
-first and put geography *last*); the nesting handles that with no
-special case, because it is purely positional. Exactly one dimension
-straddles the 2048-bit page boundary (§ below), which is what the
-historical “family” label really named.
+The master directory’s first block holds one fixed-width **record** per
+dimension, 82 bytes: a member count, a type word, a 16-byte short name
+and a 50-byte description. Like every `81 01` / `81 02` block it is
+stored *zero-suppressed* — a mask with one bit per record byte, followed
+by only the non-zero bytes. (Read without its mask, the same bytes look
+like a name written twice behind a count of varying width, which is how
+they were first read.)
 
-The descriptor itself is a block of fixed-width **records**, 82 bytes
-per dimension — a member count, a type tag, a 16-byte short name and a
-50-byte description — stored *zero-suppressed*: a mask with one bit per
-record byte, followed by only the non-zero bytes. The same storage holds
-the table title (one field of a 772-byte title record) and every other
-`81 01` / `81 02` block the master directory lists. Read with its mask,
-a record gives its fields directly; read as text, the same bytes look
-like a name written twice behind a count of varying width.
+The dimension’s name in each language is a second record, 86 bytes, one
+per language, kept in the dimension’s own directory. Where it sits there
+is declared too: a master-directory block lists, per dimension, the
+entry that holds it.
 
 ``` r
 
 meta <- ivt_metadata(ivt_download("98100023"))
 data.frame(dimension = meta$dimension_names,
            members   = meta$dimension_counts)
-#>                                           dimension members
-#> 1                                         Geography   63404
-#> 2 Age (in single years), average age and median age     128
-#> 3                                            Gender       3
+#>                                                 dimension members
+#> 1                                               Geography   63404
+#> 2 Age (in single years), average age and median age (128)     128
+#> 3                                              Gender (3)       3
 ```
 
-### Three witnesses to the member count
+A dimension declares everything the decoder needs about it in two
+places:
 
-Getting a dimension’s member count wrong misindexes every cell
-downstream, and the descriptor’s count field alone is not always
-trustworthy — its record framing is ambiguous in places, and a count can
-be read at the wrong width. The file states the same number three times,
-in three independent places, so the count is **reconciled** rather than
-taken on faith:
+- **Its record carries a coordinate width**, the low 16 bits of the type
+  word. `2^bits` is the dimension’s slot capacity, and every nesting
+  level — presence bits and directory strides alike — pads the dimension
+  to it. It is usually `ceil(log2(count))`, but not always: one Labour
+  Force table gives a 10-member dimension 5 bits, and the Business
+  Register industry dimension gives a few hundred members 11.
+- **The first block of its codebook directory is a field dictionary**:
+  one 34-byte record per column, giving its name, type, language tag and
+  the index of its chunks. The dimension is a column store, addressed by
+  **slot**:
+  - the `Code` column’s chunks are slot tables — 22 bits per allocated
+    slot: a *live* bit, the member code’s length, and a mask for a
+    pointer to the member’s group. **The live slots are the members.**
+    Slots can have holes, and a used-but-not-live slot is a retained
+    codebook entry no cell addresses. A time dimension declares its
+    slots in a date table instead (below);
+  - text columns hold one value per slot, so a member’s label is the
+    label column at the member’s slot. Which column is a language’s
+    label column is named by the dimension’s *name record* for that
+    language (an 86-byte record holding the dimension’s name, with three
+    pointers: the label column, the note column, and the block holding
+    the dimension’s own text). Other text columns (classification codes,
+    units) are passed through as attributes;
+  - two numeric columns sit beside them: `_Decimals`, the decimals a
+    member is displayed with (on the geography axis of a 2021 table, the
+    precision of the whole table), and `_Sort`, a display rank;
+  - two note columns name, per slot, the block holding that member’s
+    footnote or description (below);
+  - where the table declares a hierarchy, the group pointer leads to a
+    block listing the members a member is made of
+    (`metadata$dimensions[[k]]$groups`).
 
-1.  the **descriptor** record’s count field;
-2.  the **codebook** — the declared slot allocation and the length of
-    the member arrays themselves. Member labels are written in blocks
-    capped at 256, so a dimension with more members spans several
-    blocks, and the run of block lengths witnesses the true total;
-3.  the **page directory** — how far the outermost paged dimension’s
-    entries actually extend, counting only entries that both decode and
-    carry cells.
+The count is the declaration and nothing second-guesses it: a slot table
+is trusted when the code lengths it predicts consume the code array
+byte-exactly, and a dimension whose `Code` column does not parse (none
+in the corpus) keeps its record’s count and is reported as such.
 
-Reconciliation only ever *raises* a count, never lowers one, and every
-correction is a loud, classed warning. When the count is right the
-container agrees exactly: the directory’s outer entry cartesian equals
-the page count.
+**Geography is a dimension like any other.** Its name, identifier (DGUID
+or GEOUID), level, type, geocodes, quality flag and non-response rate
+are more columns of the same dictionary, and a dimension *is* geography
+only where its own dictionary carries such columns — 59 of the 194
+corpus tables declare none, and their regional dimension is an ordinary
+data dimension with no `geo` column. No declared text column is dropped:
+a French copy surfaces as `<column>_fr`, an unrecognised column as
+`geo_<its name>`. Only the older vintages’ combined display label
+(`"Vancouver (5915022) CY 00000"`) has to be split by its content, and
+the code that comes out is checked against the member’s declared
+identifier.
 
-## Case A — geography straddles: a single page directory (98-10-0023)
+## Case A — geography straddles (98-10-0023)
 
-When the data dimensions fit in one 2048-bit presence record, geography
-is the dimension that straddles the page boundary, so several
-geographies share each page and the directory is one flat list. Here
-each directory record is a page that packs **4 geographies**:
+Geography (63,404) × Age (128) × Gender (3). Gender is padded to 4
+slots, so one geography is 128 × 4 = 512 presence bits, four geographies
+share each page, and the page directory is a flat list of 15,851 pages:
 
-    [4-byte marker][4 × 64-byte presence records][index bitmap][dense value run][cell-status tail]
+    [4-byte marker][4 × 64-byte presence records][index bitmap][value run][cell-status tail]
 
-- the **marker**’s low nibble is the value width: `0x8` → float64, `0x4`
-  → int32, `0x2` → int16 (so age counts are int16 but the
-  average/median-age statistics are float64); its third byte encodes a
-  trailer length and its fourth a head block of `32·(b3 − 8)` bytes.
-  Trailer and head together are not padding — they are the **index
-  bitmap** described above, which is why the head grows exactly on the
-  vintages that write a big cell-status tail;
-- each geography’s **presence** is a 64-byte record stored
-  **byte-pair-swapped** — swap adjacent bytes, then read a positional
-  nibble per member, with the three genders Total/Men/Women at bits
-  3/2/1 (the all-present marker is `0xE`);
-- **values** are dense little-endian over the present `(member, gender)`
-  cells, member-major / gender-inner. Only non-zero cells are stored —
-  the StatCan CSV publishes the zeros, so an absent cell is *either* a
-  zero or a missing value.
+- The **marker**’s low nibble is the value width (`0x8` float64, `0x4`
+  int32, `0x2` int16 — age counts are int16, the average and median ages
+  float64); its high nibble selects the tail form; its third and fourth
+  bytes give the length of the index bitmap.
+- **Presence** bytes are stored **pair-swapped** (swap adjacent bytes)
+  and read MSB-first: here a nibble per age, with Total / Men / Women at
+  bits 3 / 2 / 1.
+- **Values** are dense, little-endian, over the present cells only, in
+  grid order. Only non-zero cells are stored.
 
-Which of the two it is is written down, in the page’s cell-status tail —
-see “Zeros, missing values, and the cell-status block” below, after the
-second straddle case.
+## Case B — a data dimension straddles (98-10-0241)
 
-The full per-geography codebook — name, DGUID, geographic level and type
-(+ abbreviation), two geocodes, the data-quality flag and note, and the
-non-response rate — decodes exactly for all 63,404 geographies; it is
-attached by `read_ivt(geo_attributes = TRUE)` (internally
-`ivt_f2_geo_attributes()`), while the default metadata path already
-carries the names and DGUIDs.
+Seven dimensions. The four innermost fill the presence record exactly:
 
-## Case B — a data dimension straddles: per-geography directories (98-10-0241)
-
-When the data dimensions alone overflow 2048 bits, a data dimension
-straddles instead and geography is pushed fully into the directory —
-**each geography gets its own page directory** at a fixed stride:
-
-    [0]            header: identity + dimension names
-    [37167]        geography index: one page-directory per geography, stride 0x1000
-    ~1.08M..~55.4M value pages
-    ~56.93M..EOF   footnote legend + codebook
-
-> **Gotcha.** The directories are grouped 8 to a `0x8000` region (288
-> entries used per `0x1000` slot, the rest zero-padded). Striding by
-> `0x8000` instead of `0x1000` silently reads only every 8th geography —
-> 21 of 166. The correct stride is `0x1000`.
-
-Here the page presence is a **256-byte positional, dimension-padded**
-bitmap: 32-byte rows per Period; Statistics in 8-byte blocks; Housing
-indicators 0..5 within a block (the two bytes of each adjacent housing
-pair are **byte-swapped**, so housing `h` is read at
-`stat*8 + bitwXor(h, 1)`); and each presence byte’s bits 7..1 flag the 7
-Tenure members (bit 0 padding). `0xFE` therefore means “all 7 tenure
-values present”.
+| dimension | members | slots | where |
+|----|---:|---:|----|
+| Tenure | 7 | 8 | one presence byte; bits 7..1 are the members, bit 0 padding |
+| Housing indicators | 6 | 8 | one byte each |
+| Statistics | 3 | 4 | 8-byte blocks |
+| Period of construction | 13 | 16 | 32-byte rows, **8 per page** — the straddling dimension, 2 windows |
+| Household type | 16 | 16 | directory |
+| Age of primary maintainer | 9 | 16 | directory |
+| Geography | 166 | 256 | directory |
 
 ``` r
 
@@ -425,39 +389,13 @@ bitwAnd(bitwShiftR(0xFE, 7:1), 1L)
 #> [1] 1 1 1 1 1 1 1
 ```
 
-This is the same presence machinery as Case A, just with a data
-dimension in the straddle role: the presence granularity is the
-**innermost** dimension, the “all present” marker is `2^n − 2` over that
-bit width, the per-dimension strides are power-of-two padded and fixed,
-and one byte of each adjacent pair is swapped. The single decoder
-(`ivt_layout()` + `ivt_decode()`) computes the straddle dimension and
-these strides from the descriptor, so both cases run the identical code.
-
-The padding itself is **declared metadata**, not a derived rule: every
-dimension’s codebook directory carries a member block
-(`81 02 <alloc-u16> 16 00`, or the survey generations’ time-series table
-`... 08 00`) whose leading u16 is the dimension’s allocated member-slot
-capacity, and every nesting level — presence bits and directory strides
-alike — is padded to that allocation. It equals `nextpow2(count)` on
-almost every table, but not always: one Labour Force Historical Review
-table allocates 32 slots for a 10-member dimension, and its page
-directory faithfully spans the larger cartesian (the padding slots hold
-minimal, empty pages). Reading the declared allocation instead of
-re-deriving `nextpow2` is what lets one layout rule cover that lineage
-too.
-
-That block declares more than the capacity. Its mid-section is a table
-of **22 bits per allocated slot** (pair-swapped, MSB-first): a *live*
-bit, the member code’s length in unary, and a flag for an extra trailing
-code byte. So the file states **which slots hold members and which were
-deleted** — the bitmap addresses members by *slot*, and slots can have
-holes. The declaration is trusted only when walking the code lengths it
-predicts consumes the following member-code array byte-exactly; where it
-does, the count and slot positions are read rather than guessed. The
-same slot map also addresses the **codebook** arrays, which may be
-written one record per allocated slot and left empty at the rest — an
-interior hole otherwise defeats a trailing-NA trim and silently shifts
-every label past it.
+The page directory uses the same nesting one level up. It is **one**
+declared directory of 131,072 entry slots, in which each geography owns
+a block of 2 × 16 × 16 = 512 entries (288 of them written — an unwritten
+entry is all zero, the same absence as an unpublished geography).
+Nothing here is a second format: the layout (`ivt_layout()`) computes
+the straddling dimension and every stride from the declared widths, and
+the same walk (`ivt_decode()`) reads both cases.
 
 ## Zeros, missing values, and the cell-status block
 
@@ -584,27 +522,21 @@ missing count always comes with the caveats attached rather than hidden.
 
 Whole-geography suppression is surfaced regardless, via
 `metadata$geographies$has_data`. See `inst/notes/ivt-format.md` for the
-byte layout, the legend’s own encoding, and the second (undecoded) tail
-block.
+byte layout, the legend’s own encoding, and the words past the mask (a
+stale copy of it, counted and never used).
 
-## The codebook: labels, geographic ids, footnotes
+## The codebook: labels, identifiers, footnotes
 
-The tail of the file holds the codebook: for each dimension, several
-parallel, **member-ordered** arrays of length-prefixed (“Pascal”: one
-length byte then that many text bytes) strings — member ordinals, the
-name (English then French) and, for Geography, the level, abbreviations,
-classification code, and full **DGUID** (`2021A000011124` = Canada).
-Labels are encoded in **Windows-1252**: the `0x80–0x9F` block carries
-real punctuation (e.g. `0x92` = the curly apostrophe in
-`Tla'amin Lands`), so the byte-class test that frames Pascal records
-must accept it — otherwise such a label aborts a record and splits the
-array mid-stream.
+Each dimension’s codebook is the column store described under
+“Dimensions”, so reading it is a matter of following the dictionary.
+Text is **Windows-1252** — the `0x80–0x9F` block carries real
+punctuation, such as the curly apostrophe in `Tla'amin Lands` — and
+every record is length-prefixed.
 
 ``` r
 
-# labelled long table; read_ivt(geo_attributes = TRUE) attaches the full
-# geography attribute table so tidy can label by name + level.
-tab <- read_ivt(ivt_download("98100023"), geo_attributes = TRUE)
+# labelled long table; geography attributes are part of the default metadata
+tab <- read_ivt(ivt_download("98100023"))
 ivt_tidy(tab)
 #> # A tibble: 24,347,136 × 9
 #>    geo_label geo_name geo_uid        geo_level age   gender  value symbol status
@@ -622,23 +554,25 @@ ivt_tidy(tab)
 #> # ℹ 24,347,126 more rows
 ```
 
-Footnotes are read **from the header**, not by scanning. Table-level
-(cube) notes come from the master directory; each dimension’s notes come
-from its per-dimension slot directory (the `@824 + 14·(k−1)` table
-above). Within a dimension each note carries a **scope** — a *member*
-note (annotating one geography or data member) or a whole-*dimension*
-note — resolved structurally: a `84 01` member bitmap opens the footnote
-region and lists, in member order, which members carry a note, so each
-note surfaces with its `scope`, owning `dimension` and
-`member_id`/`member_refs`. The text itself is tagged `Footnote N` (EN) /
-`Renvoi N` (FR); a bounded tail scan of those markers survives only as a
-loud fallback when the slot directories list none. (Those same
-`Renvoi N` texts also appear per-member in the geography directory’s
-tail as `[01 01][u16 len-4][01]` text blobs — told apart from member
-arrays by their NUL-free payload so they are not miscounted as
-attributes; see `markers.md` §F.) The legacy pre-DGUID files instead
-cite notes as `(N)` markers embedded in the member labels, linked back
-to the members that carry them.
+Footnotes carry a **scope**, and the file declares it:
+
+- **table** notes are the texts the master directory’s language table
+  names;
+- a **member** note is a text one of the dimension’s two note columns
+  names for that member (`_Description` for English, `_ItemNotes2` for
+  French). A chunk of such a column is a `84 01` slot bitmap followed by
+  one block number per flagged slot, or, dense, one number per slot. A
+  named text that is not framed as a footnote is the member’s
+  *description* (`description` / `description_fr` in
+  [`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md));
+- a **dimension** note is the text the dimension’s name record names as
+  the dimension’s own, in that record’s language. Where that text is not
+  framed as a footnote it is the dimension’s *definition*, reported as
+  `metadata$dimensions[[k]]$text` / `text_fr`.
+
+The texts are tagged `Footnote N` / `Renvoi N`. Pre-DGUID files instead
+cite notes as `(N)` markers inside member labels, which are linked back
+to the members carrying them.
 
 ``` r
 
@@ -648,42 +582,28 @@ str(meta$footnotes[[1]])
 #>  $ number     : int 1
 #>  $ text       : chr "Age 'Age' refers to the age of a person (or subject) of interest at last birthday (or relative to a specified, "| __truncated__
 #>  $ scope      : chr "dimension"
-#>  $ dimension  : chr "Age (in single years), average age and median age"
+#>  $ dimension  : chr "Age (in single years), average age and median age (128)"
 #>  $ member_id  : int NA
 #>  $ member_refs: int(0)
 length(meta$footnotes)
 #> [1] 8
 ```
 
-## The 1991 (pre-DGUID) files (1003011)
+## Older vintages and the `02` generation
 
-The 1991 census files are the *same* container in the geography-straddle
-case, with pre-DGUID conventions — fully decoded through the same
-[`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-path (cell-exact against the scraped Beyond 20/20 ground truth):
+**The 1991 census files** (e.g. **1003011**, population by single year
+of age × sex) are the same container in the geography-straddle case,
+with int16 / int32 value pages, a combined geography label
+`"<name> (<GEOUID>) <flag>"` whose name is bilingual
+(`Newfoundland | Terre-Neuve`), and `(N)`-style footnotes. A few
+1981/1991 profiles put a one-member “Values” placeholder first and
+geography *last*; the positional nesting absorbs that without a special
+case. The 1991 profiles also use a dense page variant: no presence
+bitmap, just a value count followed by the values.
 
-- value pages are `int16`/`int32` (markers `0x82`/`0x84`) rather than
-  float64, and presence uses the same **byte-pair-swapped** positional
-  bitmap;
-- geography is a single inline block per chunk of
-  `"<name> (<GEOUID>) <flag>"` — a **bilingual** name
-  (`Newfoundland | Terre-Neuve`), a bare **GEOUID** (a shortened DGUID
-  without the year/area-type prefix), and a data-quality flag;
-- the table identity is stored *out of line* (the `@40`/`@48` header
-  pointers, which are zero on the modern DGUID files — that difference
-  is the format-version signal), and footnotes are the `(N) text` form
-  described above.
-
-A profile lineage of pre-DGUID files (some 1981/1991 profiles)
-additionally puts geography *last* behind a one-member “Values”
-placeholder; the positional nesting absorbs that without a special case.
-
-Pre-2016 tables predate the modern 8-digit b2020 `.zip` endpoint that
+Pre-2016 tables predate the 8-digit `.zip` endpoint
 [`ivt_download()`](https://mountainmath.github.io/canivt/reference/ivt_download.md)
-uses, so fetch the raw `.ivt` through its catalogue row
-([`statcan_ivt_download()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_download.md)
-resolves the `Download.cfm?PID=` link and returns the local path), then
-read it the same way:
+uses, so fetch them through their catalogue row:
 
 ``` r
 
@@ -706,133 +626,85 @@ ivt_tidy(leg)
 #> # ℹ 13,813,460 more rows
 ```
 
-## An older survey-generation container (`02 00 20 00`)
+**The `02 00 20 00` generation** covers older survey products — Health
+Statistics at a Glance (1999), the 1996 Census of Agriculture, the
+provincial Canadian Business Patterns releases of 1997–2002. Pages,
+values and codebook follow the same model. Two things differ in
+practice:
 
-A second, older Beyond 20/20 container generation shares the same
-page/value/ codebook model but starts with `02 00 20 00` instead of
-`04 00 20 00` — byte 0 is a container-generation tag, not part of a
-fixed constant, and
-`ivt_family()`/[`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-handle both transparently. This generation covers older survey product
-lines rather than census geography tables: Health Statistics at a Glance
-(1999), the 1996 Census of Agriculture, the 1996 Small Area Business
-survey, and the provincial Canadian Business Patterns releases of
-1997–2002 (see “Undeclared geometry” below).
+- **Usually no geography.** Their `REGION` / `GEOGRAPHY` dimension
+  declares no geographic identifiers, so it is an ordinary labelled data
+  dimension.
+- **Generated time labels.** A time dimension can have no code or label
+  column at all, only a **date table** (`… 08 00`): zero-suppressed
+  8-byte records, one per slot, holding a date in days since
+  `0000-03-01`. It declares the dimension’s slots the way a `Code`
+  column does — a dimension has one or the other — and the member labels
+  are generated from the dates.
 
-Two things are structurally different, both confined to the descriptor
-and codebook:
-
-- **No geography dimension.** These are single-area survey products —
-  the `REGION`/`GEOGRAPHY` dimension carries no DGUID or geographic
-  identifiers, so
-  [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-  treats it as an ordinary, fully-labelled data dimension:
-  `metadata$geographies` is empty and `cells` has no `geo` column.
-- **Generated time-series labels.** A reference/time dimension can be
-  stored with no code or label array at all — only a per-member **date
-  table** (one-byte populated-slot flags + a 3-byte date, days since
-  `0000-03-01`). Member labels (typically a year) are *generated* from
-  those dates. The slot addressing is the same one described above —
-  this table (`... 08 00`) is simply where a dimension declares it when
-  it carries no `16 00` member-code block. A dimension carries one or
-  the other, never both.
+Values are complete numbers in the indicator’s own unit, with no decimal
+scale to apply; the unit is in the member’s description.
 
 ``` r
 
-# Health Statistics at a Glance 1999 is Borealis-hosted (see vignette("borealis")
-# for browsing/downloading): Quantifier x Geography x Period, no geography
-# dimension, year labels generated from the on-disk dates.
+# Borealis-hosted; see vignette("borealis") for browsing and downloading
 path <- borealis_ivt_download(hits[1, ])   # hits from borealis_ivt_catalogue()
 hsg  <- read_ivt(path)
 ivt_tidy(hsg)
 ```
 
-Values in this generation are complete integers in the indicator’s own
-unit — not a fixed-point encoding needing a decimal scale. The unit is
-stated in the relevant member’s description text, surfaced via
-[`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md)’s
-`description`/`description_fr` columns where it can be mapped
-unambiguously.
+The 1997–98 provincial Business Patterns extracts keep their industry
+members at scattered slots — in one file twenty at the bottom and two at
+1,363–1,364 — and long looked like a container with undeclared geometry.
+It is declared in the same two places as everywhere else: the record’s
+11-bit coordinate width and the live slots of the `Code` column.
 
-See `inst/notes/ivt-format.md` (“The older `02 00 20 00`
-survey-generation container”) and `inst/notes/markers.md` §E.1 for the
-exact byte framings.
+## What the file holds that `canivt` does not use
 
-### Undeclared geometry: the provincial Business Patterns cluster
+Every byte of the file belongs to a block the header accounts for; there
+is no unexplained region. What remains is a short list of content that
+is understood but not read, or carried through without interpretation
+because nothing in the file names it. `inst/notes/coverage.md` (“What is
+left”) is the maintained list.
 
-One corner of this generation declares *less* than everything above
-assumes. The provincial Canadian Business Patterns releases (`PROVSIC*`,
-`PRVNAIC*`, `CACMA*`, 1997–2002; province/CMA × industry ×
-employment-size class) carry **no `16 00` slot table for any
-dimension**, so the outer directory stride — the number of entry slots
-each geography occupies — is stated nowhere in the file and has to be
-*measured* from the page directory itself. It is measured as a
-**tiling**, not a progression: every geography occupies `S` consecutive
-entry slots and writes the same window residues inside them, and the
-smallest `S` that tiles the whole directory wins. That matters because a
-run need not start at window 0 — one file lays its 11 industry windows
-at slots 3..13 of a 16-slot group. A written page whose presence record
-is entirely zero is treated as an **absence**: it carries no cells, so
-it witnesses nothing about where members sit.
-
-Because the geometry is inferred rather than declared, it is **adopted
-only if the decoded values reconcile exactly** on the file’s own
-arithmetic — the industry `Total` member equalling the sum of the detail
-members for every (geography, size class), or `Canada` equalling the sum
-of the provinces. A file whose geometry cannot be measured, or whose
-decode does not reconcile, is left **unsupported** rather than emitting
-unvalidated numbers.
-
-Two caveats travel with these tables, both raised as loud, classed
-warnings:
-
-- the industry **labels are provisional** (`canivt_suba_labels`) —
-  reconciliation validates the *sums*, not the code → member assignment,
-  and a uniform relabel would leave every sum unchanged. There is no
-  published ground truth to settle it against;
-- the recovered geometry itself is flagged (`canivt_suba`), so a caller
-  can spot these tables programmatically or promote the warnings to
-  errors with `options(canivt.strict = TRUE)`.
-
-Values and dimension structure are otherwise ordinary. See `R/suba.R`
-and the sub-A sections of `inst/notes/unsupported-formats.md` and
-`inst/notes/coverage.md`.
+| item | where | state |
+|----|----|----|
+| **Saved view** | slot 2 (`@572`), 160 of 194 files | Read as `metadata$view`: per dimension, its placement (row / column / other) and order. Two widths and a header record are skipped. Presentation only, but it is how the publisher laid the table out |
+| **Table record** | master directory, 32 bytes | Surfaced verbatim as `metadata$table_record`; on the 19 time-series tables its first and last reference date and periods per year are read as `metadata$reference_period`, and its decimal places are read as `metadata$decimals` where set. One tag is understood but not read (whether the table’s pages record cell statuses); one bit and one word are not understood |
+| **Group `kind`** | each member-group block | Surfaced verbatim. Observed: `1` = the group’s cell is the exact sum of its members’, `9` = the group holds its own values. Never used as arithmetic |
+| **Dimension kind and label field** | the dimension record’s `class` word and bytes 8–11 | Skipped. `class` is 2 on a time dimension and 1 on a few regional ones; bytes 8–9 repeat the English name record’s label column; bytes 10–11 (set on six dimensions) are not understood |
+| **Dimension record’s last word** | bytes 78–81 of the dimension record | Skipped. The directory entry of the dimension’s own text, a copy of what the English name record carries |
+| **Combined-label tokens** | older geography labels | The code is checked against a declared identifier; the type and quality-flag tokens are declared by no column on most such tables and are split by content |
+| **Free list, released blocks** | header `@32`; a zeroed 32,768-byte block before most chunked directories | No information; never read |
 
 ## How `canivt` maps to the format
 
 | Region | Function(s) | Source file(s) |
 |----|----|----|
-| Header identity, dimension descriptor, layout | [`ivt_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md); (internal) `ivt_f2_header_layout()`, `ivt_f2_descriptor()` | `R/codebook-f2.R`, `R/dimdir.R` |
-| Page directory / geography index | (internal) `ivt_layout()` | `R/decode.R`, `R/container*.R` |
-| Presence bitmap + value codec (both straddle cases) | (internal) `ivt_decode()` | `R/decode.R`, `R/decode-f2.R` |
-| Index bitmap + cell-status tail (zeros vs missing) | `read_ivt(missing = TRUE)`, [`ivt_missing()`](https://mountainmath.github.io/canivt/reference/ivt_missing.md), [`ivt_tidy_missing()`](https://mountainmath.github.io/canivt/reference/ivt_tidy_missing.md); (internal) `ivt_page_status()`, `ivt_f2_status_legend()` | `R/status.R`, `R/complete.R` |
-| Codebook labels, DGUIDs/GEOUIDs, geography attributes, footnotes | [`ivt_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md), `read_ivt(geo_attributes = TRUE)`; (internal) `ivt_f2_geo_attributes()` | `R/codebook-f2.R`, `R/dimdir.R`, `R/read-f2.R` |
+| Header slot table, dimension records, layout | [`ivt_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md); (internal) `ivt_slot_dir()`, `ivt_f2_descriptor()`, `ivt_layout()` | `R/slots.R`, `R/records.R`, `R/decode.R` |
+| Presence bitmap + value run (both straddle cases) | (internal) `ivt_decode()` | `R/decode.R`, `R/decode-f2.R` |
+| Index bitmap + cell-status tail | [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md), `read_ivt(missing = TRUE)`, [`ivt_missing()`](https://mountainmath.github.io/canivt/reference/ivt_missing.md), [`ivt_tidy_missing()`](https://mountainmath.github.io/canivt/reference/ivt_tidy_missing.md); (internal) `ivt_page_status()`, `ivt_f2_status_legend()` | `R/status.R`, `R/complete.R` |
+| Members, labels, groups, notes | [`ivt_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md), [`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md); (internal) `ivt_f2_dim_field_labels()`, `ivt_f2_dim_groups()`, `ivt_f2_dim_notes()` | `R/fields.R`, `R/dimdir.R`, `R/read-f2.R` |
+| Geography attributes | [`ivt_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md); (internal) `ivt_f2_geo_dict()` | `R/geography.R` |
+| Titles, identity, table notes by language | [`ivt_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md); (internal) `ivt_f2_languages()` | `R/records.R` |
 | Tidy / write outputs | [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md), `ivt_write_*()` | `R/read.R`, `R/write.R` |
 
 ## Validation
 
-`canivt` is validated against the StatCan CSV/metadata downloads: the
-data-dimension-straddle reference (98-10-0241) all 166 geographies and
-7,489,464 cells exact; the geography-straddle reference (98-10-0023) all
-63,404 geographies and 14.5 M cells exact, plus every geography
-attribute and the Age/Gender labels; and the 1991 table (1003011)
-cell-exact for all scraped ground-truth geographies. The unified decoder
-is additionally **byte-identical** to the two former decoders on six
-reference tables, and viewer/CSV-validated across the wider corpus —
-1996–2021 census tables, 1981/1991 profiles, 2001/2006 F-series, large
-2016 `98-400-X` crosstabs, commuting-flow tables, custom extracts, the
-Business Register lineage, and the older `02 00 20 00` survey
-generation. The *published* table — the completion of the store with its
-zeros and flagged cells — is validated separately, cell-for-cell against
-StatCan’s own CSVs on five tables covering every page class, and
-corroborated by the WDS `nbDatapointsCube` count equalling stored +
-flagged.
+External data is used only to validate, never to parse. Against
+StatCan’s CSV and metadata downloads: 98-10-0241 matches on all 166
+geographies and 7,489,464 cells, 98-10-0023 on all 63,404 geographies
+and 14.5 M cells plus every geography attribute and label, and the 1991
+table 1003011 on every geography scraped from the Beyond 20/20 web
+viewer. The *published* table — the store completed with its zeros and
+flagged cells — is checked separately, cell-for-cell against StatCan’s
+CSVs on five tables covering every page class. Where no published copy
+exists, tables are checked on internal identities (totals against their
+parts) and against sibling files.
 
 Three opt-in regression ledgers run the whole local corpus through
 [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md):
 the stored cell count per table, the cell-status tail per table
-(`unreadable` and `contradictory` must stay at zero), and the fold
-(`stored + zeros + flagged == rows == grid`). For older vintages the
-package scrapes the Beyond 20/20 web viewer for ground-truth data to
-validate against. See the `tests/` directory and the notes file
-(`inst/notes/coverage.md`, `decode-history.md`) for the exact figures.
+(`unreadable` and `contradictory` stay at zero), and the fold
+(`stored + zeros + flagged == rows == grid`). See
+`inst/notes/coverage.md` and `decode-history.md` for the figures.

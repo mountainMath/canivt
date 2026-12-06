@@ -1,19 +1,13 @@
 # Custom tabulations from the Borealis Dataverse
 
-The official StatCan census index (see
+The StatCan census index (see
 [`vignette("getting-started")`](https://mountainmath.github.io/canivt/articles/getting-started.md))
 is not the only place Beyond 20/20 tables live. The [**Borealis
-Dataverse**](https://borealisdata.ca) hosts a large collection of
-**custom StatCan tabulations** — cross-tabulations produced on order and
-deposited by researchers, sitting outside the standard product line.
-Unfortunately many are simply re-posts of standard-release StatCan data,
-which clogs up the Borealis repository and makes discovering the truly
-new tables cumbersome, but ~3,000 are custom tables found nowhere else.
-`canivt` can browse that catalogue and download from it exactly like the
-StatCan one.
-
-This vignette browses the Borealis catalogue, downloads one custom
-tabulation, and draws a graph from it.
+Dataverse**](https://borealisdata.ca) hosts **custom StatCan
+tabulations**: cross-tabulations produced on order and deposited by
+researchers. Many deposits are re-posts of standard StatCan tables, but
+about 3,000 are found nowhere else. This vignette browses that
+catalogue, downloads one custom tabulation and draws a graph from it.
 
 ``` r
 
@@ -22,24 +16,22 @@ library(canivt)
 
 ## An API key
 
-The Borealis **search** (building the catalogue) needs a free API key.
+Building the catalogue and downloading a file need a free API key.
 Create one from your Borealis account ([API token
 tab](https://borealisdata.ca/dataverseuser.xhtml?selectTab=apiTokenTab))
-and put it in `.Renviron` (or set it for the session):
+and put it in `.Renviron`, or set it for the session:
 
 ``` r
 
 Sys.setenv(BOREALIS_DATAVERSE_KEY = "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx")
 ```
 
-The key is needed to *build* the catalogue and to *download* a file.
-
 ## 1. Browse the Borealis catalogue
 
 [`borealis_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_catalogue.md)
 searches the Dataverse for every deposited `.ivt` and returns one row
-per file. The search is slow (~90 s, thousands of files), so it is
-cached after the first call; pass `refresh = TRUE` to rebuild it.
+per file. The search takes about 90 s, so it is cached after the first
+call; `refresh = TRUE` rebuilds it.
 
 ``` r
 
@@ -52,10 +44,9 @@ names(catl)
 #>  [9] "md5"           "published_at"  "file_type"
 ```
 
-Each file is addressed by a canonical `key` — `<doi-token>/<file-stem>`
-— because the same filename is reused across datasets (so it folds in
-the deposit’s DOI to stay unique). The numeric `file_id` is always
-unique on its own.
+A file is addressed by its `key`, `<doi-token>/<file-stem>`: file names
+are reused across datasets, so the key includes the deposit’s DOI. The
+numeric `file_id` is unique on its own.
 
 Filter it like any tibble. Here we look for a 2006 British Columbia
 custom tabulation of housing tenure by selected characteristics (order
@@ -75,17 +66,13 @@ hits
 #> 2 …/cro0172986_ct.8-2006-priv… cro0172986_ct.8-2006-private_hous…    …             1358173
 ```
 
-(The `key` DOI token and numeric `file_id` are the deposit’s real
-identifiers — shown abbreviated here; your
-[`borealis_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_catalogue.md)
-will fill them in.)
+(The keys and file ids are abbreviated here.)
 
 ## 2. Download and decode one
 
-Pass a one-row catalogue slice to
-[`borealis_ivt_download()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_download.md).
-It fetches the file from the Dataverse access API into the ivt cache and
-returns the local `.ivt` path, which
+[`borealis_ivt_download()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_download.md)
+takes one catalogue row, downloads the file into the ivt cache and
+returns its path, which
 [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
 decodes like any other table:
 
@@ -95,20 +82,20 @@ path <- borealis_ivt_download(hits[1, ])   # or a bare file_id
 tab  <- read_ivt(path)
 tab
 #> ── IVT table NA ──
-#> NA
-#> 102839 cells | 581 geographies | 3 dimensions | 2 footnotes
+#> CRO0172986_CT.7 (2006 Pop): Tenure (4) and Selected Characteristics (79) for
+#> Population in Private Households of British Columbia, Census Divisions and
+#> Census Subdivisions and Island Trust Areas, 2006 Census, 20% Sample-based Data
+#> 183596 cells | 581 geographies | 3 dimensions | 2 footnotes
 #> geography labelled by name + uid
+#> published grid: 183596 values, 0 flagged as missing
 ```
 
-(This particular custom order carries no inline product id or title —
-hence the `NA` header — but the data and the dimension structure decode
-fine, as we’ll see.)
+A custom order has no product id, hence the `NA`.
 
 [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
-is the one-stop alternative: give it a Borealis `key` or `file_id` and
-it downloads, decodes, caches the Parquet and returns an Arrow dataset —
-it resolves an id against the StatCan catalogue first and falls back to
-Borealis, so the same call works for either source.
+does the same in one call and caches the result as Parquet. It looks an
+id up in the StatCan catalogue first and in Borealis second, so it takes
+a Borealis `key`, file name or `file_id` as well:
 
 ``` r
 
@@ -178,29 +165,6 @@ Abbotsford and Richmond are around three-quarters owner-occupied;
 Vancouver is just above half and Victoria is below, the only city where
 renters outnumber owners.](borealis_files/figure-html/plot-1.png)
 
-## Recap
-
-``` r
-
-library(canivt); library(dplyr); library(ggplot2)
-
-catl <- borealis_ivt_catalogue()                 # 1. browse (needs an API key)
-hits <- catl |> filter(grepl("cro0172986", file))
-
-path <- borealis_ivt_download(hits[1, ])         # 2. download one custom table
-tab  <- read_ivt(path)                           #    decode it like any .ivt
-
-res  <- ivt_tidy(tab) |> filter(...)             # 3. query + graph
-ggplot(res, ...) + geom_col()
-```
-
-Borealis and the StatCan catalogue are complementary sources for the
-same reader: whichever a table comes from,
-[`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-decodes it through one path. See
-[`?borealis_ivt_catalogue`](https://mountainmath.github.io/canivt/reference/borealis_ivt_catalogue.md)
-and
-[`?get_statcan_ivt`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
-for the full API, and
+Whichever source a table comes from, it is decoded through one path. See
 [`vignette("getting-started")`](https://mountainmath.github.io/canivt/articles/getting-started.md)
-for the StatCan-catalogue workflow.
+for the StatCan catalogue.

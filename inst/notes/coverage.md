@@ -8,7 +8,7 @@ but semantics unproven · `[ ]` not parsed / unknown.
 This file is the **status tracker**. The story of how each table/vintage was
 cracked lives in [`decode-history.md`](decode-history.md); the byte-marker catalog
 in [`markers.md`](markers.md); the format spec in [`ivt-format.md`](ivt-format.md);
-the current refusals in [`unsupported-formats.md`](unsupported-formats.md); what
+what
 each file in `R/` does in [`code-map.md`](code-map.md); the sweeps that keep this
 file honest in [`testing.md`](testing.md).
 
@@ -600,8 +600,8 @@ Still cut: a dimension the list omits (98-10-0006's 718-member CMA dimension,
   (`fields.R`). `R/suba.R` and `canivt_suba` / `canivt_suba_labels` are gone;
   all eight files are strict-clean.
 - [x] The remaining **UNSUPPORTED** files — none: all 194 ledger rows are
-  `supported = TRUE` ([`unsupported-formats.md`](unsupported-formats.md) keeps
-  the history of what the gate refused).
+  `supported = TRUE` (what the gate once refused is in
+  [`decode-history.md`](decode-history.md)).
 
 ## Structural guarantees (page geometry is validated, gaps are LOUD)
 
@@ -1065,8 +1065,7 @@ identities:
 | `PRNAIC6dec2000` | 14 geo × 930 NAICS-6 × 11 employment sizes (Business Register) | 71,794 | **all four identities exact, zero residual**: Canada == Σ 13 provinces/territories 10,230/10,230; Total (A) == Indeterminate (B) + Subtotal 13,020/13,020; Subtotal == Σ the 8 size bands 13,020/13,020; NAICS Total == Σ the 929 industries 154/154 |
 
 The other five were ledgered `FALSE` as gate guards at the time; all five have
-since been onboarded (2026-07-26) and the refusal ledger is now empty — see
-[`unsupported-formats.md`](unsupported-formats.md).
+since been onboarded (2026-07-26) and the refusal ledger is now empty.
 
 ## [x] The 256-geography cap — the descriptor record is a count oracle (2026-07-25)
 

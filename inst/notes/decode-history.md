@@ -11,7 +11,6 @@ day-to-day — consult it for the *why*.
   when a gap closes or opens, not this file.
 - [`ivt-format.md`](ivt-format.md) — the authoritative byte-format reference;
   [`markers.md`](markers.md) — the byte-marker catalog.
-- [`unsupported-formats.md`](unsupported-formats.md) — the current refusal ledger.
 
 ## Per-table validation record
 
@@ -435,7 +434,8 @@ plus provinces, no territories):
 
 Two other unledgered corpus files were promoted to `supported = FALSE` guards in
 the same pass — `SP3_NAZQV2_Table-210` and `SP_IE56KT_CDCSDNAIC3dec2006`, both
-already diagnosed in [`unsupported-formats.md`](unsupported-formats.md). Every
+already diagnosed in the refusal ledger of the time (`unsupported-formats.md`,
+removed 2026-12-05 once every file decoded). Every
 file under `CANIVT_IVT_CACHE` now carries a ledger row, so the gate cannot start
 emitting values for one of them unnoticed.
 
@@ -761,8 +761,7 @@ synthetic-aggregate `geo_name` fill and `ord-08035`'s inline name subtraction).
 The five that still fail the gate are ledgered `supported = FALSE` (`Table-080`,
 `PROVSIC2june1998`, `PRVNAIC1dec1998`, `PRSIC2june2001`, `PRVNAIC3_LOC-1`; all
 five were onboarded on 2026-07-26 — see "Sparse directories", the directory-tiling
-entry and the blank-page/sparse-slot entry below) — see
-[`unsupported-formats.md`](unsupported-formats.md). `test-corpus.R` now asserts
+entry and the blank-page/sparse-slot entry below). `test-corpus.R` now asserts
 that **every** corpus folder holding an `.ivt` has a ledger row, so a file cannot
 again sit un-regression-tested.
 

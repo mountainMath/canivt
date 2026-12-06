@@ -38,20 +38,10 @@ ivt_read_table(
 
   `"en"` (default) or `"fr"` endpoint.
 
-- missing:
+- missing, complete:
 
   Passed to
-  [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md):
-  when `TRUE`, also return `$missing`, the flagged cells on their own
-  (which absent cells are suppressed, not applicable, and so on, per the
-  file's own legend).
-
-- complete:
-
-  Passed to
-  [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md):
-  when `TRUE` (the default) `$cells` is the published table – every grid
-  coordinate, zeros written out and flagged cells carrying their symbol.
+  [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md).
 
 - ...:
 
@@ -71,10 +61,10 @@ downloaded (e.g. offline).
 # Downloads from Statistics Canada. Returns NULL with a warning if offline
 # (no error), so no try() is needed.
 # \donttest{
-tab <- ivt_read_table("98100241")
+tab <- ivt_read_table("98100044")
 if (!is.null(tab)) {
-  ivt_write_parquet(tab, file.path(tempdir(), "98100241.parquet"))
-  ivt_write_metadata(tab, file.path(tempdir(), "98100241_metadata"))
+  ivt_write_parquet(tab, file.path(tempdir(), "98100044.parquet"))
+  ivt_write_metadata(tab, file.path(tempdir(), "98100044_metadata"))
 }
 # }
 ```

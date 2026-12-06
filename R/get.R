@@ -519,7 +519,7 @@ ivt_lookup_catalogue <- function(catalogue, quiet = FALSE, error = TRUE) {
     cli::cli_abort(c(
       "No IVT product matches catalogue {.val {catalogue}}.",
       i = "It is also not a local .ivt in the ivt cache ({.path {ivt_cache_dir('ivt', create = FALSE)}}).",
-      i = "See {.fn statcan_ivt_catalogue} for the available products."
+      ivt_catalogue_age_hint(catl)
     ))
   }
   if (length(hit) > 1L) {
@@ -556,8 +556,29 @@ ivt_resolve_source <- function(catalogue, quiet = FALSE) {
   cli::cli_abort(c(
     "No IVT product matches {.val {catalogue}}.",
     i = "It is not in the StatCan catalogue, the Borealis catalogue, or the local ivt cache ({.path {ivt_cache_dir('ivt', create = FALSE)}}).",
-    i = "See {.fn statcan_ivt_catalogue} and {.fn borealis_ivt_catalogue} for the available products."
+    ivt_catalogue_age_hint(ivt_build_catalogue(quiet = TRUE)),
+    ivt_borealis_hint()
   ))
+}
+
+# Said when a lookup finds nothing: how old the StatCan catalogue it searched
+# is and what refreshing it takes ...
+ivt_catalogue_age_hint <- function(catl) {
+  c(i = cli::format_inline("The {ivt_catalogue_kind(catl)} StatCan catalogue it was looked up in is {ivt_catalogue_age(catl)} days old; {.code statcan_ivt_catalogue(refresh = TRUE)} rebuilds it from the live index."),
+    i = IVT_STATCAN_REFRESH_NEEDS)
+}
+
+# ... and whether Borealis was searched at all: without a cached Borealis
+# catalogue the search needs the API key.
+ivt_borealis_hint <- function() {
+  cached <- file.exists(file.path(ivt_cache_dir("data", create = FALSE),
+                                  "borealis_ivt_catalogue.parquet"))
+  if (cached)
+    return(c(i = "{.code borealis_ivt_catalogue(refresh = TRUE)} rebuilds the Borealis catalogue.",
+             i = IVT_BOREALIS_REFRESH_NEEDS))
+  if (nzchar(Sys.getenv("BOREALIS_DATAVERSE_KEY")) &&
+      requireNamespace("dataverse", quietly = TRUE)) return(NULL)
+  c(i = "Borealis was not searched: its catalogue needs the {.pkg dataverse} package and a Borealis API key in {.envvar BOREALIS_DATAVERSE_KEY} (see {.fn borealis_ivt_catalogue}).")
 }
 
 # TRUE when a one-row catalogue tibble is a Borealis row (vs a StatCan row),

@@ -1,9 +1,7 @@
 # Download a StatCan IVT by its direct-download URL
 
-Downloads a `.ivt` (or its containing `.zip`) from a resolved
-[`statcan_ivt_resolve_url()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_resolve_url.md)
-URL into the ivt cache and returns the local `.ivt` path. The payload is
-sniffed: a `.zip` is unzipped, a raw IVT is kept as-is.
+Downloads an `.ivt`, or the `.zip` holding it, into the ivt cache and
+returns the local `.ivt` path.
 
 ## Usage
 
@@ -21,29 +19,26 @@ statcan_ivt_download(
 
 - download_url:
 
-  A direct-download URL (a b2020 `.zip` or a `Download.cfm?PID=`
-  endpoint), **or** a one-row
+  A direct-download URL from
+  [`statcan_ivt_resolve_url()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_resolve_url.md),
+  or a one-row
   [`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md)
-  tibble (its `download_url` and, by default, its `catalogue` number as
-  the cache key are used).
+  tibble.
 
 - key:
 
-  Cache key used to name the per-table folder under the ivt cache.
-  Optional when `download_url` is a catalogue row (defaults to the row's
-  catalogue number).
+  Cache key naming the per-table folder. Defaults to the catalogue
+  number when `download_url` is a catalogue row.
 
 - dest_dir:
 
-  Directory the `.ivt` is written to. Defaults to a per-table folder
-  under the ivt cache
-  ([ivt_cache_dir("ivt")](https://mountainmath.github.io/canivt/reference/ivt_cache_dir.md));
-  [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
-  passes a temporary folder when `keep_ivt = FALSE`.
+  Directory to download into. Defaults to a per-table folder under the
+  ivt cache
+  ([ivt_cache_dir("ivt")](https://mountainmath.github.io/canivt/reference/ivt_cache_dir.md)).
 
 - overwrite:
 
-  Re-download even if a `.ivt` already exists.
+  Re-download even if the `.ivt` already exists.
 
 - quiet:
 
@@ -62,5 +57,7 @@ the endpoint could not be reached.
 # \donttest{
 url <- statcan_ivt_resolve_url("Alternative.cfm?PID=55701&EXT=IVT")
 path <- statcan_ivt_download(url, key = "97-570-X1981004", dest_dir = tempdir())
+#> Downloading <https://www12.statcan.gc.ca/datasets/Download.cfm?PID=55701>
+#> "www12.statcan.gc.ca" answered 403; retrying with a fresh browser (2/6).
 # }
 ```

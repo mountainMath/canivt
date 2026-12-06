@@ -46,17 +46,15 @@ enough.
 
 ## 1. Look up the table in the catalogue
 
-`statcan_ivt_catalogue()` scrapes the StatCan census datasets index into one
-tibble, one row per table, with its `catalogue` number, `census_year`,
-`title`, `topic` and download URLs. It is cached after the first call;
-`refresh = TRUE` scrapes again.
-
-The index, like every pre-2021 table, is served from `www12.statcan.gc.ca`,
-which answers plain requests with a Cloudflare browser check. With the
-[`safeconduct`](https://CRAN.R-project.org/package=safeconduct) package
-installed, canivt fetches through a real browser there. Without it the
-catalogue falls back to the snapshot shipped with the package, and those
-downloads fail with a message saying so.
+`statcan_ivt_catalogue()` is the StatCan census datasets index as one tibble,
+one row per table, with its `catalogue` number, `census_year`, `title`,
+`topic` and download URLs. A snapshot ships with the package, so this needs
+no network. `refresh = TRUE` scrapes the current index and caches it; that
+takes a few minutes and, because the index sits behind a Cloudflare browser
+check, needs the
+[`safeconduct`](https://CRAN.R-project.org/package=safeconduct) package in an
+interactive session. Downloading a pre-2021 table needs `safeconduct` for the
+same reason.
 
 ```{r catalogue}
 catl <- statcan_ivt_catalogue()
