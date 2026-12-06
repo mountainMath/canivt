@@ -21,7 +21,7 @@
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/getting-started.html">Getting started: reading an older census table</a></li>
     <li><a class="dropdown-item" href="../articles/borealis.html">Custom tabulations from the Borealis Dataverse</a></li>
     <li><a class="dropdown-item" href="../articles/custom-files.html">Onboarding custom IVT files</a></li>
-    <li><a class="dropdown-item" href="../articles/ivt-format.html">The Beyond 20/20 IVT file format</a></li>
+    <li><a class="dropdown-item" href="../articles/ivt-format.html">The IVT file format</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -44,78 +44,6 @@
     </div>
 
     <div class="section level2">
-      <h2 id="finding-and-downloading-tables">Finding and downloading tables<a class="anchor" aria-label="anchor" href="#finding-and-downloading-tables"></a></h2>
-
-      <div class="section-desc"><p>Catalogues of the published IVT products and the downloads into the <code>ivt</code> cache. A StatCan catalogue snapshot ships with the package. The <code>www12.statcan.gc.ca</code> host sits behind a browser check; install <code>safeconduct</code> to refresh the catalogue or download a pre-2021 table (see the README).</p></div>
-
-      <dl></dl></div><div class="section level2">
-
-      <h3 id="statistics-canada">Statistics Canada<a class="anchor" aria-label="anchor" href="#statistics-canada"></a></h3>
-
-
-      <dl></dl></div><div class="section level2">
-
-
-
-
-      <dl><dt>
-
-          <code><a href="statcan_ivt_years.html">statcan_ivt_years()</a></code>
-
-        </dt>
-        <dd>Available census versions on the StatCan datasets index</dd>
-
-        <dt>
-
-          <code><a href="statcan_ivt_catalogue.html">statcan_ivt_catalogue()</a></code>
-
-        </dt>
-        <dd>Catalogue of StatCan Beyond 20/20 IVT products</dd>
-
-        <dt>
-
-          <code><a href="statcan_ivt_resolve_url.html">statcan_ivt_resolve_url()</a></code>
-
-        </dt>
-        <dd>Resolve a published IVT link to its direct-download URL</dd>
-
-        <dt>
-
-          <code><a href="statcan_ivt_download.html">statcan_ivt_download()</a></code>
-
-        </dt>
-        <dd>Download a StatCan IVT by its direct-download URL</dd>
-
-        <dt>
-
-          <code><a href="ivt_download.html">ivt_download()</a></code>
-
-        </dt>
-        <dd>Download a Beyond 20/20 IVT table from Statistics Canada</dd>
-      </dl></div><div class="section level2">
-
-      <h3 id="borealis-dataverse">Borealis Dataverse<a class="anchor" aria-label="anchor" href="#borealis-dataverse"></a></h3>
-
-
-      <dl></dl></div><div class="section level2">
-
-
-
-
-      <dl><dt>
-
-          <code><a href="borealis_ivt_catalogue.html">borealis_ivt_catalogue()</a></code>
-
-        </dt>
-        <dd>Catalogue of Borealis Dataverse Beyond 20/20 IVT products</dd>
-
-        <dt>
-
-          <code><a href="borealis_ivt_download.html">borealis_ivt_download()</a></code>
-
-        </dt>
-        <dd>Download a Borealis IVT file into the ivt cache</dd>
-      </dl></div><div class="section level2">
       <h2 id="reading-a-table">Reading a table<a class="anchor" aria-label="anchor" href="#reading-a-table"></a></h2>
 
       <div class="section-desc"><p>Decode an <code>.ivt</code> file into the published table, its codebook and footnotes, and label it.</p></div>
@@ -130,7 +58,7 @@
           <code><a href="read_ivt.html">read_ivt()</a></code>
 
         </dt>
-        <dd>Read a Beyond 20/20 IVT file</dd>
+        <dd>Read an <code>.ivt</code> file</dd>
 
         <dt>
 
@@ -211,9 +139,9 @@
         </dt>
         <dd>Tidy the missing-cell table</dd>
       </dl></div><div class="section level2">
-      <h2 id="writing-to-parquet-and-csv">Writing to Parquet and CSV<a class="anchor" aria-label="anchor" href="#writing-to-parquet-and-csv"></a></h2>
+      <h2 id="converting-to-parquet-and-csv">Converting to Parquet and CSV<a class="anchor" aria-label="anchor" href="#converting-to-parquet-and-csv"></a></h2>
 
-
+      <div class="section-desc"><p>Parquet is the faithful export, one file holding data and metadata. <code><a href="../reference/ivt_write_csv.html">ivt_write_csv()</a></code> writes a zip archive of CSV files with a README, for use outside R.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -268,6 +196,78 @@
 
         </dt>
         <dd>StatCan's coordinate of each row</dd>
+      </dl></div><div class="section level2">
+      <h2 id="finding-and-downloading-tables">Finding and downloading tables<a class="anchor" aria-label="anchor" href="#finding-and-downloading-tables"></a></h2>
+
+      <div class="section-desc"><p>Catalogues of the published IVT products and the downloads into the <code>ivt</code> cache. A StatCan catalogue snapshot ships with the package. The <code>www12.statcan.gc.ca</code> host sits behind a browser check; install <code>safeconduct</code> to refresh the catalogue or download a pre-2021 table (see the README).</p></div>
+
+      <dl></dl></div><div class="section level2">
+
+      <h3 id="statistics-canada">Statistics Canada<a class="anchor" aria-label="anchor" href="#statistics-canada"></a></h3>
+
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="statcan_ivt_years.html">statcan_ivt_years()</a></code>
+
+        </dt>
+        <dd>Available census versions on the StatCan datasets index</dd>
+
+        <dt>
+
+          <code><a href="statcan_ivt_catalogue.html">statcan_ivt_catalogue()</a></code>
+
+        </dt>
+        <dd>Catalogue of StatCan IVT products</dd>
+
+        <dt>
+
+          <code><a href="statcan_ivt_resolve_url.html">statcan_ivt_resolve_url()</a></code>
+
+        </dt>
+        <dd>Resolve a published IVT link to its direct-download URL</dd>
+
+        <dt>
+
+          <code><a href="statcan_ivt_download.html">statcan_ivt_download()</a></code>
+
+        </dt>
+        <dd>Download a StatCan IVT by its direct-download URL</dd>
+
+        <dt>
+
+          <code><a href="ivt_download.html">ivt_download()</a></code>
+
+        </dt>
+        <dd>Download an <code>.ivt</code> table from Statistics Canada</dd>
+      </dl></div><div class="section level2">
+
+      <h3 id="borealis-dataverse">Borealis Dataverse<a class="anchor" aria-label="anchor" href="#borealis-dataverse"></a></h3>
+
+
+      <dl></dl></div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="borealis_ivt_catalogue.html">borealis_ivt_catalogue()</a></code>
+
+        </dt>
+        <dd>Catalogue of Borealis Dataverse IVT products</dd>
+
+        <dt>
+
+          <code><a href="borealis_ivt_download.html">borealis_ivt_download()</a></code>
+
+        </dt>
+        <dd>Download a Borealis IVT file into the ivt cache</dd>
       </dl></div><div class="section level2">
       <h2 id="the-parquet-cache">The Parquet cache<a class="anchor" aria-label="anchor" href="#the-parquet-cache"></a></h2>
 

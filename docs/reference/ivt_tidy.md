@@ -14,7 +14,8 @@ ivt_tidy(
   dim_names = c("slug", "label"),
   language = "en",
   depth = FALSE,
-  missing = FALSE
+  missing = FALSE,
+  unique_labels = TRUE
 )
 ```
 
@@ -45,7 +46,11 @@ ivt_tidy(
 - language:
 
   Language of labels and label-derived column names: `"en"` (default) or
-  `"fr"`. English is used wherever the file has no French.
+  the table's second language – `"fr"` on a Statistics Canada table,
+  otherwise the code in `metadata$languages` (`"es"`). The file's own
+  name for the language is accepted too. The first language is used
+  wherever the file has no second-language copy; a language the table
+  does not declare is an error.
 
 - depth:
 
@@ -59,6 +64,15 @@ ivt_tidy(
   `read_ivt(missing = TRUE, complete = FALSE)`: append its missing cells
   as rows with `value = NA`, with `symbol` and `status` columns. The
   published table already holds them. Default `FALSE`.
+
+- unique_labels:
+
+  Make the trimmed labels unique within their dimension (`TRUE`,
+  default), so that a filter on a label selects one member: a name two
+  members share is qualified by its ancestors (`"Male > 0 to 4 years"`),
+  then by its member id. `FALSE` writes every label as the file declares
+  it; tell members apart by their ids then. Without `trim_labels` the
+  labels are never changed.
 
 ## Value
 

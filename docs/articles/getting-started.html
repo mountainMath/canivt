@@ -42,7 +42,7 @@
 <li><a class="dropdown-item" href="../articles/getting-started.html">Getting started: reading an older census table</a></li>
     <li><a class="dropdown-item" href="../articles/borealis.html">Custom tabulations from the Borealis Dataverse</a></li>
     <li><a class="dropdown-item" href="../articles/custom-files.html">Onboarding custom IVT files</a></li>
-    <li><a class="dropdown-item" href="../articles/ivt-format.html">The Beyond 20/20 IVT file format</a></li>
+    <li><a class="dropdown-item" href="../articles/ivt-format.html">The IVT file format</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -88,9 +88,8 @@ with the data</strong>.</p>
 Territories, Census Divisions and Census Subdivisions</strong>
 (<code>97-570-X1981004</code>). Modern census tables come with a CSV and
 an API, but the pre-2001 vintages are published <strong>only</strong> as
-<em>Beyond 20/20</em> <code>.ivt</code> files. <code>canivt</code>
-decodes them straight from their bytes, so a 1981 profile becomes an
-ordinary data frame.</p>
+<code>.ivt</code> files. <code>canivt</code> decodes them straight from
+their bytes, so a 1981 profile becomes an ordinary data frame.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/mountainMath/canivt" class="external-link">canivt</a></span><span class="op">)</span></span></code></pre></div>
 <div class="section level2">
@@ -238,7 +237,7 @@ clearly bilingual province:</p>
 <span>    breaks <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"English"</span>, <span class="st">"French"</span>, <span class="st">"Other"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>y <span class="op">=</span> <span class="cn">NULL</span>, x <span class="op">=</span> <span class="st">"Share of population"</span>,</span>
 <span>       title <span class="op">=</span> <span class="st">"Mother tongue by province, 1981 Census"</span>,</span>
-<span>       caption <span class="op">=</span> <span class="st">"Data: Decoded from the Beyond 20/20 .ivt file (97-570-X1981004)"</span><span class="op">)</span></span></code></pre></div>
+<span>       caption <span class="op">=</span> <span class="st">"Data: Decoded from the .ivt file (97-570-X1981004)"</span><span class="op">)</span></span></code></pre></div>
 <p><img src="getting-started_files/figure-html/plot-1.png" class="r-plt" alt="Stacked bar chart of 1981 mother-tongue composition by province: English, French and Other shares, ordered by French share. Quebec is overwhelmingly French, New Brunswick roughly one-third French, the rest predominantly English." width="672"></p>
 </div>
 <div class="section level2">

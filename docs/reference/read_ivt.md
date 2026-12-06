@@ -1,8 +1,8 @@
-# Read a Beyond 20/20 IVT file
+# Read an `.ivt` file
 
-Decodes a Statistics Canada Beyond 20/20 `.ivt` table from its own
-bytes: the cells and the codebook (dimension members, geographies,
-footnotes). No companion CSV or metadata download is needed.
+Decodes a data table in the `.ivt` file format from its own bytes: the
+cells and the codebook (dimension members, geographies, footnotes). No
+companion CSV or metadata download is needed.
 
 ## Usage
 
@@ -63,6 +63,12 @@ An `ivt` object, a list with:
 - `product_id`, `title_en`, `title_fr` (`NA` for a table in one
   language), `universe`, and `title_undeclared` (titles the file assigns
   no language);
+
+- `languages` – the languages the file declares: `code`, the file's own
+  `name` for the language, and its `id` in the file. Every `_fr` name
+  here and in the functions that take the result is the SECOND declared
+  language: for a table in English and Spanish it is `title_es`,
+  `members_es`, `level_es`, and `language = "es"` selects it;
 
 - `dimensions` – per dimension its name and its members' labels in both
   languages and, where declared, its definition (`text` / `text_fr`),

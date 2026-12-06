@@ -2,7 +2,7 @@
 
 The StatCan census index (see
 [`vignette("getting-started")`](https://mountainmath.github.io/canivt/articles/getting-started.md))
-is not the only place Beyond 20/20 tables live. The [**Borealis
+is not the only place `.ivt` tables live. The [**Borealis
 Dataverse**](https://borealisdata.ca) hosts **custom StatCan
 tabulations**: cross-tabulations produced on order and deposited by
 researchers. Many deposits are re-posts of standard StatCan tables, but

@@ -1,5 +1,81 @@
 # Changelog
 
+## canivt (development version)
+
+The package is described as what it is: a decoder of the `.ivt` file
+format. The title, README and help pages lead with the format; finding
+and downloading Statistics Canada and Borealis tables is a convenience
+on top.
+
+- **[`ivt_write_csv()`](https://mountainmath.github.io/canivt/reference/ivt_write_csv.md)
+  writes a zip archive by default** (no path, or a path ending in
+  `.zip`): `data.csv` with member ids beside the labels, the metadata as
+  CSV files (`members.csv`, `geographies.csv`, `footnotes.csv`,
+  `status_legend.csv`, `table_info.csv`, …), `columns.csv` describing
+  every column of `data.csv` and what it joins to, and a `README.txt`
+  generated for the table. A CSV file has room for the cells only; the
+  archive is the form to hand to somebody who does not use R. Flagged
+  cells are rows of `data.csv`, so there is no `_missing` file, and a
+  missing value is an empty field. A path ending in `.csv` or `.csv.gz`
+  writes the bare tidy table as before. **Changed default:**
+  `ivt_write_csv(x)` with no path used to write `<pid>_<lang>.csv.gz`
+  into the cache and now writes `<pid>_<lang>.zip`. Writing the archive
+  needs the `zip` package or a `zip` program.
+- **`unique_labels`**, a new argument of
+  [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md),
+  [`ivt_tidy_missing()`](https://mountainmath.github.io/canivt/reference/ivt_tidy_missing.md),
+  [`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md),
+  [`collect_ivt()`](https://mountainmath.github.io/canivt/reference/collect_ivt.md),
+  [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md)
+  and
+  [`ivt_write_csv()`](https://mountainmath.github.io/canivt/reference/ivt_write_csv.md).
+  The default, `TRUE`, is what was written before: a label two members
+  of a dimension share is qualified by its ancestors.
+  `unique_labels = FALSE` writes the labels as the file declares them
+  (trimmed of indentation); the member ids tell the members apart. A
+  Parquet file records the choice
+  (`ivt_parquet_metadata(p)$unique_labels`).
+
+Three limits that only files from outside the test corpus reached, found
+on the first non-Statistics Canada tables tried (the JODI world oil
+database) and on Statistics Canada extracts republished by the
+Government of Alberta. The 203-table corpus (nine new) decodes; the 194
+tables of 0.6.0 read as before.
+
+- **Pages of a table saved again after being cut down were dropped
+  without a warning.** A page rewritten shorter keeps its old block, and
+  a page-directory entry whose block was more than 256 bytes larger than
+  its page was read as an unwritten entry. Any entry with used \<=
+  allocated is now read (`dec17_canprov_est.ivt`: 59,727 stored cells,
+  not 56,155), and a written entry the reader still rejects is reported
+  (`canivt_dir_entry_rejected`).
+- **Page head code `0x0f`** (a 224-byte index) is read; such pages were
+  skipped, loudly.
+- **The support check no longer looks only at a window of the page
+  directory.** It sampled the first 4,096 entries and walked back at
+  most 65,535 from the last, so a subset opening with unwritten entries,
+  or a nine-dimension table, was refused.
+- **A table’s second language is the one it declares, not French.** The
+  JODI tables are English and Spanish: their metadata is `title_es`,
+  `dimension_names_es`, `members_es`,
+  [`ivt_members()`](https://mountainmath.github.io/canivt/reference/ivt_members.md)
+  has `level_es`, `language = "es"` (or `"Español"`, the file’s own name
+  for it) selects it in
+  [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
+  consumers,
+  [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md),
+  [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md)
+  /
+  [`ivt_write_csv()`](https://mountainmath.github.io/canivt/reference/ivt_write_csv.md)
+  and
+  [`collect_ivt()`](https://mountainmath.github.io/canivt/reference/collect_ivt.md),
+  and a Parquet file records `languages = ["es", "en"]`. New
+  `metadata$languages` lists the declared languages (code, the file’s
+  name for it, id) for every table. Nothing changes for an English /
+  French table. Asking for a language the table does not declare is an
+  error that names the ones it does. A table declaring more than two
+  languages is not supported.
+
 ## canivt 0.6.0
 
 The reader now follows what each file declares about itself – its page

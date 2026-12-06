@@ -21,7 +21,7 @@
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/getting-started.html">Getting started: reading an older census table</a></li>
     <li><a class="dropdown-item" href="../articles/borealis.html">Custom tabulations from the Borealis Dataverse</a></li>
     <li><a class="dropdown-item" href="../articles/custom-files.html">Onboarding custom IVT files</a></li>
-    <li><a class="dropdown-item" href="../articles/ivt-format.html">The Beyond 20/20 IVT file format</a></li>
+    <li><a class="dropdown-item" href="../articles/ivt-format.html">The IVT file format</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -62,6 +62,7 @@
 <span>  options <span class="op">=</span> <span class="fu"><a href="ivt_options.html">ivt_options</a></span><span class="op">(</span><span class="op">)</span>,</span>
 <span>  chunk_cells <span class="op">=</span> <span class="va">options</span><span class="op">$</span><span class="va">chunk_cells</span>,</span>
 <span>  source <span class="op">=</span> <span class="cn">NULL</span>,</span>
+<span>  unique_labels <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  <span class="va">...</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
@@ -122,6 +123,13 @@ as it is in the metadata, e.g. <code>list(kind = "statcan", catalogue = "98-10-0
 and MD5 are always recorded, never its directory.</p></dd>
 
 
+<dt id="arg-unique-labels">unique_labels<a class="anchor" aria-label="anchor" href="#arg-unique-labels"></a></dt>
+<dd><p>Make the labels of each dimension unique (<code>TRUE</code>,
+default) or write them as the file declares them (<code>FALSE</code>), in which
+case two members of a dimension can share a label and are told apart by
+their ids. See <code><a href="ivt_tidy.html">ivt_tidy()</a></code>.</p></dd>
+
+
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
 <dd><p>Passed to <code><a href="https://arrow.apache.org/docs/r/reference/write_parquet.html" class="external-link">arrow::write_parquet()</a></code>. Compression is zstd unless
 <code>compression</code> is given.</p></dd>
@@ -145,11 +153,13 @@ cell-status legend. <code><a href="ivt_parquet_metadata.html">ivt_parquet_metada
 reader that knows nothing of canivt can use sit beside it (<code>title_en</code>,
 <code>title_fr</code>, <code>language</code>, <code>languages</code>, <code>columns</code>, <code>primary_key</code>,
 <code>source_url</code>).</p></li>
-</ul><p>Labels are written in one language, trimmed of their indentation and made
-unique within their dimension: a name two members share is qualified by its
-ancestors (<code>"Male &gt; 0 to 4 years"</code>), then by its member id. The label as
-the file declares it is in the metadata. Geography names are written as
-they are, and many repeat: tell geographies apart by <code>geo_uid</code> or <code>geo_id</code>.</p>
+</ul><p>Labels are written in one language, trimmed of their indentation and, by
+default, made unique within their dimension: a name two members share is
+qualified by its ancestors (<code>"Male &gt; 0 to 4 years"</code>), then by its member
+id. <code>unique_labels = FALSE</code> writes them as the file declares them. Either
+way the declared label is in the metadata and the member id is beside the
+label. Geography names are written as they are, and many repeat: tell
+geographies apart by <code>geo_uid</code> or <code>geo_id</code>.</p>
 <p>What a geography column already determines is stored once, in the
 metadata, instead of on every row: the quality notes (by <code>dqf_code</code>), the
 area type (by <code>geo_level</code> and <code>geo_type_abbr</code>) and the other language's

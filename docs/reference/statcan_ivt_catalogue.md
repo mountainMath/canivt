@@ -1,4 +1,4 @@
-# Catalogue of StatCan Beyond 20/20 IVT products
+# Catalogue of StatCan IVT products
 
 The catalogue of every IVT product in the StatCan census datasets index.
 A snapshot ships with the package and is what you get until you refresh:

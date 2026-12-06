@@ -28,8 +28,8 @@ label_ivt_columns(x, members = NULL, language = NULL)
 
 - language:
 
-  `"en"` or `"fr"`. `NULL` (default) is the language the Parquet was
-  written in
+  `"en"`, `"fr"` or the code of the table's own second language. `NULL`
+  (default) is the language the Parquet was written in
   ([`ivt_parquet_language()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_language.md)).
 
 ## Value

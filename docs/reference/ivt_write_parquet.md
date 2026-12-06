@@ -16,6 +16,7 @@ ivt_write_parquet(
   options = ivt_options(),
   chunk_cells = options$chunk_cells,
   source = NULL,
+  unique_labels = TRUE,
   ...
 )
 ```
@@ -85,6 +86,13 @@ ivt_write_parquet(
   fills it in. The file's name, size and MD5 are always recorded, never
   its directory.
 
+- unique_labels:
+
+  Make the labels of each dimension unique (`TRUE`, default) or write
+  them as the file declares them (`FALSE`), in which case two members of
+  a dimension can share a label and are told apart by their ids. See
+  [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md).
+
 - ...:
 
   Passed to
@@ -111,12 +119,13 @@ ivt_write_parquet(
   sit beside it (`title_en`, `title_fr`, `language`, `languages`,
   `columns`, `primary_key`, `source_url`).
 
-Labels are written in one language, trimmed of their indentation and
-made unique within their dimension: a name two members share is
+Labels are written in one language, trimmed of their indentation and, by
+default, made unique within their dimension: a name two members share is
 qualified by its ancestors (`"Male > 0 to 4 years"`), then by its member
-id. The label as the file declares it is in the metadata. Geography
-names are written as they are, and many repeat: tell geographies apart
-by `geo_uid` or `geo_id`.
+id. `unique_labels = FALSE` writes them as the file declares them.
+Either way the declared label is in the metadata and the member id is
+beside the label. Geography names are written as they are, and many
+repeat: tell geographies apart by `geo_uid` or `geo_id`.
 
 What a geography column already determines is stored once, in the
 metadata, instead of on every row: the quality notes (by `dqf_code`),

@@ -48,9 +48,11 @@ collect_ivt(
 
 - language:
 
-  Language of the factor levels: `"en"` or `"fr"`. `NULL` (default) is
-  `"en"` for an `ivt` object and the language the Parquet was written in
-  otherwise
+  Language of the factor levels: `"en"`, `"fr"` or the code of the
+  table's own second language (see
+  [`ivt_tidy()`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md)).
+  `NULL` (default) is `"en"` for an `ivt` object and the language the
+  Parquet was written in otherwise
   ([`ivt_parquet_language()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_language.md)).
 
 - ...:

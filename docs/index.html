@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Download and Parse Statistics Canada Beyond 20/20 Tables • canivt</title>
+<title>Read .ivt Data Tables and Convert Them to Parquet and CSV • canivt</title>
 <!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="favicon-96x96.png">
 <link rel="icon" type="”image/svg+xml”" href="favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
@@ -16,9 +16,9 @@
 <script src="deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="deps/headroom-0.11.0/headroom.min.js"></script><script src="deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="deps/search-1.0.0/fuse.min.js"></script><script src="deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="pkgdown.js"></script><link href="extra.css" rel="stylesheet">
-<meta property="og:title" content="Download and Parse Statistics Canada Beyond 20/20 Tables">
-<meta name="description" content="Parses Statistics Canada Beyond 20/20 .ivt tables into tidy data frames, Parquet or CSV files, and extracts the table metadata that is not part of the cells: dimension members, geographic identifiers and footnotes. Statistics Canada publishes these tables under its Open Licence (&lt;https://www.statcan.gc.ca/en/reference/licence&gt;), the package facilitates data discovery and download.">
-<meta property="og:description" content="Parses Statistics Canada Beyond 20/20 .ivt tables into tidy data frames, Parquet or CSV files, and extracts the table metadata that is not part of the cells: dimension members, geographic identifiers and footnotes. Statistics Canada publishes these tables under its Open Licence (&lt;https://www.statcan.gc.ca/en/reference/licence&gt;), the package facilitates data discovery and download.">
+<meta property="og:title" content="Read .ivt Data Tables and Convert Them to Parquet and CSV">
+<meta name="description" content="Decodes data tables stored in the .ivt file format, the multidimensional table files that statistical agencies such as Statistics Canada distribute for the Beyond 20/20 table browser, into tidy data frames. Converts them to Parquet files, or to archives of CSV files, that keep the metadata of the table beside its cells: dimension members in every language the file declares, geographic identifiers, footnotes, and the flags of suppressed or unavailable cells. The format is undocumented; the decoder reads the declarations in the file itself and is described in the package vignettes. Helper functions find and download the tables Statistics Canada publishes under its Open Licence (&lt;https://www.statcan.gc.ca/en/reference/licence&gt;) and those held by the Borealis Dataverse.">
+<meta property="og:description" content="Decodes data tables stored in the .ivt file format, the multidimensional table files that statistical agencies such as Statistics Canada distribute for the Beyond 20/20 table browser, into tidy data frames. Converts them to Parquet files, or to archives of CSV files, that keep the metadata of the table beside its cells: dimension members in every language the file declares, geographic identifiers, footnotes, and the flags of suppressed or unavailable cells. The format is undocumented; the decoder reads the declarations in the file itself and is described in the package vignettes. Helper functions find and download the tables Statistics Canada publishes under its Open Licence (&lt;https://www.statcan.gc.ca/en/reference/licence&gt;) and those held by the Borealis Dataverse.">
 <meta property="og:image" content="https://mountainmath.github.io/canivt/logo.png">
 </head>
 <body>
@@ -45,7 +45,7 @@
 <li><a class="dropdown-item" href="articles/getting-started.html">Getting started: reading an older census table</a></li>
     <li><a class="dropdown-item" href="articles/borealis.html">Custom tabulations from the Borealis Dataverse</a></li>
     <li><a class="dropdown-item" href="articles/custom-files.html">Onboarding custom IVT files</a></li>
-    <li><a class="dropdown-item" href="articles/ivt-format.html">The Beyond 20/20 IVT file format</a></li>
+    <li><a class="dropdown-item" href="articles/ivt-format.html">The IVT file format</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="news/index.html">Changelog</a></li>
@@ -78,8 +78,10 @@
 </div>
 <!-- badges: start -->
 
-<p><strong>canivt</strong> parses <a href="https://www.statcan.gc.ca/en/public/beyond20-20" class="external-link">Statistics Canada <em>Beyond 20/20</em> <code>.ivt</code> data tables</a> into tidy data frames, Parquet, or CSV. It also extracts the table metadata, which is bundled into the Parquet file and can be written as companion CSV files when exporting to CSV.</p>
-<p>The package also facilitates data discovery and download from StatCan, and from the Borealis Dataverse if a Borealis API key is set.</p>
+<p><strong>canivt</strong> reads data tables in the <code>.ivt</code> file format and converts them to tidy data frames, Parquet, or CSV.</p>
+<p>An <code>.ivt</code> file holds one multidimensional table: the cells, and with them the dimensions and their members, often in two languages, geographic identifiers, footnotes, and the reason a cell has no value. Statistical agencies have distributed tables this way for decades, to be opened in the Beyond 20/20 table browser. The format is binary and undocumented. canivt decodes it, so that the data and its metadata can be used in R, or in any tool that reads Parquet or CSV.</p>
+<p>Statistics Canada is the largest publisher of <code>.ivt</code> tables, and the package includes helpers to find and download them from Statistics Canada and from the Borealis Dataverse. Tables from other publishers read the same way.</p>
+<p>canivt is an independent open-source project. It decodes a file format; it is not a table browser, and is not affiliated with or endorsed by the makers of the Beyond 20/20 software or by Statistics Canada.</p>
 <p>See the <a href="https://mountainmath.github.io/canivt/">documentation and articles</a> for more.</p>
 <div class="section level2">
 <h2 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
@@ -87,29 +89,16 @@
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="co"># install.packages("remotes")</span></span>
 <span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"mountainMath/canivt"</span><span class="op">)</span></span></code></pre></div>
-<p><code>arrow</code> (Parquet) and <code>readr</code> (faster CSV) are optional but improve performance if present.</p>
-<p>Pre-2021 tables are served from <code>www12.statcan.gc.ca</code>, which refuses plain HTTP requests with a Cloudflare browser check. With the <a href="https://CRAN.R-project.org/package=safeconduct" class="external-link"><code>safeconduct</code></a> package (0.1.1 or later) installed, canivt fetches from that host through a real browser; without it those fetches fail with a message saying so. The 2021 tables and Borealis need no browser.</p>
+<p>Reading a file needs nothing further. Writing Parquet needs <code>arrow</code> and <code>jsonlite</code>; <code>readr</code> makes CSV writing faster and <code>zip</code> makes it independent of a system <code>zip</code> program.</p>
 </div>
 <div class="section level2">
-<h2 id="usage">Usage<a class="anchor" aria-label="anchor" href="#usage"></a>
+<h2 id="reading-an-ivt-file">Reading an <code>.ivt</code> file<a class="anchor" aria-label="anchor" href="#reading-an-ivt-file"></a>
 </h2>
-<p><code><a href="reference/get_statcan_ivt.html">get_statcan_ivt()</a></code> does everything in one call: it downloads a table, decodes it, caches it as Parquet and returns an <a href="https://arrow.apache.org/docs/r/" class="external-link"><code>arrow</code></a> connection to query lazily. A table is named by its StatCan catalogue number, a Borealis id, or the name of an <code>.ivt</code> file that was manually placed in the cache.</p>
+<p><code><a href="reference/read_ivt.html">read_ivt()</a></code> decodes a file into its cells and its metadata, in memory.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/mountainMath/canivt" class="external-link">canivt</a></span><span class="op">)</span></span>
 <span></span>
-<span><span class="va">ds</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/get_statcan_ivt.html">get_statcan_ivt</a></span><span class="op">(</span><span class="st">"98-10-0241"</span><span class="op">)</span>   <span class="co"># cached: a second call is instant</span></span>
-<span><span class="fu"><a href="reference/collect_ivt.html">collect_ivt</a></span><span class="op">(</span><span class="va">ds</span><span class="op">)</span>                       <span class="co"># a tibble, dimensions as factors</span></span>
-<span><span class="fu"><a href="reference/ivt_parquet_metadata.html">ivt_parquet_metadata</a></span><span class="op">(</span><span class="va">ds</span><span class="op">)</span>              <span class="co"># members, footnotes, source, ...</span></span></code></pre></div>
-<p>To find a table, search the catalogue of StatCan’s census IVT products. A snapshot ships with the package; <code>statcan_ivt_catalogue(refresh = TRUE)</code> scrapes the current one, which takes a few minutes and needs <code>safeconduct</code> in an interactive session.</p>
-<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">catl</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/statcan_ivt_catalogue.html">statcan_ivt_catalogue</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">catl</span>, <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"tenure"</span>, <span class="va">title</span>, ignore.case <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<div class="section level3">
-<h3 id="working-with-a-file">Working with a file<a class="anchor" aria-label="anchor" href="#working-with-a-file"></a>
-</h3>
-<p><code><a href="reference/read_ivt.html">read_ivt()</a></code> decodes an <code>.ivt</code> file into its cells and its codebook, in memory.</p>
-<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_ivt.html">read_ivt</a></span><span class="op">(</span><span class="fu"><a href="reference/ivt_download.html">ivt_download</a></span><span class="op">(</span><span class="st">"98100044"</span><span class="op">)</span><span class="op">)</span>   <span class="co"># or the path of a local .ivt</span></span>
+<span><span class="va">tab</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/read_ivt.html">read_ivt</a></span><span class="op">(</span><span class="st">"98100044.ivt"</span><span class="op">)</span></span>
 <span><span class="va">tab</span></span>
 <span><span class="co">#&gt; ── IVT table 98100044 ──</span></span>
 <span><span class="co">#&gt; Type of collective dwelling and collective dwellings occupied by usual residents ...</span></span>
@@ -118,27 +107,112 @@
 <span><span class="co">#&gt; published grid: 448 values, 0 flagged as missing</span></span>
 <span></span>
 <span><span class="fu"><a href="reference/ivt_tidy.html">ivt_tidy</a></span><span class="op">(</span><span class="va">tab</span><span class="op">)</span>                     <span class="co"># labelled long table, one value per row</span></span>
-<span><span class="fu"><a href="reference/ivt_tidy.html">ivt_tidy</a></span><span class="op">(</span><span class="va">tab</span>, language <span class="op">=</span> <span class="st">"fr"</span><span class="op">)</span>    <span class="co"># French labels where the file has them</span></span>
+<span><span class="fu"><a href="reference/ivt_tidy.html">ivt_tidy</a></span><span class="op">(</span><span class="va">tab</span>, language <span class="op">=</span> <span class="st">"fr"</span><span class="op">)</span>    <span class="co"># the file's second language, where it has one</span></span>
 <span><span class="fu"><a href="reference/collect_ivt.html">collect_ivt</a></span><span class="op">(</span><span class="va">tab</span><span class="op">)</span>                  <span class="co"># dimensions as factors with all members as levels</span></span>
+<span><span class="fu"><a href="reference/ivt_members.html">ivt_members</a></span><span class="op">(</span><span class="va">tab</span><span class="op">)</span>                  <span class="co"># every member of every dimension</span></span>
 <span></span>
-<span><span class="fu"><a href="reference/ivt_metadata.html">ivt_metadata</a></span><span class="op">(</span><span class="va">tab</span><span class="op">$</span><span class="va">path</span><span class="op">)</span>            <span class="co"># a summary of the file, without decoding a cell</span></span></code></pre></div>
-<p>Tables can be converted to Parquet or CSV for more convenient and faster subsequent access. The conversion streams the data in chunks to avoid memory bottlenecks.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu"><a href="reference/ivt_write_parquet.html">ivt_write_parquet</a></span><span class="op">(</span><span class="st">"98100241.ivt"</span>, <span class="st">"98100241.parquet"</span><span class="op">)</span>  <span class="co"># data and metadata in one file</span></span>
-<span><span class="fu"><a href="reference/ivt_write_csv.html">ivt_write_csv</a></span><span class="op">(</span><span class="st">"98100241.ivt"</span>, <span class="st">"98100241.csv.gz"</span><span class="op">)</span>       <span class="co"># data only</span></span>
-<span><span class="fu"><a href="reference/ivt_write_metadata.html">ivt_write_metadata</a></span><span class="op">(</span><span class="fu"><a href="reference/ivt_metadata.html">ivt_metadata</a></span><span class="op">(</span><span class="st">"98100241.ivt"</span><span class="op">)</span>, <span class="st">"98100241_metadata"</span><span class="op">)</span>  <span class="co"># metadata as CSV files</span></span></code></pre></div>
-<p>The resulting Parquet file, or the CSV with its metadata files, faithfully encodes the information contained in the <code>.ivt</code> file. Suppressed or unavailable cells are marked as <code>NA</code> with the symbol and reason given in the <code>.ivt</code>.</p>
+<span><span class="fu"><a href="reference/ivt_metadata.html">ivt_metadata</a></span><span class="op">(</span><span class="st">"98100044.ivt"</span><span class="op">)</span>      <span class="co"># a summary of the file, without decoding a cell</span></span></code></pre></div>
+<p>The result is the table as published: one row per cell, zeros written out, and suppressed or unavailable cells as <code>NA</code> with the symbol and the reason the file gives for them.</p>
+<p>A small sample file ships with the package: <code>system.file("extdata", "98100044.ivt", package = "canivt")</code>.</p>
 </div>
+<div class="section level2">
+<h2 id="converting-to-parquet-or-csv">Converting to Parquet or CSV<a class="anchor" aria-label="anchor" href="#converting-to-parquet-or-csv"></a>
+</h2>
+<p>Both converters take the path of an <code>.ivt</code> file and write the table a chunk at a time, so a table larger than memory converts.</p>
+<div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="reference/ivt_write_parquet.html">ivt_write_parquet</a></span><span class="op">(</span><span class="st">"98100241.ivt"</span>, <span class="st">"98100241.parquet"</span><span class="op">)</span>  <span class="co"># one file: data and metadata</span></span>
+<span><span class="fu"><a href="reference/ivt_write_csv.html">ivt_write_csv</a></span><span class="op">(</span><span class="st">"98100241.ivt"</span>, <span class="st">"98100241.zip"</span><span class="op">)</span>          <span class="co"># an archive of CSV files and a README</span></span></code></pre></div>
+<p><strong>Parquet</strong> is the faithful export. The file holds the data, with member ids beside the labels and typed columns, and carries everything else as JSON in its key-value metadata, which any Parquet reader exposes. <code><a href="reference/ivt_parquet_metadata.html">ivt_parquet_metadata()</a></code> and <code><a href="reference/ivt_parquet_geography.html">ivt_parquet_geography()</a></code> read it back in R.</p>
+<p><strong>CSV</strong> has room for the cells only, so <code><a href="reference/ivt_write_csv.html">ivt_write_csv()</a></code> writes a zip archive: <code>data.csv</code>, the metadata as further CSV files, and a <code>README.txt</code> generated for the table that says what each file is and how they join. It is meant to be handed to somebody who does not use R.</p>
+<table class="table">
+<colgroup>
+<col width="33%">
+<col width="33%">
+<col width="33%">
+</colgroup>
+<thead><tr>
+<th></th>
+<th>Parquet</th>
+<th>CSV archive (<code>.zip</code>)</th>
+</tr></thead>
+<tbody>
+<tr>
+<td>Cells, published zeros, flagged cells with symbol and reason</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>Member ids beside labels</td>
+<td>✓</td>
+<td>✓</td>
+</tr>
+<tr>
+<td>Members in every declared language, descriptions, hierarchy</td>
+<td>file metadata</td>
+<td><code>members.csv</code></td>
+</tr>
+<tr>
+<td>Geography identifiers and attributes</td>
+<td>columns and file metadata</td>
+<td><code>geographies.csv</code></td>
+</tr>
+<tr>
+<td>Footnotes and what they are attached to, legends</td>
+<td>file metadata</td>
+<td>
+<code>footnotes.csv</code>, <code>status_legend.csv</code>, …</td>
+</tr>
+<tr>
+<td>Name, size and MD5 of the source file</td>
+<td>✓</td>
+<td><code>table_info.csv</code></td>
+</tr>
+<tr>
+<td>Column types</td>
+<td>✓</td>
+<td>— (read identifiers as text)</td>
+</tr>
+<tr>
+<td>Order of a dimension’s members</td>
+<td>file metadata</td>
+<td><code>members.csv</code></td>
+</tr>
+<tr>
+<td>Self-describing without canivt</td>
+<td>key-value JSON</td>
+<td>
+<code>README.txt</code>, <code>columns.csv</code>
+</td>
+</tr>
+</tbody>
+</table>
+<p>Labels are written in one language (<code>language =</code>), trimmed of their indentation and made unique within their dimension: a name two members share is qualified by its ancestors (<code>"Male &gt; 0 to 4 years"</code>), so that a filter on a label selects one member. <code>unique_labels = FALSE</code> writes the labels exactly as the file declares them; the member ids tell members apart either way.</p>
+<p>A path ending in <code>.csv</code> or <code>.csv.gz</code> writes the tidy data table alone, and <code><a href="reference/ivt_write_metadata.html">ivt_write_metadata()</a></code> writes the metadata files into a directory.</p>
+</div>
+<div class="section level2">
+<h2 id="getting-tables-from-statistics-canada">Getting tables from Statistics Canada<a class="anchor" aria-label="anchor" href="#getting-tables-from-statistics-canada"></a>
+</h2>
+<p><code><a href="reference/get_statcan_ivt.html">get_statcan_ivt()</a></code> downloads a table, decodes it, caches it as Parquet and returns an <a href="https://arrow.apache.org/docs/r/" class="external-link"><code>arrow</code></a> connection to query lazily. A table is named by its StatCan catalogue number, a Borealis id, or the name of an <code>.ivt</code> file that was manually placed in the cache.</p>
+<div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">ds</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/get_statcan_ivt.html">get_statcan_ivt</a></span><span class="op">(</span><span class="st">"98-10-0241"</span><span class="op">)</span>   <span class="co"># cached: a second call is instant</span></span>
+<span><span class="fu"><a href="reference/collect_ivt.html">collect_ivt</a></span><span class="op">(</span><span class="va">ds</span><span class="op">)</span>                       <span class="co"># a tibble, dimensions as factors</span></span>
+<span><span class="fu"><a href="reference/ivt_parquet_metadata.html">ivt_parquet_metadata</a></span><span class="op">(</span><span class="va">ds</span><span class="op">)</span>              <span class="co"># members, footnotes, source, ...</span></span></code></pre></div>
+<p>To find a table, search the catalogue of StatCan’s census IVT products. A snapshot ships with the package; <code>statcan_ivt_catalogue(refresh = TRUE)</code> scrapes the current one, which takes a few minutes and needs <code>safeconduct</code> in an interactive session.</p>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">catl</span> <span class="op">&lt;-</span> <span class="fu"><a href="reference/statcan_ivt_catalogue.html">statcan_ivt_catalogue</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/base/subset.html" class="external-link">subset</a></span><span class="op">(</span><span class="va">catl</span>, <span class="fu"><a href="https://rdrr.io/r/base/grep.html" class="external-link">grepl</a></span><span class="op">(</span><span class="st">"tenure"</span>, <span class="va">title</span>, ignore.case <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p>Pre-2021 tables are served from <code>www12.statcan.gc.ca</code>, which refuses plain HTTP requests with a Cloudflare browser check. With the <a href="https://CRAN.R-project.org/package=safeconduct" class="external-link"><code>safeconduct</code></a> package (0.1.1 or later) installed, canivt fetches from that host through a real browser; without it those fetches fail with a message saying so. The 2021 tables and Borealis need no browser. The <a href="https://mountainmath.github.io/canivt/articles/borealis.html">Borealis article</a> covers the Dataverse holdings, which need an API key.</p>
 </div>
 <div class="section level2">
 <h2 id="coverage">Coverage<a class="anchor" aria-label="anchor" href="#coverage"></a>
 </h2>
-<p>canivt aims to read every IVT file, and has been validated against a sizeable corpus of standard and custom releases. There are currently no known failures of parsing <code>.ivt</code> files. The format is undocumented, though, so there may be vintages it does not cover. If you find one, please <a href="https://github.com/mountainMath/canivt/issues" class="external-link">open an issue</a> with a link to the file and a brief description of the failure.</p>
+<p>canivt aims to read every <code>.ivt</code> file. It is tested against a corpus of 203 files, all of which decode: Statistics Canada census tables and profiles from 1981 to 2021, survey and justice tables, Canadian Business Patterns, custom extracts, and files from outside Statistics Canada — the JODI world oil database (English and Spanish) and extracts re-saved by Alberta’s open-data portal.</p>
+<p>The format is undocumented, so there may be variants the package has not seen. If a file does not read, please <a href="https://github.com/mountainMath/canivt/issues" class="external-link">open an issue</a> with a link to the file and a brief description of the failure.</p>
 </div>
 <div class="section level2">
 <h2 id="how-it-works">How it works<a class="anchor" aria-label="anchor" href="#how-it-works"></a>
 </h2>
-<p>The <a href="https://mountainmath.github.io/canivt/articles/ivt-format.html">file format article</a> (<code><a href="articles/ivt-format.html">vignette("ivt-format")</a></code>) walks through the reverse-engineered format and how the package maps onto it.</p>
+<p>Everything is read from declarations in the file itself; the <a href="https://mountainmath.github.io/canivt/articles/ivt-format.html">file format article</a> (<code><a href="articles/ivt-format.html">vignette("ivt-format")</a></code>) walks through the reverse-engineered format and how the package maps onto it.</p>
 </div>
 <div class="section level2">
 <h2 id="related-packages">Related packages<a class="anchor" aria-label="anchor" href="#related-packages"></a>
@@ -152,11 +226,11 @@
 <a class="anchor" aria-label="anchor" href="#cite-canivt"></a>
 </h2>
 <p>If you wish to cite canivt:</p>
-<p>von Bergmann, J. (2026). canivt: Download and Parse Statistics Canada ‘Beyond 20/20’ Tables. R package version 0.6.0.</p>
+<p>von Bergmann, J. (2026). canivt: Read ‘.ivt’ Data Tables and Convert Them to ‘Parquet’ and ‘CSV’. R package version 0.6.0.</p>
 <p>A BibTeX entry for LaTeX users is</p>
 <pre><code>  @Manual{canivt,
     author = {Jens {von Bergmann}},
-    title = {canivt: Download and Parse Statistics Canada 'Beyond 20/20' Tables},
+    title = {canivt: Read '.ivt' Data Tables and Convert Them to 'Parquet' and 'CSV'},
     year = {2026},
     note = {R package version 0.6.0},
     url = {https://mountainmath.github.io/canivt/}
@@ -165,7 +239,7 @@
 <div class="section level2">
 <h2 id="statistics-canada-attribution">Statistics Canada Attribution<a class="anchor" aria-label="anchor" href="#statistics-canada-attribution"></a>
 </h2>
-<p>Subject to the Statistics Canada Open Data License Agreement, licensed products using Statistics Canada data should employ the following acknowledgement of source:</p>
+<p>For tables published by Statistics Canada: subject to the Statistics Canada Open Data License Agreement, licensed products using Statistics Canada data should employ the following acknowledgement of source:</p>
 <pre><code>Acknowledgment of Source
 
 (a) You shall include and maintain the following notice on all licensed rights of the Information:

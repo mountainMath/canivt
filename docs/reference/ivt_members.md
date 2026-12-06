@@ -15,7 +15,8 @@ ivt_members(
   x,
   trim_labels = TRUE,
   dim_names = c("slug", "label"),
-  language = "en"
+  language = "en",
+  unique_labels = TRUE
 )
 ```
 

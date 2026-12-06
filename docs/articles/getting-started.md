@@ -7,9 +7,9 @@ data**.
 The example is the **1981 Census Profile for Canada, Provinces,
 Territories, Census Divisions and Census Subdivisions**
 (`97-570-X1981004`). Modern census tables come with a CSV and an API,
-but the pre-2001 vintages are published **only** as *Beyond 20/20*
-`.ivt` files. `canivt` decodes them straight from their bytes, so a 1981
-profile becomes an ordinary data frame.
+but the pre-2001 vintages are published **only** as `.ivt` files.
+`canivt` decodes them straight from their bytes, so a 1981 profile
+becomes an ordinary data frame.
 
 ``` r
 
@@ -178,7 +178,7 @@ plot_data |>
     breaks = c("English", "French", "Other")) +
   labs(y = NULL, x = "Share of population",
        title = "Mother tongue by province, 1981 Census",
-       caption = "Data: Decoded from the Beyond 20/20 .ivt file (97-570-X1981004)")
+       caption = "Data: Decoded from the .ivt file (97-570-X1981004)")
 ```
 
 ![Stacked bar chart of 1981 mother-tongue composition by province:

@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>The Beyond 20/20 IVT file format • canivt</title>
+<title>The IVT file format • canivt</title>
 <!-- favicons --><link rel="icon" type="image/png" sizes="96x96" href="../favicon-96x96.png">
 <link rel="icon" type="”image/svg+xml”" href="../favicon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="../apple-touch-icon.png">
@@ -16,7 +16,7 @@
 <script src="../deps/bootstrap-5.3.8/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
 <script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><link href="../extra.css" rel="stylesheet">
-<meta property="og:title" content="The Beyond 20/20 IVT file format">
+<meta property="og:title" content="The IVT file format">
 </head>
 <body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
@@ -42,7 +42,7 @@
 <li><a class="dropdown-item" href="../articles/getting-started.html">Getting started: reading an older census table</a></li>
     <li><a class="dropdown-item" href="../articles/borealis.html">Custom tabulations from the Borealis Dataverse</a></li>
     <li><a class="dropdown-item" href="../articles/custom-files.html">Onboarding custom IVT files</a></li>
-    <li><a class="dropdown-item" href="../articles/ivt-format.html">The Beyond 20/20 IVT file format</a></li>
+    <li><a class="dropdown-item" href="../articles/ivt-format.html">The IVT file format</a></li>
   </ul>
 </li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -72,7 +72,7 @@
 
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
-      <img src="../logo.png" class="logo" alt=""><h1>The Beyond 20/20 IVT file format</h1>
+      <img src="../logo.png" class="logo" alt=""><h1>The IVT file format</h1>
             
       
       <small class="dont-index">Source: <a href="https://github.com/mountainMath/canivt/blob/HEAD/vignettes/ivt-format.Rmd" class="external-link"><code>vignettes/ivt-format.Rmd</code></a></small>
@@ -81,12 +81,13 @@
 
     
     
-<p>This vignette describes the Statistics Canada <em>Beyond 20/20</em>
-<code>.ivt</code> binary format as reverse-engineered for
-<code>canivt</code>, and how the package’s functions map onto each part
-of the file. It is for anyone who wants to understand, validate or
-extend the parser; for day-to-day use see <code><a href="../reference/read_ivt.html">?read_ivt</a></code>. Two
-fuller references are kept with the source, in the repository’s <a href="https://github.com/mountainMath/canivt/tree/main/inst/notes" class="external-link"><code>inst/notes/</code></a>
+<p>This vignette describes the <code>.ivt</code> binary table format –
+the files Statistics Canada and other agencies distribute for the Beyond
+20/20 table browser – as reverse-engineered for <code>canivt</code>, and
+how the package’s functions map onto each part of the file. It is for
+anyone who wants to understand, validate or extend the parser; for
+day-to-day use see <code><a href="../reference/read_ivt.html">?read_ivt</a></code>. Two fuller references are
+kept with the source, in the repository’s <a href="https://github.com/mountainMath/canivt/tree/main/inst/notes" class="external-link"><code>inst/notes/</code></a>
 folder (they are not installed): the byte-format spec
 (<code>ivt-format.md</code>) and a catalog of every byte marker the
 decoder keys on (<code>markers.md</code>, self-checked by the test
@@ -122,7 +123,7 @@ down to dissemination areas; 63,404 geographies, 14.5 M cells).</li>
 </ul>
 <p><code><a href="../reference/read_ivt.html">read_ivt()</a></code> detects which case a file is; its
 <code>family</code> field only tags provenance. Every <code>.ivt</code>
-in the 194-file test corpus decodes. That is not a promise about unseen
+in the 203-file test corpus decodes. That is not a promise about unseen
 files: <code><a href="../reference/read_ivt.html">read_ivt()</a></code> refuses a file whose page geometry it
 cannot verify rather than emit misindexed cells.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
@@ -401,7 +402,7 @@ bytes naming released blocks. Nothing is read through it</td>
 <strong>block directory</strong> of <code>n</code> entries
 (<code>alloc == max(2, nextpow2(n))</code>; a directory of more than
 4096 entries is stored as a table of chunk offsets). A directory entry
-is <code>[u32 offset][u16 size][u16 size]</code> and points at one
+is <code>[u32 offset][u16 used][u16 allocated]</code> and points at one
 block.</p>
 <table class="table">
 <colgroup>
@@ -525,7 +526,7 @@ as such.</p>
 identifier (DGUID or GEOUID), level, type, geocodes, quality flag and
 non-response rate are more columns of the same dictionary, and a
 dimension <em>is</em> geography only where its own dictionary carries
-such columns — 59 of the 194 corpus tables declare none, and their
+such columns — 65 of the 203 corpus tables declare none, and their
 regional dimension is an ordinary data dimension with no
 <code>geo</code> column. No declared text column is dropped: a French
 copy surfaces as <code>&lt;column&gt;_fr</code>, an unrecognised column
@@ -917,7 +918,7 @@ list.</p>
 <tbody>
 <tr class="odd">
 <td><strong>Saved view</strong></td>
-<td>slot 2 (<code>@572</code>), 160 of 194 files</td>
+<td>slot 2 (<code>@572</code>), 169 of 203 files</td>
 <td>Read as <code>metadata$view</code>: per dimension, its placement
 (row / column / other) and order. Two widths and a header record are
 skipped. Presentation only, but it is how the publisher laid the table

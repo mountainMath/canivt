@@ -1,9 +1,11 @@
-# The Beyond 20/20 IVT file format
+# The IVT file format
 
-This vignette describes the Statistics Canada *Beyond 20/20* `.ivt`
-binary format as reverse-engineered for `canivt`, and how the package’s
-functions map onto each part of the file. It is for anyone who wants to
-understand, validate or extend the parser; for day-to-day use see
+This vignette describes the `.ivt` binary table format – the files
+Statistics Canada and other agencies distribute for the Beyond 20/20
+table browser – as reverse-engineered for `canivt`, and how the
+package’s functions map onto each part of the file. It is for anyone who
+wants to understand, validate or extend the parser; for day-to-day use
+see
 [`?read_ivt`](https://mountainmath.github.io/canivt/reference/read_ivt.md).
 Two fuller references are kept with the source, in the repository’s
 [`inst/notes/`](https://github.com/mountainMath/canivt/tree/main/inst/notes)
@@ -39,7 +41,7 @@ are the two cases of that one rule:
 
 [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
 detects which case a file is; its `family` field only tags provenance.
-Every `.ivt` in the 194-file test corpus decodes. That is not a promise
+Every `.ivt` in the 203-file test corpus decodes. That is not a promise
 about unseen files:
 [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
 refuses a file whose page geometry it cannot verify rather than emit
@@ -259,8 +261,8 @@ by scanning. Three fixed fields describe two tables:
 Each slot record, `[u32 ptr][u32 alloc][u32 n][u16 chunked]`, declares
 one **block directory** of `n` entries (`alloc == max(2, nextpow2(n))`;
 a directory of more than 4096 entries is stored as a table of chunk
-offsets). A directory entry is `[u32 offset][u16 size][u16 size]` and
-points at one block.
+offsets). A directory entry is `[u32 offset][u16 used][u16 allocated]`
+and points at one block.
 
 | slot | offset | directory |
 |----|----|----|
@@ -340,7 +342,7 @@ in the corpus) keeps its record’s count and is reported as such.
 **Geography is a dimension like any other.** Its name, identifier (DGUID
 or GEOUID), level, type, geocodes, quality flag and non-response rate
 are more columns of the same dictionary, and a dimension *is* geography
-only where its own dictionary carries such columns — 59 of the 194
+only where its own dictionary carries such columns — 65 of the 203
 corpus tables declare none, and their regional dimension is an ordinary
 data dimension with no `geo` column. No declared text column is dropped:
 a French copy surfaces as `<column>_fr`, an unrecognised column as
@@ -669,7 +671,7 @@ left”) is the maintained list.
 
 | item | where | state |
 |----|----|----|
-| **Saved view** | slot 2 (`@572`), 160 of 194 files | Read as `metadata$view`: per dimension, its placement (row / column / other) and order. Two widths and a header record are skipped. Presentation only, but it is how the publisher laid the table out |
+| **Saved view** | slot 2 (`@572`), 169 of 203 files | Read as `metadata$view`: per dimension, its placement (row / column / other) and order. Two widths and a header record are skipped. Presentation only, but it is how the publisher laid the table out |
 | **Table record** | master directory, 32 bytes | Surfaced verbatim as `metadata$table_record`; on the 19 time-series tables its first and last reference date and periods per year are read as `metadata$reference_period`, and its decimal places are read as `metadata$decimals` where set. One tag is understood but not read (whether the table’s pages record cell statuses); one bit and one word are not understood |
 | **Group `kind`** | each member-group block | Surfaced verbatim. Observed: `1` = the group’s cell is the exact sum of its members’, `9` = the group holds its own values. Never used as arithmetic |
 | **Dimension kind and label field** | the dimension record’s `class` word and bytes 8–11 | Skipped. `class` is 2 on a time dimension and 1 on a few regional ones; bytes 8–9 repeat the English name record’s label column; bytes 10–11 (set on six dimensions) are not understood |

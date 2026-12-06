@@ -1,4 +1,4 @@
-# Catalogue of Borealis Dataverse Beyond 20/20 IVT products
+# Catalogue of Borealis Dataverse IVT products
 
 Searches the [Borealis Dataverse](https://borealisdata.ca) for every
 deposited `.ivt` file: custom StatCan tabulations that complement the

@@ -25,7 +25,7 @@ and geo_level – a long table like the StatCan CSV download."><meta property="o
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/getting-started.html">Getting started: reading an older census table</a></li>
     <li><a class="dropdown-item" href="../articles/borealis.html">Custom tabulations from the Borealis Dataverse</a></li>
     <li><a class="dropdown-item" href="../articles/custom-files.html">Onboarding custom IVT files</a></li>
-    <li><a class="dropdown-item" href="../articles/ivt-format.html">The Beyond 20/20 IVT file format</a></li>
+    <li><a class="dropdown-item" href="../articles/ivt-format.html">The IVT file format</a></li>
   </ul></li>
 <li class="nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
@@ -64,7 +64,8 @@ and <code>geo_level</code> – a long table like the StatCan CSV download.</p>
 <span>  dim_names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"slug"</span>, <span class="st">"label"</span><span class="op">)</span>,</span>
 <span>  language <span class="op">=</span> <span class="st">"en"</span>,</span>
 <span>  depth <span class="op">=</span> <span class="cn">FALSE</span>,</span>
-<span>  missing <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  missing <span class="op">=</span> <span class="cn">FALSE</span>,</span>
+<span>  unique_labels <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span></code></pre></div>
     </div>
 
@@ -95,7 +96,11 @@ keep the compact integer-id table.</p></dd>
 
 <dt id="arg-language">language<a class="anchor" aria-label="anchor" href="#arg-language"></a></dt>
 <dd><p>Language of labels and label-derived column names: <code>"en"</code>
-(default) or <code>"fr"</code>. English is used wherever the file has no French.</p></dd>
+(default) or the table's second language – <code>"fr"</code> on a Statistics
+Canada table, otherwise the code in <code>metadata$languages</code> (<code>"es"</code>). The
+file's own name for the language is accepted too. The first language is
+used wherever the file has no second-language copy; a language the table
+does not declare is an error.</p></dd>
 
 
 <dt id="arg-depth">depth<a class="anchor" aria-label="anchor" href="#arg-depth"></a></dt>
@@ -109,6 +114,15 @@ implies. Default <code>FALSE</code>.</p></dd>
 <code>read_ivt(missing = TRUE, complete = FALSE)</code>: append its missing cells
 as rows with <code>value = NA</code>, with <code>symbol</code> and <code>status</code> columns. The
 published table already holds them. Default <code>FALSE</code>.</p></dd>
+
+
+<dt id="arg-unique-labels">unique_labels<a class="anchor" aria-label="anchor" href="#arg-unique-labels"></a></dt>
+<dd><p>Make the trimmed labels unique within their dimension
+(<code>TRUE</code>, default), so that a filter on a label selects one member: a name
+two members share is qualified by its ancestors
+(<code>"Male &gt; 0 to 4 years"</code>), then by its member id. <code>FALSE</code> writes every
+label as the file declares it; tell members apart by their ids then.
+Without <code>trim_labels</code> the labels are never changed.</p></dd>
 
 </dl></div>
     <div class="section level2">

@@ -1,40 +1,14 @@
 # Package index
 
-## Finding and downloading tables
-
-Catalogues of the published IVT products and the downloads into the
-`ivt` cache. A StatCan catalogue snapshot ships with the package. The
-`www12.statcan.gc.ca` host sits behind a browser check; install
-`safeconduct` to refresh the catalogue or download a pre-2021 table (see
-the README).
-
-### Statistics Canada
-
-- [`statcan_ivt_years()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_years.md)
-  : Available census versions on the StatCan datasets index
-- [`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md)
-  : Catalogue of StatCan Beyond 20/20 IVT products
-- [`statcan_ivt_resolve_url()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_resolve_url.md)
-  : Resolve a published IVT link to its direct-download URL
-- [`statcan_ivt_download()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_download.md)
-  : Download a StatCan IVT by its direct-download URL
-- [`ivt_download()`](https://mountainmath.github.io/canivt/reference/ivt_download.md)
-  : Download a Beyond 20/20 IVT table from Statistics Canada
-
-### Borealis Dataverse
-
-- [`borealis_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_catalogue.md)
-  : Catalogue of Borealis Dataverse Beyond 20/20 IVT products
-- [`borealis_ivt_download()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_download.md)
-  : Download a Borealis IVT file into the ivt cache
-
 ## Reading a table
 
 Decode an `.ivt` file into the published table, its codebook and
 footnotes, and label it.
 
 - [`read_ivt()`](https://mountainmath.github.io/canivt/reference/read_ivt.md)
-  : Read a Beyond 20/20 IVT file
+  :
+
+  Read an `.ivt` file
 
 - [`ivt_options()`](https://mountainmath.github.io/canivt/reference/ivt_options.md)
   : Reader options
@@ -76,7 +50,11 @@ already carries them.
 - [`ivt_tidy_missing()`](https://mountainmath.github.io/canivt/reference/ivt_tidy_missing.md)
   : Tidy the missing-cell table
 
-## Writing to Parquet and CSV
+## Converting to Parquet and CSV
+
+Parquet is the faithful export, one file holding data and metadata.
+[`ivt_write_csv()`](https://mountainmath.github.io/canivt/reference/ivt_write_csv.md)
+writes a zip archive of CSV files with a README, for use outside R.
 
 - [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md)
   : Write an IVT table to Parquet
@@ -94,6 +72,40 @@ already carries them.
   : The geography table of a canivt Parquet file
 - [`ivt_coordinate()`](https://mountainmath.github.io/canivt/reference/ivt_coordinate.md)
   : StatCan's coordinate of each row
+
+## Finding and downloading tables
+
+Catalogues of the published IVT products and the downloads into the
+`ivt` cache. A StatCan catalogue snapshot ships with the package. The
+`www12.statcan.gc.ca` host sits behind a browser check; install
+`safeconduct` to refresh the catalogue or download a pre-2021 table (see
+the README).
+
+### Statistics Canada
+
+- [`statcan_ivt_years()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_years.md)
+  : Available census versions on the StatCan datasets index
+
+- [`statcan_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md)
+  : Catalogue of StatCan IVT products
+
+- [`statcan_ivt_resolve_url()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_resolve_url.md)
+  : Resolve a published IVT link to its direct-download URL
+
+- [`statcan_ivt_download()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_download.md)
+  : Download a StatCan IVT by its direct-download URL
+
+- [`ivt_download()`](https://mountainmath.github.io/canivt/reference/ivt_download.md)
+  :
+
+  Download an `.ivt` table from Statistics Canada
+
+### Borealis Dataverse
+
+- [`borealis_ivt_catalogue()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_catalogue.md)
+  : Catalogue of Borealis Dataverse IVT products
+- [`borealis_ivt_download()`](https://mountainmath.github.io/canivt/reference/borealis_ivt_download.md)
+  : Download a Borealis IVT file into the ivt cache
 
 ## The Parquet cache
 

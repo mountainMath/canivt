@@ -1,6 +1,7 @@
 # Detect the language of an IVT Parquet
 
-Reads the language marker (`_en` / `_fr` before `.parquet`)
+Reads the language marker (`_en` / `_fr`, or another declared language's
+code such as `_es`, before `.parquet`)
 [`ivt_write_parquet()`](https://mountainmath.github.io/canivt/reference/ivt_write_parquet.md)
 and
 [`get_statcan_ivt()`](https://mountainmath.github.io/canivt/reference/get_statcan_ivt.md)
@@ -20,7 +21,7 @@ ivt_parquet_language(x)
 
 ## Value
 
-`"en"` or `"fr"`.
+The language code, e.g. `"en"` or `"fr"`.
 
 ## Examples
 
