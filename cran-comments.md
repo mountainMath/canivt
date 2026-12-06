@@ -1,6 +1,6 @@
 ## Submission
 
-This is a new submission (0.7.0). The package has not previously been
+This is a new submission (0.6.0). The package has not previously been
 published on CRAN.
 
 ## Test environments

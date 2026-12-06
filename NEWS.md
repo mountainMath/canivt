@@ -1,380 +1,241 @@
-# canivt 0.7.0
+# canivt 0.6.0
 
-* canivt runs on R 4.2 and 4.3 as declared: it used base R's `%||%`, which
-  exists only from R 4.4.
-* The examples that download use the small table 98-10-0044; the two Borealis
-  examples run only where an API key is set.
+The reader now follows what each file declares about itself -- its page
+directory, its dimensions' members, labels, notes, groups and languages, and
+its geography -- and the content scans and recoveries that used to stand in
+for those declarations are removed. Every table in the 194-table corpus
+decodes, 193 of them with no fallback at all. Stored cell values are unchanged
+throughout; what changed is metadata, the Parquet layout and three arguments.
+
+## Breaking changes
+
+* **`geo_attributes` is removed** from `read_ivt()` and `get_statcan_ivt()`.
+  Every table carries its full geography attribute set on the default path.
+* **Reader options are an argument: `ivt_options()`.** `read_ivt()`,
+  `ivt_write_parquet()` / `ivt_write_csv()` (given a file path) and
+  `get_statcan_ivt()` take `options = ivt_options(...)`, one object bundling
+  `quieted_bit`, `max_cells`, `chunk_cells` and `strict`. The session options
+  `canivt.max_cells`, `canivt.chunk_cells` and `canivt.strict` still work as
+  the defaults `ivt_options()` starts from; `canivt.quieted_bit` is not a
+  session option.
+* **One Parquet file holds the whole table** (below). The `_members.parquet`
+  sidecar is no longer written by default (`members = TRUE` still writes
+  one), and the `_missing.parquet` sidecar only for a store-only table
+  (`complete = FALSE`).
+* **A dimension is geography only where the file declares it** (below): 28
+  tables that used to get a `geo` column from their first dimension now
+  report that dimension as an ordinary data dimension under its own name.
+* **A dimension's members are the slots its `Code` column marks live.** The
+  2006-era Business Register tables' NAICS axis has 104 members, not 1,366
+  (the rest were codebook rows with no cells), `CDCSDNAIC3dec2006` has 5,914
+  geographies, not 5,927, and `CACMA3-2`'s industry dimension 322 members.
+* Warning classes that no longer exist, because the read they reported is
+  gone: `canivt_chunked_count`, `canivt_underdeclared_count`,
+  `canivt_zero_count`, `canivt_container_count`, `canivt_deleted_slot`,
+  `canivt_declared_count`, `canivt_suba`, `canivt_suba_labels`,
+  `canivt_geo_by_name`, `canivt_geo_datadim`, `canivt_geo_bare_codes`,
+  `canivt_geo_unparsed`, `canivt_geo_count`.
+
+## Parquet output
+
+* **A single file, with its metadata inside.** `ivt_write_parquet()` and
+  `get_statcan_ivt()` write the data plus the table's metadata as plain JSON
+  in the file's key-value metadata (keys `canivt`, `canivt_dimensions`,
+  `canivt_footnotes`, `canivt_geography`), which any Parquet reader exposes.
+  `ivt_parquet_metadata()` reads it back: the canivt version and a layout
+  number, **where the `.ivt` came from** (the catalogue entry or URL, and the
+  file's own name, size and MD5 -- never a local directory), the titles,
+  every dimension's members in both languages with descriptions, attributes
+  and declared groups, the footnotes and the cell-status legend. The
+  published table already holds its flagged cells as rows, and
+  `ivt_missing()` reads them from there. The file also carries the
+  conventional footer entries of the r2parquet package, so
+  `r2parquet::parquet_metadata()` and `collect_parquet()` describe and label
+  it. Files and caches written by older versions still read;
+  `get_statcan_ivt()` re-decodes a cached Parquet in the old layout the next
+  time it is asked for.
+* **Member ids and the geography's attributes are columns.** Each data
+  dimension is a label column plus an integer `<column>_id` (StatCan's member
+  id); the geography is `geo_id` plus one column per attribute the file
+  declares. `ivt_coordinate()` joins the ids into StatCan's `COORDINATE` on
+  request. What a column that stays determines is stored once in the metadata
+  instead of on every row (quality notes by `dqf_code`, area types by
+  `geo_level` + `geo_type_abbr`, the other language's names only where they
+  differ); every such rule is checked on the table's own values, and a column
+  they do not determine stays a column. `ivt_parquet_geography()` returns the
+  complete geography table.
+* **zstd compression by default** (`compression = "snappy"` restores arrow's
+  default): 20--36 % smaller on tables of 1 M to 76 M rows, at no measured
+  cost in write or read time.
+* **Member labels are unique within their dimension**, in `ivt_tidy()`,
+  `ivt_members()$level`, `collect_ivt()` factor levels and the Parquet / CSV
+  output. A name shared by several members (`"0 to 4 years"` under both
+  sexes; 10,953 members on 42 corpus tables) used to select all of them in a
+  filter and collapse into one factor level. It is now qualified by its
+  ancestors (`"Male > 0 to 4 years"`) and, where that still does not tell two
+  members apart, by its member id. Labels that were unique are unchanged, the
+  label as declared stays in `ivt_members()$label`, and geography names are
+  not altered.
+
+## Looking at a file
+
+* **`ivt_metadata()` prints as a summary**: titles, the reference period, the
+  size of the published grid, one row per dimension with its first members,
+  and the geography's levels and columns -- a quick look at what a file holds
+  before converting it, with no cell decoded. `ivt_parquet_metadata()` prints
+  the same way. Both results are still ordinary lists.
+
+## Downloads
+
+* **Every download fails gracefully and says why.** The Borealis functions
+  stopped with an error where their StatCan counterparts warn; a file that
+  cannot be fetched or a search that cannot reach the server is now a warning
+  and an invisible `NULL` everywhere. A download the server refuses (a
+  Borealis guestbook, a restricted file, a rejected API key) carries the
+  server's HTTP status and message instead of "check your internet
+  connection", and a page that needs a browser where no Chrome or Chromium is
+  installed says so, with what to install. canivt now imports `curl`.
 * **A download into a folder you name no longer returns another table's
   file.** `ivt_download()`, `statcan_ivt_download()` and
   `borealis_ivt_download()` reused *any* `.ivt` already in `dest_dir`; in a
   shared folder (`tempdir()`, say) that was whichever table got there first.
   They now reuse only the file of the table asked for. The package's own
   per-table cache folders behave as before.
-* **`ivt_metadata()` prints as a summary.** Titles, the reference period, the
-  size of the published grid, one row per dimension with its first members,
-  and the geography's levels and columns -- a quick look at what a file holds
-  before converting it, with no cell decoded. The result is still an ordinary
-  list.
-* **`ivt_parquet_metadata()` prints legibly.** Its result is still an ordinary
-  list, now with a print method: title and universe, the source file, what
-  the file holds, one line per dimension (members, column, id column, names
-  in both languages), the data's columns, and where the rest is.
-* **A download the server refuses says what the server said.** A Borealis file
-  behind a guestbook, a restricted file or a rejected API key was reported as
-  "could not reach … check your internet connection". The error now carries the
-  server's HTTP status and its message. canivt now imports `curl` for this.
-* **Borealis functions fail gracefully.** `borealis_ivt_download()` and
-  `borealis_ivt_catalogue()` stopped with an error where their StatCan
-  counterparts warn; a file that cannot be fetched or a search that cannot
-  reach the server is now a warning and an invisible `NULL`.
-* A StatCan page or file that needs a browser where no Chrome or Chromium is
-  installed says so, with what to install, instead of "check your internet
-  connection".
-* A warning that quotes a server's message no longer fails on braces in it.
-* **A note whose language the file does not declare has `language = NA`.**
-  Three English-only custom extracts carry the French notes of their bilingual
-  source in a column no name record names; they were labelled `"fr"` on the
-  column's field name, with a warning. They are now reported with the language
-  left `NA`, quietly. Where a file declares a second language and leaves
-  exactly one note column unnamed, the column is that language's.
-* Two geography reads the file's own columns back are no longer fallbacks: an
-  aggregate geography that declares a label and nothing else takes the label
-  as its `geo_name`, and a label with its code mid-name is split quietly where
-  the code and quality flag removed equal the member's declared columns (the
-  non-response rate such a label states is now reported). 193 of 194 corpus
-  tables read with no fallback.
+* canivt runs on R 4.2 and 4.3 as declared: it used base R's `%||%`, which
+  exists only from R 4.4.
 
-* **One Parquet file holds the whole table.** `ivt_write_parquet()` and
-  `get_statcan_ivt()` now write a single file with nothing beside it: the
-  data, and the table's metadata as plain JSON in the file's key-value
-  metadata (keys `canivt`, `canivt_dimensions`, `canivt_footnotes`,
-  `canivt_geography`), which any Parquet reader exposes.
-  `ivt_parquet_metadata()` reads it back. It records the canivt version and a
-  layout number, **where the `.ivt` came from** (the catalogue entry or URL
-  `get_statcan_ivt()` resolved, and the file's own name, size and MD5 -- never
-  a local directory), the titles and other table-level items, every
-  dimension's members in both languages with descriptions, attributes and
-  declared groups, the footnotes and the cell-status legend. The
-  `_members.parquet` sidecar is no longer written by default
-  (`members = TRUE` still writes one), and the `_missing.parquet` sidecar only
-  for a store-only table (`complete = FALSE`): the published table already
-  holds its flagged cells as rows, and `ivt_missing()` reads them from there.
-  Beside its own keys the file carries the conventional footer entries of
-  the r2parquet package (`title_en` / `title_fr`, `language`, `languages`,
-  `columns` with `label_en` / `label_fr`, `primary_key`, `source_url`), so
-  `r2parquet::parquet_metadata()` and `collect_parquet()` describe and label
-  it as they would a file written there.
-  Files and caches written by older versions still read; `get_statcan_ivt()`
-  re-decodes a cached Parquet in the old layout the next time it is asked
-  for.
-* **Parquet files are zstd-compressed by default** (`compression = "snappy"`
-  restores arrow's default): 20--36 % smaller on tables of 1 M to 76 M rows,
-  at no measured cost in write or read time.
-* **The Parquet carries member ids and the geography's attributes.** Each
-  data dimension is a label column plus an integer `<column>_id` (StatCan's
-  member id); the geography is `geo_id` plus one column per attribute the file
-  declares (`geo_uid`, `geo_name`, `geo_level`, `geo_type_abbr`, province,
-  `dqf_code`, non-response rates, ...). `ivt_coordinate()` joins the ids into
-  StatCan's `COORDINATE` on request -- kept as separate integers they cost
-  about 2 MB on a 39.6 M-row table, where a coordinate string cost 165 MB.
-  What a column that stays determines is stored once in the metadata instead
-  of on every row: quality notes by `dqf_code`, area types (with their French
-  wording) by `geo_level` + `geo_type_abbr`, and the other language's names
-  only where they differ. French copies that are the English number with a
-  decimal comma are not written. Every rule is checked on the table's own
-  values and a column they do not determine stays a column.
-  `ivt_parquet_geography()` returns the complete geography table.
-* **Member labels are unique within their dimension**, in `ivt_tidy()`,
-  `ivt_members()$level`, `collect_ivt()` factor levels and the Parquet/CSV
-  output. Trimmed of its indentation a name can be shared by several members
-  (43 dimensions on 42 corpus tables, 10,953 members -- `"0 to 4 years"` under
-  both sexes), and a filter on it silently selected all of them, while
-  `collect_ivt()` collapsed them into one factor level. A shared name is now
-  qualified by its ancestors (`"Male > 0 to 4 years"`), as many as it takes,
-  and by its member id in parentheses where the whole path still does not
-  tell two members apart. Labels that were unique are unchanged; the label as
-  the file declares it stays in `ivt_members()$label`. Geography names are
-  not altered.
+## Geography
 
-* **`metadata$reference_period` and `metadata$view`.** A time-series table's
-  span is read out of its table record: `first` and `last`, the dates of the
-  first and last period, and `periods_per_year` (1 annual, 12 monthly). The
-  record does not name these words, but the dates equal the first and last
-  date of the time dimension's own member table on all 19 corpus tables that
-  have one; `NULL` on every other table. `metadata$view` is the layout the
-  table was saved in (160 of 193 tables): one row per dimension with its
-  `placement` (`"row"`, `"column"`, or `"other"` for a dimension held fixed)
-  and its `order` there, counted from 0 as the file does. It is the layout
-  Beyond 20/20 opens the table in and changes nothing about the data.
-  `ivt_write_metadata()` writes the view as `view.csv` and the reference
-  period into `table_info.csv`.
-* **`metadata$decimals` on 48 more tables.** The table record carries the
-  table's decimal places (1 or 2); it is now reported as `metadata$decimals`
-  where no geography `_Decimals` column gives a table-wide value. On 47 of
-  the 48 the stored values carry exactly that many decimals; the other holds
-  whole numbers. Values are never rounded.
-
-* **Titles, identity and table footnotes are read through the file's language
-  table.** Each table carries one record per language it is published in,
-  naming that language's title block and its notes / identity texts; the
-  readers now follow it instead of assuming "first title block English, second
-  French", scoring the identity texts for French, or searching the first 8,000
-  bytes of the file for `Title:`. Visible changes, over the 193 corpus tables:
-  `title_fr` is `NA` on three single-language custom extracts where it used to
-  hold a second title block the file assigns to no language — that block is
-  reported verbatim in the new `metadata$title_undeclared` (and in
-  `table_info.csv`); two extracts gain their `title_en` / `universe` from an
-  identity text lying deeper in the file; and one extract's title is corrected
-  (the old read picked up a superseded copy). Footnotes are unchanged.
-* **Member notes and descriptions are read from the dimension's own note
-  columns.** Which member a footnote belongs to, and in which language, was
-  inferred by counting notes off against a bitmap; the file states it, per
-  member, and the readers now follow that. Changes on 50 of the 193 corpus
-  tables: 601 footnotes that were reported with `scope = "dimension"` are now
-  member notes with their `member_id` (most on the two largest 2021
-  geographies, past member 4,096); member notes on three custom extracts
-  move to the member they describe; 454 per-member descriptions that were
-  dropped now appear in `description` / `description_fr`; and one dimension's
-  descriptions, previously in file order, are on the right members. No
-  footnote is lost. A dimension whose note columns do not parse is reported
-  with a `canivt_notes_declined` warning.
-* **Three more reads follow the file's declarations**, with no change in
-  output on any of the 193 corpus tables. The data-quality-flag legend pairs each code's
-  English and French text through the legend's own index instead of scoring
-  the text for French (a legend whose index does not parse is now declined
-  with a `canivt_dqf_legend_declined` warning). The full dimension names are
-  taken from the `Variable List` line of each language's declared text rather
-  than from the first 64 KB of the file. And the footnote scan of the file's
-  last 200 KB is removed: it was reached on 87 tables and supplied a footnote
-  on none.
-
-# canivt 0.6.0
-
-* **The fallback count recoveries and label scans are removed.** Member
-  counts, slot positions and labels are read from each dimension's own
-  declaration; the recoveries that used to stand behind that read (the
-  chunk-run and allocation counts, the page-directory count extension and
-  veto, the deleted-slot margin, the whole-file label scans) supplied nothing
-  on any of the 193 corpus tables and are gone (about 1,000 lines). One
-  visible change: a data dimension whose directory declares no labels is now
-  reported without them, with a `canivt_labels_undeclared` warning, instead of
-  a scanned guess (one 1-member dimension in the corpus, `00040231`'s `Date`).
-  The classes `canivt_chunked_count`, `canivt_underdeclared_count`,
-  `canivt_zero_count`, `canivt_container_count` and `canivt_deleted_slot` no
-  longer exist.
-* Two smaller consequences of the same clean-up. A valid page-directory
-  entry that does not land on a decodable page is always counted in
-  `canivt_skipped_pages` (a geometry screen used to excuse some). Two
-  untagged label runs read positionally are reported in directory order with
-  a `canivt_label_lang_undeclared` warning, not ordered by a content score.
-  Neither occurs on any corpus table.
-* Internal only: the geography has one entry point (`ivt_f2_geo_read()`; the
-  internal full-table twin `ivt_f2_geographies()` and the unused member-notes
-  reader are gone), and the header's free list is no longer read by the
-  package at all. No output changes — metadata is identical on all 193
-  corpus tables.
-* **`geo_attributes` is removed** from `read_ivt()` and `get_statcan_ivt()`
-  (breaking). Every table has carried its full geography attribute set on the
-  default path since geography moved to the field dictionary; the argument
-  only changed the shape of `metadata$geographies`.
-* **Reader options are an argument: `ivt_options()`** (breaking). `read_ivt()`,
-  `ivt_write_parquet()` / `ivt_write_csv()` (given a file path) and
-  `get_statcan_ivt()` take `options = ivt_options(...)`, one object bundling
-  `quieted_bit`, `max_cells`, `chunk_cells` and `strict`.
-  `options(canivt.quieted_bit = )` is **no longer read** — ask per call with
-  `read_ivt(path, options = ivt_options(quieted_bit = "missing"))`. The
-  session options `canivt.max_cells`, `canivt.chunk_cells` and `canivt.strict`
-  still work: they are the defaults `ivt_options()` starts from.
+* **Geography is read from the geography dimension's field dictionary**, the
+  same column store every other dimension uses. The dictionary names each
+  attribute column and the `Code` column says which record belongs to which
+  member; one reader serves every geography-bearing table and the chain of
+  lineage-specific readers is gone. A dictionary that does not parse yields
+  no geography and a `canivt_geo_dict_declined` warning -- there is no second
+  reader.
+* **A dimension is geography only where the file declares it**: its field
+  dictionary names a geography-only column (identifier, level, geocode,
+  quality flag, non-response rate), or its combined labels reproduce the
+  member's declared `Code`. The role no longer falls to a dimension with a
+  geographic-looking name, nor silently to dimension 1. On the 28 tables this
+  affects the regional dimension keeps its own column name in `cells`, its
+  members are in `metadata$dimensions`, and `metadata$geographies` is empty
+  -- including the three Census of Agriculture tables, whose
+  `"Canada [000000000]"` labels are reported verbatim. Two `02`-generation
+  tables that do declare a geocode column (EDDTAB16, EMPLOY1) gain a
+  geography.
 * **`ivt_parse_geo_label()`** splits a combined region label into name, code,
   type, quality flag and non-response rate for the four shapes StatCan's
-  files use (`"name (code) type flag"`, `"name (code)"`, `"name [code]"`,
-  `"code - name"`). It is for tables whose file declares no geography — the
-  label is reported whole there (e.g. the Census of Agriculture tables) and
-  this recovers the identifier in one line. It is text matching, checked
-  against nothing in the file; `matched` says where a pattern applied.
-* **A dimension is geography only where the file declares it.** The geography
-  role used to fall to a dimension whose header name looked geographic
-  (`canivt_geo_by_name`, three tables) and otherwise, silently, to dimension 1
-  (28 tables with no geographic identifier of any kind). Both rules are gone.
-  A dimension is now the geography when its field dictionary names a
-  geography-only column (identifier, level, geocode, quality flag,
-  non-response rate), or its combined `"name (code) flag"` labels reproduce
-  the member's declared `Code`. **28 more tables now read as having no
-  geography dimension**, like most of the `02 00 20 00` generation: the
-  regional dimension is an ordinary data dimension — its column in `cells` is
-  its own slug (`geography`, `prov`, …) instead of `geo`, its members are in
-  `metadata$dimensions` with every declared column, and
-  `metadata$geographies` is empty. This includes the three Census of
-  Agriculture tables, whose `"Canada [000000000]"` labels are now reported
-  verbatim instead of split (the bracketed code is in no declared column).
-  Two `02`-generation tables that do declare a geocode column (EDDTAB16,
-  EMPLOY1) gain a geography. No cell value changes.
-* **The NaN-shaped mask word is now judged from the file's own values, and the
-  user can choose how to read it.** Some files overwrite one cell-status bit in
-  every 8-byte mask word that is NaN-shaped as a double. Whether a file does
-  is measurable: a cell that holds a value at that bit contradicts it.
-  `canivt_status_nan_quieted` now fires only for a table that shows the
-  overwrite (9 corpus tables) or has no value to check against (5), states how
-  many absent cells read as zero unverified, and is silent for a table whose
-  bit verifies (4) and for 4-byte pages, which are never affected (it fired on
-  47 tables before). `options(canivt.quieted_bit = "missing")` reports those
-  cells as missing instead of zero (`canivt_status_nan_reassigned` message),
-  so both readings can be compared; the default is unchanged. `x$cell_status`
-  gains `nan_forced`, `nan_verified`, `nan_open` and `nan_reassigned`;
-  `nan_words` now counts 8-byte words only. A page whose mask marks a valued
-  cell "zero" anywhere but at that one bit is now `contradictory` (0 in the
-  corpus).
+  files use. It is for tables that declare no geography; it is text matching,
+  checked against nothing in the file, and `matched` says where a pattern
+  applied.
+* **Every declared geography column is surfaced, on the default path.** The
+  large DGUID tables carry names, level, type, geocodes, `dqf_code`,
+  `dqf_note` (with `dqf_note_truncated`) and `tnr_short_form` without being
+  asked. The French copy of an attribute is `<column>_fr`, the 2021 long-form
+  non-response rate is `tnr_long_form`, the file's "unofficial language"
+  label is `geo_label_unof`, and a column the reader has no name for is
+  passed through verbatim as `geo_<slug of its field name>`. Only a
+  value-for-value duplicate of a surfaced column is left out.
+* **A declared column wins over a token parsed from a label**, and a code
+  read out of a display label is checked against the member's declared
+  identifier (a code no column declares raises `canivt_geo_label_code`).
+  This corrects geography on ten tables -- swapped name and identifier,
+  quality flags reported as `geo_uid`, `(Part)` read as a code -- and custom
+  extracts' labels are cut at their declared quality flag, so
+  `CRO0166131_CT1_1`'s geography is `"Vancouver CMA 933"` as written.
 
-* **The corpus ledgers gain StatCan's current release of 97F0007XCB2001042**
-  (193 rows). The archive copy already in the corpus is an earlier release:
-  the two agree on every number, and the later one withdraws 98,256 cells
-  (two characteristics in 4,094 small geographies). No code change.
-* **`metadata$table_record`.** The file's 32-byte record about the table as a
-  whole is surfaced verbatim, one row per stored word (`offset`, `width`,
-  `value`), and written by `ivt_write_metadata()` as `table_record.csv`. The
-  file does not name its fields, so they are keyed by byte offset and nothing
-  is converted. On 19 survey tables offsets 8 and 12 hold the first and last
-  reference date (days since 0000-03-01) and offsets 6 and 20 the periods
-  per year.
-* **`product_id`, titles and footnotes no longer come from released blocks.**
-  The header's first table, long read as a descriptor pointer and two title
-  pointers, is the writer's free list: it names blocks the file no longer
-  uses. On 13 corpus tables `metadata$product_id` was text or binary from such
-  a block and is now `NA` (those files state no product id); two tables get
-  their real `title_en`, one its `title_fr`; and four tables whose footnotes
-  were being looked for in the wrong place now report them
-  (`EO2654_2011_Van`: 130). The descriptor, the titles and the notes are read
-  from the master directory only. Cells, dimensions and geography are
-  unchanged.
-* **The "second tail block" is identified, and no longer warns.** On 11 corpus
-  tables some pages carry tail words past the absent mask. They are an older
-  copy of part of that mask, in 16-bit words, left behind when the page's
-  values were widened; every one of the 25,853 is a subset of the mask it
-  sits beside. They are now checked against the mask and counted as
-  `cell_status$stale_words`; `canivt_status_extra_block` fires only for a word
-  that fails the check (none in the corpus). No value or status changes.
-* **Geography codes read out of a display label are checked against the
-  file's own identifier.** On every table whose labels read
-  `"name (code) …"` or `"code - name"` the code equals the member's declared
-  identifier, so nothing changes there. The three Census of Agriculture
-  tables write `"name [code]"` and declare that code nowhere else; their
-  `geo_uid` now comes with a `canivt_geo_label_code` warning. Custom
-  extracts' labels are cut at their declared quality flag instead of at
-  trailing digits: they no longer warn, and `CRO0166131_CT1_1`'s geography is
-  named `"Vancouver CMA 933"` as written, not `"Vancouver CMA"`.
+## Dimensions and members
+
+* **Counts, slots and labels come from each dimension's own declaration**:
+  the `Code` column of its field dictionary (or its time table) declares the
+  members and their slot positions, and labels are read at each member's
+  slot from the column the file names for each language. Member codes of 13
+  characters and group pointers above 255 are read. A dimension whose
+  directory declares no labels is reported without them
+  (`canivt_labels_undeclared`; no corpus dimension).
 * **Declared member groups.** Where a table states which members a member is
-  made of, `metadata$dimensions[[k]]$groups` now carries it (`member_id`,
+  made of, `metadata$dimensions[[k]]$groups` carries it (`member_id`,
   `child_id`, `kind`), geography included, and `ivt_write_metadata()` writes
-  `dimension_groups.csv`. 99 dimensions in 42 corpus tables declare groups.
-  Unlike the indentation-derived `parent_id`, a member can belong to several
-  groups, and dimensions with flat labels can be fully structured.
-* **A dimension's members are the slots its `Code` column marks live.** The
-  2006-era Business Register tables' NAICS axis has 104 members, not 1,366
-  (the other entries were codebook rows with no cells), and
-  `CDCSDNAIC3dec2006` has 5,914 geographies, not 5,927 (13 were empty slots,
-  12 of them returned with an `NA` name). Stored cells are unchanged.
-* **Member codes of 13 characters and group pointers above 255 are read**, so
-  seven dimensions (six of them geographies) that were reported as having no
-  `Code` declaration are now read from it; `canivt_geo_undeclared`,
-  `canivt_chunked_count` and `canivt_container_count` no longer fire on any
-  corpus table.
+  `dimension_groups.csv` (99 dimensions in 42 corpus tables). Unlike the
+  indentation-derived `parent_id`, a member can belong to several groups.
+* **Decimals, rank and other attribute columns.** The dictionary's numeric
+  columns are read: `_Decimals` becomes a member's `decimals` and, where the
+  geography axis carries one value or the table record states one, the
+  table's `metadata$decimals`; `_Sort` and `Order` become `sort` / `order`
+  (`geo_sort` / `geo_order`). A data dimension's other text columns -- a
+  classification code, a unit of measure, a CANSIM id -- are passed through
+  as `metadata$dimensions[[k]]$attributes` and `attr_<field name>` in
+  `ivt_members()`. Values are never rounded or reordered by any of these.
+* **Label corrections.** `EMPLOY1` returned French labels as `members`;
+  `accs` had its fiscal-year dimension's English and French swapped;
+  `00060221` returned English labels as `members_fr`; `EO2654_2011_Van`'s
+  first dimension gains its 1,245 labels; five provincial Business Patterns
+  tables gain French labels.
 
-* **The container is read as the file declares it.** Four things the parser
-  used to infer are now read from structures every table carries:
-  the page directory (record 1 of the header slot table at `@544`, with its
-  entry count — no pointer unwrapping, anchor validation or marker scan), the
-  padding of every nesting level (the coordinate width in each dimension
-  record), a dimension's members and slot positions (the `Code` column of its
-  field dictionary, across all its chunks), and data-dimension member labels
-  (the dictionary's label columns, read at each member's slot). Stored cell
-  counts are unchanged on all 192 corpus tables.
-* **The provincial Business Patterns tables (1997–98) decode on the ordinary
-  path.** Their industry axis is declared like any other, so the dedicated
-  stride-measuring, reconciliation-gated reader is removed along with its
-  `canivt_suba` / `canivt_suba_labels` warnings. Their industry labels are
-  unchanged — read by slot they match the provisional assignment on every
-  member — and five of the tables gain French labels. `CACMA3-2`'s industry
-  dimension has 322 members (nine cell-less phantom members are gone).
-* **Geography is read from the geography dimension's field dictionary** — the
-  same column store every other dimension uses. The dictionary names each
-  attribute column, the chunk index says where it is, and the `Code` column
-  says which record belongs to which member; the chain of lineage-specific
-  geography readers (and its `canivt_geo_datadim`, `canivt_geo_bare_codes`,
-  `canivt_geo_unparsed`, `canivt_geo_count` warnings) is gone. All 159
-  geography-bearing corpus tables are served by the one reader, in 78 s for the
-  whole corpus (was 265 s; 427 s with `geo_attributes = TRUE`).
-  - **The default path now carries the full attribute set** on the large
-    DGUID tables (names, level, type, geocodes, `dqf_code`, `dqf_note` and its
-    `dqf_note_truncated` flag, `tnr_short_form`). `geo_attributes = TRUE` no
-    longer adds anything; it only returns `metadata$geographies` as a tibble
-    that keeps its all-`NA` columns. `ivt_tidy()` on those tables
-    returns `geo_label`, `geo_name`, `geo_uid`, `geo_level` where it returned
-    `geo_uid` alone.
-  - **A declared column wins over a token parsed from a label.** Corrections
-    on ten tables: `95F0200XDB96003` had name and identifier swapped on 5
-    members; `98100006` member 1 (Canada) was all `NA`; the CMHC movers tables,
-    `CRO0163850_CT6` and `CRO0166131_CT1_1` reported the quality flag or a
-    parsed token as `geo_uid` and now report the declared `UID` column (plus
-    `geo_code`, `geo_level`, `dqf_code`); `EO2654_2011_Van`'s `geo_uid` is the
-    declared `46514031`, with the `CU46514031` code as `geo_code`;
-    `CDCSDNAIC3dec2006` no longer reads `(Part)` / `(Labrador)` as a code on 35
-    members and keeps its label verbatim; `97-563-XCB2006058` member 1 is
-    `Canada` with `dqf_code` `20000` rather than one fused string.
-  - New column `geo_label_unof`: the file's "unofficial language" label
-    (`Unof. / Non-of.`), which 57 pre-2021 tables fill for geography. It is a
-    language-neutral short label — the bare name, the name and type, or a code
-    — surfaced verbatim. On a few 2001 and 1986 tables it is the only place a
-    second identifier is stored (the 7-digit CSD code beside a CMA-prefixed
-    uid, the census-tract name).
-  - **Every declared geography text column is now surfaced.** A column whose
-    field name the reader does not recognise used to be read and dropped. Now:
-    the French copy of a surfaced attribute is `<column>_fr` (`geo_type_fr`,
-    `geo_type_abbr_fr`, `geo_level_fr`, `prov_abbr_fr`, `dqf_note_fr`,
-    `tnr_short_form_fr` -- about 50 tables); the 2021 long-form non-response
-    rate is `tnr_long_form` / `tnr_long_form_fr` (40 tables); anything else is
-    passed through verbatim as `geo_<slug of the field name>` -- on the 2011 and
-    2016 commuting-flow tables the per-side labels and non-response rates
-    (`geo_por_gnr2al`, `geo_pow_gnr2al`, ...). A column that repeats a surfaced
-    one value for value (the `_FR` copy of a code) is left out.
-  - **Display decimals and display rank are surfaced.** The field dictionary's
-    numeric columns are now read: `_Decimals` becomes `decimals` on a
-    dimension (`metadata$dimensions[[k]]$decimals`, and a column of
-    `ivt_members()`, the `_members` sidecar and `dimension_members.csv`) --
-    it marks the rate members of a dimension that mixes counts and
-    percentages. On the 2021 tables the geography axis carries one value for
-    the whole table, reported as `metadata$decimals`: the precision of the
-    table's cells (every stored value exact at that many decimals on 51 of 51
-    tables measured). `_Sort` becomes `sort` (`geo_sort` in
-    `metadata$geographies`), and a numeric `Order` column `order`
-    (`geo_order`), both kept where a dimension has both. Values are never rounded by either.
-  - **A data dimension's other text columns are surfaced too.** Whatever text
-    column a dimension declares beside its labels -- a classification code
-    (`NOC-S 2001`, `NAICS 2002`), a unit of measure (`UOM`, `Scalar`), a
-    CANSIM id, a parent-region name -- is passed through verbatim as
-    `metadata$dimensions[[k]]$attributes` and as `attr_<field name>` columns
-    of `ivt_members()`, the `_members` sidecar and `dimension_members.csv`
-    (12 corpus tables; other tables are unchanged).
-  - Six geography dimensions do not declare their member slots and are read
-    from the first *n* slots, with a `canivt_geo_undeclared` warning. A
-    dictionary that does not parse yields no geography and a
-    `canivt_geo_dict_declined` warning — there is no second reader.
-  - 36 more corpus tables read with no fallback at all under
-    `options(canivt.strict = TRUE)` (171 of 192, was 137). Two (`93-337-X`,
-    `93-338-X`) go the other way: their geography was always read
-    positionally, and that is now said.
-  - The `canivt_dqf_note_truncated` warning, formerly raised only with
-    `geo_attributes = TRUE`, now accompanies a default read of the tables it
-    applies to.
-* **Unreached recovery code is deleted** (about 2,700 lines): the descriptor
-  byte walk with its inverted-layout and prose-bleed handling, the rebuild of a
-  descriptor from the header slot table, and the by-name count oracle
-  (`canivt_declared_count`). All 192 corpus tables read their descriptor from
-  the dimension records block (158) or the `02` generation's codebook (34); a
-  file with neither is refused rather than guessed at.
-* **Label corrections from the dictionary's language tag.** `EMPLOY1` returned
-  French labels as `members` and no `members_fr`; `accs` had its fiscal-year
-  dimension's English and French swapped; `00060221` returned English labels as
-  `members_fr`. `EO2654_2011_Van`'s first dimension gains its 1,245 labels.
+## Titles, notes and table-level metadata
+
+* **Titles, identity and table footnotes are read through the file's
+  language table**, not by assuming "first title block English, second
+  French" or scoring text for French. `title_fr` is `NA` on three
+  single-language custom extracts (the block the file assigns to no language
+  is in the new `metadata$title_undeclared`), two extracts gain their
+  `title_en` / `universe`, and one title is corrected. The data-quality-flag
+  legend pairs its English and French text through its own index.
+* **`product_id`, titles and footnotes no longer come from released blocks.**
+  The header's first table is the writer's free list and is not read any
+  more. `metadata$product_id` is `NA` on 13 tables that state none (it was
+  text from a released block), three titles are corrected, and four tables
+  now report footnotes that were looked for in the wrong place.
+* **Member notes and descriptions are read from the dimension's note
+  columns**, which state per member which text is whose. On 50 corpus
+  tables: 601 footnotes reported with `scope = "dimension"` are member notes
+  with their `member_id`, 454 dropped per-member descriptions appear in
+  `description` / `description_fr`, and notes on three custom extracts move
+  to the member they describe. A note whose language the file does not
+  declare has `language = NA`. Unparsable note columns raise
+  `canivt_notes_declined`.
+* **`metadata$reference_period`, `metadata$view` and
+  `metadata$table_record`.** A time-series table's span (`first`, `last`,
+  `periods_per_year`) is read from its table record and agrees with the time
+  dimension's own first and last date on all 19 tables that have one.
+  `view` is the layout the table was saved in, one row per dimension with
+  its `placement` and `order`. `table_record` is the 32-byte record
+  verbatim, keyed by byte offset. `ivt_write_metadata()` writes `view.csv`
+  and `table_record.csv`, and the reference period into `table_info.csv`.
+
+## Cell status
+
+* **The NaN-shaped mask word is judged from the file's own values.** Some
+  files overwrite one cell-status bit in every 8-byte mask word that is
+  NaN-shaped as a double; a cell holding a value at that bit shows whether a
+  file does. `canivt_status_nan_quieted` fires only for a table that shows
+  the overwrite or has no value to check against, and says how many absent
+  cells read as zero unverified (it fired on 47 tables before).
+  `ivt_options(quieted_bit = "missing")` reports those cells as missing
+  instead. `x$cell_status` gains `nan_forced`, `nan_verified`, `nan_open`
+  and `nan_reassigned`.
+* **The "second tail block" is identified, and no longer warns.** Tail words
+  past the absent mask (11 tables) are an older 16-bit copy of part of that
+  mask; they are checked against it and counted as
+  `cell_status$stale_words`. `canivt_status_extra_block` fires only for a
+  word that fails the check (none in the corpus).
+
+## Removed recovery code
+
+* **The container is read as declared**: the page directory and its entry
+  count from the header slot table, and every nesting level's padding from
+  the dimension record -- no pointer unwrapping, anchor validation or marker
+  scan. The provincial Business Patterns tables (1997--98) decode on the
+  ordinary path, and their dedicated reader is gone.
+* **About 3,700 lines of fallback are deleted**, none of which supplied a
+  value on any corpus table: the descriptor byte walk and its rebuild from
+  the header slot table, the by-name count oracle, the chunk-run, allocation
+  and page-directory count recoveries, the deleted-slot margin, the
+  whole-file label and footnote scans. A file with no dimension records and
+  no `02`-generation codebook is refused rather than guessed at.
+* A valid page-directory entry that does not land on a decodable page is
+  always counted in `canivt_skipped_pages`.
 
 # canivt 0.5.3
 
