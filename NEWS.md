@@ -21,26 +21,26 @@ downloading Statistics Canada and Borealis tables is a convenience on top.
   `<pid>_<lang>.csv.gz` into the cache and now writes `<pid>_<lang>.zip`.
   Writing the archive needs the `zip` package or a `zip` program.
 * **Smaller Parquet files.** The rows of a Parquet file are now written
-  geography by geography (in member order) and, within a geography, with any large
-  dimension (more than 255 members) varying slower than the small ones -- instead of in the
-  order of the dimensions in the `.ivt`. Columns then form long runs. Where
-  the geography is the table's last dimension -- the census profiles -- the
-  file was five to eight times the size it is now (the 1981 enumeration-area
-  profile: 25.4 MB before, 3.0 MB now, from a 6.2 MB `.ivt`); moving a
-  large dimension outward roughly halves a table where it varied fastest.
-  A table without a geography is written in the order it was. A file
-  converted a chunk at a time whose chunks do not arrive in geography order
-  is put in order by a second pass over the written file. Compression is
-  zstd at level 9 where it was arrow's default level (`compression_level`
-  overrides it), and the member-id columns are written plain instead of
-  dictionary-encoded, which is up to 31% smaller where a large dimension
-  cycles inside the geography (`use_dictionary` overrides it). Column
-  statistics are written for the columns a reader filters on -- `geo_id`,
-  the geography's identifier and name, the dimension labels and the value --
-  and no longer for the other member ids and geography attributes
-  (`write_statistics` overrides it). Reading is
-  no slower. **Changed:** the row order of a written Parquet file. The CSV
-  archive's `data.csv` is in the order it was.
+  geography by geography (in member order) and, within a geography, with any
+  large dimension (more than 255 members) varying slower than the small ones
+  -- instead of in the order of the dimensions in the `.ivt`. Columns then
+  form long runs. Where the geography is the table's last dimension -- the
+  census profiles -- the file was five to eight times the size it is now
+  (the 1981 enumeration-area profile: 25.4 MB before, 3.0 MB now, from a 6.2
+  MB `.ivt`); moving a large dimension outward roughly halves a table where
+  it varied fastest. A table without a geography is written in the order it
+  was. A file converted a chunk at a time whose chunks do not arrive in
+  geography order is put in order by a second pass over the written file.
+  Compression is zstd at level 9 where it was arrow's default level
+  (`compression_level` overrides it), and the member-id columns are written
+  plain instead of dictionary-encoded, which is up to 31% smaller where a
+  large dimension cycles inside the geography (`use_dictionary` overrides
+  it). Column statistics are written for the columns a reader filters on --
+  `geo_id`, the geography's identifier and name, the dimension labels and
+  the value -- and no longer for the other member ids and geography
+  attributes (`write_statistics` overrides it). Reading is no slower.
+  **Changed:** the row order of a written Parquet file. The CSV archive's
+  `data.csv` is in the order it was.
 * **`unique_labels`**, a new argument of `ivt_tidy()`, `ivt_tidy_missing()`,
   `ivt_members()`, `collect_ivt()`, `ivt_write_parquet()` and
   `ivt_write_csv()`. The default, `TRUE`, is what was written before: a label
@@ -48,6 +48,9 @@ downloading Statistics Canada and Borealis tables is a convenience on top.
   `unique_labels = FALSE` writes the labels as the file declares them (trimmed
   of indentation); the member ids tell the members apart. A Parquet file
   records the choice (`ivt_parquet_metadata(p)$unique_labels`).
+* The examples of `statcan_ivt_years()` and `statcan_ivt_download()` run only
+  in an interactive session: with `safeconduct` installed they open a
+  browser, which a package check should not do.
 
 Three limits that only files from outside the test corpus reached, found on
 the first non-Statistics Canada tables tried (the JODI world oil database) and

@@ -62,6 +62,12 @@ on top.
   (trimmed of indentation); the member ids tell the members apart. A
   Parquet file records the choice
   (`ivt_parquet_metadata(p)$unique_labels`).
+- The examples of
+  [`statcan_ivt_years()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_years.md)
+  and
+  [`statcan_ivt_download()`](https://mountainmath.github.io/canivt/reference/statcan_ivt_download.md)
+  run only in an interactive session: with `safeconduct` installed they
+  open a browser, which a package check should not do.
 
 Three limits that only files from outside the test corpus reached, found
 on the first non-Statistics Canada tables tried (the JODI world oil

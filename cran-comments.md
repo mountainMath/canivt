@@ -26,6 +26,12 @@ published on CRAN.
 * Examples that download are in `\donttest{}`. Every function that uses the
   network fails gracefully: a warning and an invisible `NULL` when the
   resource is unavailable.
+* Two examples (`statcan_ivt_years()`, `statcan_ivt_download()`) read a host
+  that sits behind a browser check, which the suggested package
+  'safeconduct' passes by driving a Chrome browser. So that a check never
+  opens a browser, they run only in an interactive session (`@examplesIf
+  interactive()`). Without 'safeconduct' or without a browser these functions
+  also return `NULL` with a warning.
 * The two 'Borealis' examples need a user's own API key; they run only where
   the `BOREALIS_DATAVERSE_KEY` environment variable is set (`@examplesIf`).
 * The data is published by Statistics Canada under its Open Licence, noted in

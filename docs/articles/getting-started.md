@@ -238,7 +238,7 @@ m
 #> universe    Persons in collective dwellings and collective dwellings occupied
 #>             by usual residents, 2021 Census — 100% data
 #> source      98100044.ivt (19,784 bytes, md5 7de7d62b01b1a90242315040ffa7741b)
-#> written     canivt 0.6.0, layout 1, 2026-12-07T02:39:21Z
+#> written     canivt 0.6.0, layout 1, 2026-12-07T03:47:35Z
 #> contents    the published table (zeros and flagged cells written out); labels
 #>             in en; columns named by slug
 #> decimals    0
@@ -337,7 +337,7 @@ writeLines(head(readLines(unz(zip, "README.txt")), 30))
 #> was added from another source.
 #> 
 #> Source file : 98100044.ivt (19784 bytes, MD5 7de7d62b01b1a90242315040ffa7741b)
-#> Written     : 2026-12-07T02:39:22Z
+#> Written     : 2026-12-07T03:47:35Z
 #> Layout      : 1 (the 'bundle_layout' of table_info.csv)
 #> 
 #> FILES

@@ -99,14 +99,13 @@ if the endpoint could not be reached.</p>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co"># Downloads from Statistics Canada. Returns NULL with a warning if offline</span></span></span>
-<span class="r-in"><span><span class="co"># (no error), so no try() is needed.</span></span></span>
-<span class="r-in"><span><span class="co"># \donttest{</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="cn">FALSE</span><span class="op">)</span> <span class="op">{</span> <span class="co"># interactive()</span></span></span>
+<span class="r-in"><span><span class="co"># Downloads from Statistics Canada, through a browser where `safeconduct`</span></span></span>
+<span class="r-in"><span><span class="co"># is installed. Returns NULL with a warning if offline (no error), so no</span></span></span>
+<span class="r-in"><span><span class="co"># try() is needed.</span></span></span>
 <span class="r-in"><span><span class="va">url</span> <span class="op">&lt;-</span> <span class="fu"><a href="statcan_ivt_resolve_url.html">statcan_ivt_resolve_url</a></span><span class="op">(</span><span class="st">"Alternative.cfm?PID=55701&amp;EXT=IVT"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">path</span> <span class="op">&lt;-</span> <span class="fu">statcan_ivt_download</span><span class="op">(</span><span class="va">url</span>, key <span class="op">=</span> <span class="st">"97-570-X1981004"</span>, dest_dir <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> Downloading <span style="color: #0000BB; font-style: italic;">&lt;https://www12.statcan.gc.ca/datasets/Download.cfm?PID=55701&gt;</span></span>
-<span class="r-msg co"><span class="r-pr">#&gt;</span> <span style="color: #0000BB;">"www12.statcan.gc.ca"</span> answered 403; retrying with a fresh browser (2/6).</span>
-<span class="r-in"><span><span class="co"># }</span></span></span>
+<span class="r-in"><span><span class="op">}</span></span></span>
 </code></pre></div>
     </div>
   </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
