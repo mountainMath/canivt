@@ -81,14 +81,8 @@
 
     
     
-<p>An <code>.ivt</code> file holds one multidimensional data table: its
-cells, and the metadata needed to read them. This vignette takes one
-such file and shows what <code>canivt</code> does with it: <strong>look
-at what the file declares, read it as a data frame, and convert it to
-Parquet or to an archive of CSV files</strong>.</p>
-<p>Nothing here needs a network connection. The example is a small table
-that ships with the package; use the path of your own file in its
-place.</p>
+<p>As an example we use a small table that ships with the package; use
+the path of your own file in its place.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://github.com/mountainMath/canivt" class="external-link">canivt</a></span><span class="op">)</span></span>
 <span></span>
@@ -249,10 +243,12 @@ converts.</p>
 <div class="section level3">
 <h3 id="parquet">Parquet<a class="anchor" aria-label="anchor" href="#parquet"></a>
 </h3>
+<p>Writing and reading from parquet requires the <code>arrow</code>
+package to be installed.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">pq</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ivt_write_parquet.html">ivt_write_parquet</a></span><span class="op">(</span><span class="va">file</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"98100044.parquet"</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p>One file holds everything. The data has the member ids beside the
-labels:</p>
+<p>The resulting parquet files is self-contained. The data has the
+member ids beside the labels:</p>
 <div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">arrow</span><span class="fu">::</span><span class="fu"><a href="https://arrow.apache.org/docs/r/reference/read_parquet.html" class="external-link">read_parquet</a></span><span class="op">(</span><span class="va">pq</span><span class="op">)</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 448 × 18</span></span></span>
@@ -273,27 +269,47 @@ labels:</p>
 <span><span class="co">#&gt; <span style="color: #949494;">#   tnr_short_form &lt;chr&gt;, type &lt;chr&gt;, type_id &lt;int&gt;, collective &lt;chr&gt;,</span></span></span>
 <span><span class="co">#&gt; <span style="color: #949494;">#   collective_id &lt;int&gt;, value &lt;dbl&gt;, symbol &lt;fct&gt;, status &lt;fct&gt;</span></span></span></code></pre></div>
 <p>The rest of the metadata travels in the file’s key-value metadata as
-JSON, which any Parquet reader exposes. In R, two functions read it
-back:</p>
+JSON, which any Parquet reader exposes. In R,
+<code><a href="../reference/ivt_parquet_metadata.html">ivt_parquet_metadata()</a></code> reads it back:</p>
 <div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">m</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ivt_parquet_metadata.html">ivt_parquet_metadata</a></span><span class="op">(</span><span class="va">pq</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">m</span><span class="op">)</span></span>
-<span><span class="co">#&gt;  [1] "layout"         "canivt_version" "written"        "language"      </span></span>
-<span><span class="co">#&gt;  [5] "dim_names"      "labels"         "unique_labels"  "complete"      </span></span>
-<span><span class="co">#&gt;  [9] "source"         "table"          "status_legend"  "columns"       </span></span>
-<span><span class="co">#&gt; [13] "dimensions"     "footnotes"      "geography"</span></span>
-<span><span class="va">m</span><span class="op">$</span><span class="va">source</span>                     <span class="co"># the .ivt this was converted from</span></span>
-<span><span class="co">#&gt; $file</span></span>
-<span><span class="co">#&gt; $file$name</span></span>
-<span><span class="co">#&gt; [1] "98100044.ivt"</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; $file$bytes</span></span>
-<span><span class="co">#&gt; [1] 19784</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; $file$md5</span></span>
-<span><span class="co">#&gt; [1] "7de7d62b01b1a90242315040ffa7741b"</span></span>
 <span></span>
-<span><span class="fu"><a href="../reference/ivt_parquet_geography.html">ivt_parquet_geography</a></span><span class="op">(</span><span class="va">pq</span><span class="op">)</span>    <span class="co"># every attribute of every place</span></span>
+<span><span class="va">m</span></span>
+<span><span class="co">#&gt; &lt;canivt Parquet metadata: 98100044&gt;</span></span>
+<span><span class="co">#&gt; title       Type of collective dwelling and collective dwellings occupied by</span></span>
+<span><span class="co">#&gt;             usual residents and population in collective dwellings: Canada,</span></span>
+<span><span class="co">#&gt;             provinces and territories</span></span>
+<span><span class="co">#&gt; title (fr)  Type de logement collectif et logements collectifs occupés par des</span></span>
+<span><span class="co">#&gt;             résidents habituels et population dans les logements collectifs :</span></span>
+<span><span class="co">#&gt;             Canada, provinces et territoires</span></span>
+<span><span class="co">#&gt; universe    Persons in collective dwellings and collective dwellings occupied</span></span>
+<span><span class="co">#&gt;             by usual residents, 2021 Census — 100% data</span></span>
+<span><span class="co">#&gt; source      98100044.ivt (19,784 bytes, md5 7de7d62b01b1a90242315040ffa7741b)</span></span>
+<span><span class="co">#&gt; written     canivt 0.6.0, layout 1, 2026-12-07T02:39:21Z</span></span>
+<span><span class="co">#&gt; contents    the published table (zeros and flagged cells written out); labels</span></span>
+<span><span class="co">#&gt;             in en; columns named by slug</span></span>
+<span><span class="co">#&gt; decimals    0</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; dimensions (3), in `$dimensions`</span></span>
+<span><span class="co">#&gt;      members  column       id column      name</span></span>
+<span><span class="co">#&gt;   1  14       (geography)  geo_id         Geography</span></span>
+<span><span class="co">#&gt;   2  16       type         type_id        Type of collective dwelling (16) / ...</span></span>
+<span><span class="co">#&gt;   3   2       collective   collective_id  Collective dwellings occupied by us...</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; columns, in `$columns`</span></span>
+<span><span class="co">#&gt;   geography   geo_uid, geo_name, geo_label, geo_level, geo_type_abbr, prov_ab...</span></span>
+<span><span class="co">#&gt;   value       value, symbol, status</span></span>
+<span><span class="co">#&gt;   coordinate  geo_id . type_id . collective_id</span></span>
+<span><span class="co">#&gt; </span></span>
+<span><span class="co">#&gt; also: `$footnotes` (10); `$status_legend` (5 codes); `$geography`:</span></span>
+<span><span class="co">#&gt;       quality_flags (3), area_types (3), translations (3), dropped (1),</span></span>
+<span><span class="co">#&gt;       dqf_legend (7); `$table$view`; `$dimensions[[k]]$members`</span></span></code></pre></div>
+<p>Geographies take a special place in Statistics Canada data,
+especially census data, which is the main use of <code>.ivt</code>
+files. <code><a href="../reference/ivt_parquet_geography.html">ivt_parquet_geography()</a></code> surfaces the
+geography-related information.</p>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="../reference/ivt_parquet_geography.html">ivt_parquet_geography</a></span><span class="op">(</span><span class="va">pq</span><span class="op">)</span>    <span class="co"># every attribute of every place</span></span>
 <span><span class="co">#&gt; <span style="color: #949494;"># A tibble: 14 × 22</span></span></span>
 <span><span class="co">#&gt;    geo_id geo_uid        geo_name    geo_label geo_level geo_type_abbr prov_abbr</span></span>
 <span><span class="co">#&gt;     <span style="color: #949494; font-style: italic;">&lt;int&gt;</span> <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>          <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>       <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>     <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>         <span style="color: #949494; font-style: italic;">&lt;chr&gt;</span>    </span></span>
@@ -324,7 +340,7 @@ back:</p>
 therefore writes a zip archive: the data, the metadata as further CSV
 files, and a <code>README.txt</code> written for this table that says
 what each file is and how they join.</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">zip</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/ivt_write_csv.html">ivt_write_csv</a></span><span class="op">(</span><span class="va">file</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"98100044.zip"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/unzip.html" class="external-link">unzip</a></span><span class="op">(</span><span class="va">zip</span>, list <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">[</span>, <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"Name"</span>, <span class="st">"Length"</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="co">#&gt;                 Name Length</span></span>
@@ -342,10 +358,8 @@ what each file is and how they join.</p>
 <p>The archive is the form to hand to somebody who does not use R:
 <code>data.csv</code> opens anywhere, and <code>README.txt</code> and
 <code>columns.csv</code> explain it.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">dir</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"98100044"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/utils/unzip.html" class="external-link">unzip</a></span><span class="op">(</span><span class="va">zip</span>, exdir <span class="op">=</span> <span class="va">dir</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/writeLines.html" class="external-link">writeLines</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/readLines.html" class="external-link">readLines</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">dir</span>, <span class="st">"README.txt"</span><span class="op">)</span><span class="op">)</span>, <span class="fl">30</span><span class="op">)</span><span class="op">)</span></span>
+<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/writeLines.html" class="external-link">writeLines</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/readLines.html" class="external-link">readLines</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/connections.html" class="external-link">unz</a></span><span class="op">(</span><span class="va">zip</span>, <span class="st">"README.txt"</span><span class="op">)</span><span class="op">)</span>, <span class="fl">30</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="co">#&gt; Type of collective dwelling and collective dwellings occupied by usual</span></span>
 <span><span class="co">#&gt; residents and population in collective dwellings: Canada, provinces and</span></span>
 <span><span class="co">#&gt; territories</span></span>
@@ -359,7 +373,7 @@ what each file is and how they join.</p>
 <span><span class="co">#&gt; was added from another source.</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; Source file : 98100044.ivt (19784 bytes, MD5 7de7d62b01b1a90242315040ffa7741b)</span></span>
-<span><span class="co">#&gt; Written     : 2026-12-06T19:36:37Z</span></span>
+<span><span class="co">#&gt; Written     : 2026-12-07T02:39:22Z</span></span>
 <span><span class="co">#&gt; Layout      : 1 (the 'bundle_layout' of table_info.csv)</span></span>
 <span><span class="co">#&gt; </span></span>
 <span><span class="co">#&gt; FILES</span></span>
@@ -376,18 +390,17 @@ what each file is and how they join.</p>
 <span><span class="co">#&gt;                       type and quality attribute the file declares</span></span>
 <span><span class="co">#&gt; footnotes.csv         the footnotes, with what each is attached to (scope:</span></span>
 <span><span class="co">#&gt;                       table, dimension or member)</span></span></code></pre></div>
-<p>A path ending in <code>.csv</code> or <code>.csv.gz</code> writes the
-data table alone, for a tool that wants a single file.
-<code><a href="../reference/ivt_write_metadata.html">ivt_write_metadata()</a></code> writes the metadata files into a
-directory.</p>
+<p>While we recommend always bundling the metadata, a path ending in
+<code>.csv</code> or <code>.csv.gz</code> writes the data table alone,
+for a tool that wants a single file. <code><a href="../reference/ivt_write_metadata.html">ivt_write_metadata()</a></code>
+writes the metadata files into a directory.</p>
 </div>
 <div class="section level3">
 <h3 id="which-one">Which one<a class="anchor" aria-label="anchor" href="#which-one"></a>
 </h3>
-<p>Parquet keeps column types and holds data and metadata in one file;
-it is the faithful export. The CSV archive holds the same content in a
-form every tool opens, at the cost of types: read identifier columns as
-text.</p>
+<p>Parquet is the faithful export, it keeps column types and holds data
+and metadata in one file. The CSV archive holds the same content in a
+form every tool opens, at the cost of types.</p>
 </div>
 </div>
 <div class="section level2">
@@ -397,7 +410,7 @@ text.</p>
 query the Parquet. <code><a href="../reference/get_statcan_ivt.html">get_statcan_ivt()</a></code> does both and keeps
 the result in a cache. Give it a <strong>named</strong> path: the name
 is the key the table is filed under.</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">ds</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_statcan_ivt.html">get_statcan_ivt</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span>my_table <span class="op">=</span> <span class="st">"~/Downloads/my_table.ivt"</span><span class="op">)</span><span class="op">)</span></span>
 <span></span>
 <span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://dplyr.tidyverse.org" class="external-link">dplyr</a></span><span class="op">)</span></span>

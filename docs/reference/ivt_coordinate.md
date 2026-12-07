@@ -36,8 +36,7 @@ A character vector, one coordinate per row.
 
 ``` r
 path <- system.file("extdata", "98100044.ivt", package = "canivt")
-if (requireNamespace("arrow", quietly = TRUE) &&
-    requireNamespace("jsonlite", quietly = TRUE)) {
+if (requireNamespace("arrow", quietly = TRUE)) {
   out <- ivt_write_parquet(path, file.path(tempdir(), "98100044.parquet"))
   df <- arrow::read_parquet(out)
   head(ivt_coordinate(df, ivt_parquet_metadata(out)$columns$coordinate))

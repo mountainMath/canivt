@@ -26,9 +26,6 @@ A tibble with one row per version: `temporal` (the URL parameter, e.g.
 # (no error), so no try() is needed.
 # \donttest{
 statcan_ivt_years()
-#> "www12.statcan.gc.ca" answered 403; retrying with a fresh browser (2/6).
-#> "www12.statcan.gc.ca" answered 403; retrying with a fresh browser (3/6).
-#> "www12.statcan.gc.ca" answered 403; retrying with a fresh browser (4/6).
 #> # A tibble: 11 × 3
 #>    temporal census                                          census_year
 #>    <chr>    <chr>                                                 <int>

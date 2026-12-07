@@ -85,8 +85,7 @@ lines as a character vector,
 
 ``` r
 path <- system.file("extdata", "98100044.ivt", package = "canivt")
-if (requireNamespace("arrow", quietly = TRUE) &&
-    requireNamespace("jsonlite", quietly = TRUE)) {
+if (requireNamespace("arrow", quietly = TRUE)) {
   out <- ivt_write_parquet(path, file.path(tempdir(), "98100044.parquet"))
   m <- ivt_parquet_metadata(out)
   m

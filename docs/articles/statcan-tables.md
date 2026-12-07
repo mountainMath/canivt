@@ -44,11 +44,12 @@ is the StatCan census datasets index as one tibble, one row per table,
 with its `catalogue` number, `census_year`, `title`, `topic` and
 download URLs. A snapshot ships with the package, so this needs no
 network. `refresh = TRUE` scrapes the current index and caches it; that
-takes a few minutes and, because the index sits behind a Cloudflare
-browser check, needs the
+takes a few minutes. StatCan moved automated data discovery behind a
+Cloudflare browser check, so this needs the
 [`safeconduct`](https://CRAN.R-project.org/package=safeconduct) package
-in an interactive session. Downloading a pre-2021 table needs
-`safeconduct` for the same reason.
+in an interactive session to run. Downloading a pre-2021 table needs
+`safeconduct` for the same reason: StatCan moved direct access to a
+large range of data products behind a Cloudflare browser check.
 
 ``` r
 

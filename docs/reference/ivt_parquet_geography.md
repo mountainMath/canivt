@@ -36,8 +36,7 @@ that hold a value.
 ``` r
 path <- system.file("extdata", "98100044.ivt", package = "canivt")
 if (requireNamespace("arrow", quietly = TRUE) &&
-    requireNamespace("dplyr", quietly = TRUE) &&
-    requireNamespace("jsonlite", quietly = TRUE)) {
+    requireNamespace("dplyr", quietly = TRUE)) {
   out <- ivt_write_parquet(path, file.path(tempdir(), "98100044.parquet"))
   ivt_parquet_geography(out)
 }

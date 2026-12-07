@@ -119,10 +119,12 @@ index as one tibble, one row per table, with its <code>catalogue</code>
 number, <code>census_year</code>, <code>title</code>, <code>topic</code>
 and download URLs. A snapshot ships with the package, so this needs no
 network. <code>refresh = TRUE</code> scrapes the current index and
-caches it; that takes a few minutes and, because the index sits behind a
-Cloudflare browser check, needs the <a href="https://CRAN.R-project.org/package=safeconduct" class="external-link"><code>safeconduct</code></a>
-package in an interactive session. Downloading a pre-2021 table needs
-<code>safeconduct</code> for the same reason.</p>
+caches it; that takes a few minutes. StatCan moved automated data
+discovery behind a Cloudflare browser check, so this needs the <a href="https://CRAN.R-project.org/package=safeconduct" class="external-link"><code>safeconduct</code></a>
+package in an interactive session to run. Downloading a pre-2021 table
+needs <code>safeconduct</code> for the same reason: StatCan moved direct
+access to a large range of data products behind a Cloudflare browser
+check.</p>
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">catl</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/statcan_ivt_catalogue.html">statcan_ivt_catalogue</a></span><span class="op">(</span><span class="op">)</span></span>
 <span></span>

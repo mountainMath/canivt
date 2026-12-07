@@ -26,6 +26,13 @@ available from StatCan. Whenever possible, data should be obtained from
 StatCan instead of secondary data services that might host corrupted or
 outdated data.
 
+In some cases researchers require supplying user information or
+secondary data agreements, and automatic download fails. In these cases
+the data needs to be downloaded manually after the required information
+is supplied; the [getting started
+vignette](https://mountainmath.github.io/canivt/articles/getting-started.html)
+lays out how to proceed after a manual download.
+
 ## An API key
 
 Building the catalogue and downloading a file need a free API key.

@@ -1,13 +1,7 @@
 # Getting started: reading and converting an .ivt file
 
-An `.ivt` file holds one multidimensional data table: its cells, and the
-metadata needed to read them. This vignette takes one such file and
-shows what `canivt` does with it: **look at what the file declares, read
-it as a data frame, and convert it to Parquet or to an archive of CSV
-files**.
-
-Nothing here needs a network connection. The example is a small table
-that ships with the package; use the path of your own file in its place.
+As an example we use a small table that ships with the package; use the
+path of your own file in its place.
 
 ``` r
 
@@ -191,13 +185,16 @@ at a time, so a table that does not fit in memory still converts.
 
 ### Parquet
 
+Writing and reading from parquet requires the `arrow` package to be
+installed.
+
 ``` r
 
 pq <- ivt_write_parquet(file, file.path(tempdir(), "98100044.parquet"))
 ```
 
-One file holds everything. The data has the member ids beside the
-labels:
+The resulting parquet files is self-contained. The data has the member
+ids beside the labels:
 
 ``` r
 
@@ -222,27 +219,52 @@ arrow::read_parquet(pq)
 ```
 
 The rest of the metadata travels in the file’s key-value metadata as
-JSON, which any Parquet reader exposes. In R, two functions read it
-back:
+JSON, which any Parquet reader exposes. In R,
+[`ivt_parquet_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md)
+reads it back:
 
 ``` r
 
 m <- ivt_parquet_metadata(pq)
-names(m)
-#>  [1] "layout"         "canivt_version" "written"        "language"      
-#>  [5] "dim_names"      "labels"         "unique_labels"  "complete"      
-#>  [9] "source"         "table"          "status_legend"  "columns"       
-#> [13] "dimensions"     "footnotes"      "geography"
-m$source                     # the .ivt this was converted from
-#> $file
-#> $file$name
-#> [1] "98100044.ivt"
+
+m
+#> <canivt Parquet metadata: 98100044>
+#> title       Type of collective dwelling and collective dwellings occupied by
+#>             usual residents and population in collective dwellings: Canada,
+#>             provinces and territories
+#> title (fr)  Type de logement collectif et logements collectifs occupés par des
+#>             résidents habituels et population dans les logements collectifs :
+#>             Canada, provinces et territoires
+#> universe    Persons in collective dwellings and collective dwellings occupied
+#>             by usual residents, 2021 Census — 100% data
+#> source      98100044.ivt (19,784 bytes, md5 7de7d62b01b1a90242315040ffa7741b)
+#> written     canivt 0.6.0, layout 1, 2026-12-07T02:39:21Z
+#> contents    the published table (zeros and flagged cells written out); labels
+#>             in en; columns named by slug
+#> decimals    0
 #> 
-#> $file$bytes
-#> [1] 19784
+#> dimensions (3), in `$dimensions`
+#>      members  column       id column      name
+#>   1  14       (geography)  geo_id         Geography
+#>   2  16       type         type_id        Type of collective dwelling (16) / ...
+#>   3   2       collective   collective_id  Collective dwellings occupied by us...
 #> 
-#> $file$md5
-#> [1] "7de7d62b01b1a90242315040ffa7741b"
+#> columns, in `$columns`
+#>   geography   geo_uid, geo_name, geo_label, geo_level, geo_type_abbr, prov_ab...
+#>   value       value, symbol, status
+#>   coordinate  geo_id . type_id . collective_id
+#> 
+#> also: `$footnotes` (10); `$status_legend` (5 codes); `$geography`:
+#>       quality_flags (3), area_types (3), translations (3), dropped (1),
+#>       dqf_legend (7); `$table$view`; `$dimensions[[k]]$members`
+```
+
+Geographies take a special place in Statistics Canada data, especially
+census data, which is the main use of `.ivt` files.
+[`ivt_parquet_geography()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_geography.md)
+surfaces the geography-related information.
+
+``` r
 
 ivt_parquet_geography(pq)    # every attribute of every place
 #> # A tibble: 14 × 22
@@ -301,9 +323,7 @@ it.
 
 ``` r
 
-dir <- file.path(tempdir(), "98100044")
-unzip(zip, exdir = dir)
-writeLines(head(readLines(file.path(dir, "README.txt")), 30))
+writeLines(head(readLines(unz(zip, "README.txt")), 30))
 #> Type of collective dwelling and collective dwellings occupied by usual
 #> residents and population in collective dwellings: Canada, provinces and
 #> territories
@@ -317,7 +337,7 @@ writeLines(head(readLines(file.path(dir, "README.txt")), 30))
 #> was added from another source.
 #> 
 #> Source file : 98100044.ivt (19784 bytes, MD5 7de7d62b01b1a90242315040ffa7741b)
-#> Written     : 2026-12-06T19:36:37Z
+#> Written     : 2026-12-07T02:39:22Z
 #> Layout      : 1 (the 'bundle_layout' of table_info.csv)
 #> 
 #> FILES
@@ -336,16 +356,17 @@ writeLines(head(readLines(file.path(dir, "README.txt")), 30))
 #>                       table, dimension or member)
 ```
 
-A path ending in `.csv` or `.csv.gz` writes the data table alone, for a
-tool that wants a single file.
+While we recommend always bundling the metadata, a path ending in `.csv`
+or `.csv.gz` writes the data table alone, for a tool that wants a single
+file.
 [`ivt_write_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_write_metadata.md)
 writes the metadata files into a directory.
 
 ### Which one
 
-Parquet keeps column types and holds data and metadata in one file; it
-is the faithful export. The CSV archive holds the same content in a form
-every tool opens, at the cost of types: read identifier columns as text.
+Parquet is the faithful export, it keeps column types and holds data and
+metadata in one file. The CSV archive holds the same content in a form
+every tool opens, at the cost of types.
 
 ## 4. Query a large table without loading it
 

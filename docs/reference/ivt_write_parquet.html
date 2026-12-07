@@ -131,8 +131,12 @@ their ids. See <code><a href="ivt_tidy.html">ivt_tidy()</a></code>.</p></dd>
 
 
 <dt id="arg--">...<a class="anchor" aria-label="anchor" href="#arg--"></a></dt>
-<dd><p>Passed to <code><a href="https://arrow.apache.org/docs/r/reference/write_parquet.html" class="external-link">arrow::write_parquet()</a></code>. Compression is zstd unless
-<code>compression</code> is given.</p></dd>
+<dd><p>Passed to <code><a href="https://arrow.apache.org/docs/r/reference/write_parquet.html" class="external-link">arrow::write_parquet()</a></code>. Compression is zstd at level
+9 unless <code>compression</code> / <code>compression_level</code> are given; member-id columns
+are written without dictionary encoding unless <code>use_dictionary</code> is; and
+column statistics are written for <code>geo_id</code>, the geography's identifier
+and name, the dimension labels and the values unless <code>write_statistics</code>
+is.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -164,6 +168,12 @@ geographies apart by <code>geo_uid</code> or <code>geo_id</code>.</p>
 metadata, instead of on every row: the quality notes (by <code>dqf_code</code>), the
 area type (by <code>geo_level</code> and <code>geo_type_abbr</code>) and the other language's
 names. <code><a href="ivt_parquet_geography.html">ivt_parquet_geography()</a></code> returns the complete geography table.</p>
+<p>Rows are written geography by geography, in member order, and within a
+geography with any large dimension (more than 255 members) varying slower
+than the small ones, whatever the order of the dimensions in the <code>.ivt</code>: columns then form long
+runs, which can make the file several times smaller. A table without a
+geography is written in the order it decodes. A file too large to sort in
+memory is put in order by a second pass over the written file.</p>
     </div>
     <div class="section level2">
     <h2 id="see-also">See also<a class="anchor" aria-label="anchor" href="#see-also"></a></h2>
@@ -175,8 +185,7 @@ names. <code><a href="ivt_parquet_geography.html">ivt_parquet_geography()</a></c
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">path</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/system.file.html" class="external-link">system.file</a></span><span class="op">(</span><span class="st">"extdata"</span>, <span class="st">"98100044.ivt"</span>, package <span class="op">=</span> <span class="st">"canivt"</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="va">ivt</span> <span class="op">&lt;-</span> <span class="fu"><a href="read_ivt.html">read_ivt</a></span><span class="op">(</span><span class="va">path</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/ns-load.html" class="external-link">requireNamespace</a></span><span class="op">(</span><span class="st">"arrow"</span>, quietly <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span> <span class="op">&amp;&amp;</span></span></span>
-<span class="r-in"><span>    <span class="fu"><a href="https://rdrr.io/r/base/ns-load.html" class="external-link">requireNamespace</a></span><span class="op">(</span><span class="st">"jsonlite"</span>, quietly <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
+<span class="r-in"><span><span class="kw">if</span> <span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/ns-load.html" class="external-link">requireNamespace</a></span><span class="op">(</span><span class="st">"arrow"</span>, quietly <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span></span>
 <span class="r-in"><span>  <span class="va">out</span> <span class="op">&lt;-</span> <span class="fu">ivt_write_parquet</span><span class="op">(</span><span class="va">ivt</span>, <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/tempfile.html" class="external-link">tempdir</a></span><span class="op">(</span><span class="op">)</span>, <span class="st">"98100044.parquet"</span><span class="op">)</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="fu"><a href="https://rdrr.io/r/base/files.html" class="external-link">file.exists</a></span><span class="op">(</span><span class="va">out</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="co"># the same file, without holding the completed table in memory</span></span></span>

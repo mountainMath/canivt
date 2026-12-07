@@ -97,7 +97,11 @@ ivt_write_parquet(
 
   Passed to
   [`arrow::write_parquet()`](https://arrow.apache.org/docs/r/reference/write_parquet.html).
-  Compression is zstd unless `compression` is given.
+  Compression is zstd at level 9 unless `compression` /
+  `compression_level` are given; member-id columns are written without
+  dictionary encoding unless `use_dictionary` is; and column statistics
+  are written for `geo_id`, the geography's identifier and name, the
+  dimension labels and the values unless `write_statistics` is.
 
 ## Value
 
@@ -134,6 +138,14 @@ language's names.
 [`ivt_parquet_geography()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_geography.md)
 returns the complete geography table.
 
+Rows are written geography by geography, in member order, and within a
+geography with any large dimension (more than 255 members) varying
+slower than the small ones, whatever the order of the dimensions in the
+`.ivt`: columns then form long runs, which can make the file several
+times smaller. A table without a geography is written in the order it
+decodes. A file too large to sort in memory is put in order by a second
+pass over the written file.
+
 ## See also
 
 [`ivt_parquet_metadata()`](https://mountainmath.github.io/canivt/reference/ivt_parquet_metadata.md),
@@ -146,8 +158,7 @@ returns the complete geography table.
 ``` r
 path <- system.file("extdata", "98100044.ivt", package = "canivt")
 ivt <- read_ivt(path)
-if (requireNamespace("arrow", quietly = TRUE) &&
-    requireNamespace("jsonlite", quietly = TRUE)) {
+if (requireNamespace("arrow", quietly = TRUE)) {
   out <- ivt_write_parquet(ivt, file.path(tempdir(), "98100044.parquet"))
   file.exists(out)
   # the same file, without holding the completed table in memory

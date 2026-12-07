@@ -3,22 +3,36 @@
 **canivt** reads data tables in the `.ivt` file format and converts them
 to tidy data frames, Parquet, or CSV.
 
-An `.ivt` file holds one multidimensional table: the cells, and with
-them the dimensions and their members, often in two languages,
-geographic identifiers, footnotes, and the reason a cell has no value.
-Statistical agencies have distributed tables this way for decades, to be
-opened in the Beyond 20/20 table browser. The format is binary and
-undocumented. canivt decodes it, so that the data and its metadata can
-be used in R, or in any tool that reads Parquet or CSV.
+IVT (Beyond 20/20) is an undocumented file format widely used by
+Statistics Canada to disseminate data; there are isolated instances of
+other agencies distributing data in `.ivt` format. It can be read via
+the [Beyond 20/20 Browser for Windows operating
+systems](https://www.statcan.gc.ca/en/public/beyond20-20) and exported
+to CSV, a manual process only available to Windows users that can result
+in truncated data and silent data loss on low-memory machines.
+
+An `.ivt` file stores the table as a sparse multidimensional array.
+Cells are addressed by position, not by stored keys, and only non-zero
+cells are written. The file also contains metadata, including footnotes
+and labels in up to two languages. **canivt** converts these faithfully
+to Parquet with embedded metadata, or to a zip archive holding the data
+as CSV alongside further CSV files for the metadata.
+
+Parquet is the preferred conversion target. It is self-contained,
+encoding the metadata and the data schema, and it can be queried
+efficiently. For small `.ivt` tables the Parquet file tends to be
+larger; for large tables it tends to be considerably smaller than the
+original `.ivt` file.
 
 Statistics Canada is the largest publisher of `.ivt` tables, and the
 package includes helpers to find and download them from Statistics
 Canada and from the Borealis Dataverse. Tables from other publishers
 read the same way.
 
-canivt is an independent open-source project. It decodes a file format;
-it is not a table browser, and is not affiliated with or endorsed by the
-makers of the Beyond 20/20 software or by Statistics Canada.
+**canivt** is an independent open-source project focused on decoding the
+file format. It is not a table browser, and is not affiliated with or
+endorsed by the makers of the Beyond 20/20 software or by Statistics
+Canada.
 
 See the [documentation](https://mountainmath.github.io/canivt/) for
 more: [getting
@@ -35,9 +49,9 @@ covers finding and downloading them.
 remotes::install_github("mountainMath/canivt")
 ```
 
-Reading a file needs nothing further. Writing Parquet needs `arrow` and
-`jsonlite`; `readr` makes CSV writing faster and `zip` makes it
-independent of a system `zip` program.
+Reading a file needs nothing further. Writing and querying Parquet files
+needs the `arrow` package installed; `readr` makes CSV writing faster
+and `zip` makes it independent of a system `zip` program.
 
 ## Reading an `.ivt` file
 
@@ -135,8 +149,8 @@ collect_ivt(ds)                       # a tibble, dimensions as factors
 ivt_parquet_metadata(ds)              # members, footnotes, source, ...
 ```
 
-To find a table, search the catalogue of StatCan’s census IVT products.
-A snapshot ships with the package;
+To find a table, search the catalogue of StatCan’s census `.ivt`
+products. A snapshot ships with the package;
 `statcan_ivt_catalogue(refresh = TRUE)` scrapes the current one, which
 takes a few minutes and needs `safeconduct` in an interactive session.
 
@@ -171,7 +185,7 @@ file and a brief description of the failure.
 
 ## How it works
 
-Everything is read from declarations in the file itself; the [file
+Everything is read from declarations in the `.ivt` file. The [file
 format
 article](https://mountainmath.github.io/canivt/articles/ivt-format.html)
 ([`vignette("ivt-format")`](https://mountainmath.github.io/canivt/articles/ivt-format.md))
