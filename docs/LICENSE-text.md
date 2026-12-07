@@ -1,4 +1,4 @@
 # License
 
-    YEAR: 2026
-    COPYRIGHT HOLDER: canivt authors
+YEAR: 2026\
+COPYRIGHT HOLDER: canivt authors\

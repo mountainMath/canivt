@@ -47,22 +47,20 @@ about unseen files:
 refuses a file whose page geometry it cannot verify rather than emit
 misindexed cells.
 
-``` r
-
-library(canivt)
-tab <- read_ivt(ivt_download("98100023"))
-tab
-#> 
-#> ── IVT table 98100023 ──────────────────────────────────────────────────────────
-#> Age (in single years), average age and median age and gender: Canada, provinces
-#> and territories, census divisions, census subdivisions and dissemination areas
-#> 24347136 cells | 63404 geographies | 3 dimensions | 8 footnotes
-#> geography labelled by name + uid
-#> published grid: 23433112 values, 914024 flagged as missing
-#> cell status: every absent cell is classified by the file (15851 pages with a
-#> status tail): 914024 missing, every other absence a declared zero; legend .. X
-#> ... F 0 s
-```
+\
+[`library`](https://rdrr.io/r/base/library.html)`(`[`canivt`](https://github.com/mountainMath/canivt)`)`\
+`tab`` ``<-`` `[`read_ivt`](https://mountainmath.github.io/canivt/reference/read_ivt.md)`(`[`ivt_download`](https://mountainmath.github.io/canivt/reference/ivt_download.md)`(``"98100023"``)``)`\
+`tab`\
+`#> `\
+`#> ``──`` ``IVT table 98100023`` ``──────────────────────────────────────────────────────────`\
+`#> Age (in single years), average age and median age and gender: Canada, provinces`\
+`#> and territories, census divisions, census subdivisions and dissemination areas`\
+`#> 24347136 cells | 63404 geographies | 3 dimensions | 8 footnotes`\
+`#> ``geography labelled by name + uid`\
+`#> ``published grid: 23433112 values, 914024 flagged as missing`\
+`#> ``cell status: every absent cell is classified by the file (15851 pages with a`\
+`#> ``status tail): 914024 missing, every other absence a declared zero; legend .. X`\
+`#> ``... F 0 s`
 
 ## File layout at a glance
 
@@ -72,75 +70,73 @@ then the **codebook** — each dimension’s members, labels, identifiers
 and notes. All multi-byte integers are little-endian, value runs often
 begin on odd byte offsets, and offsets in the parser are 0-based.
 
-``` r
-
-library(ggplot2)
-library(dplyr)
-
-# Representative byte regions of the geography-straddle reference table
-# 98-10-0023 (142,016,485 bytes), in file order. Every IVT follows this order.
-regions <- data.frame(
-  region = c("Header", "Page directory", "Value pages (data)",
-             "Geography codebook", "Footnotes", "Dimension blocks (Age/Gender)"),
-  size   = c(35950, 126800, 124122962, 17603000, 3000, 120485)
-)
-
-# Allocate a 20x10 = 200-tile waffle grid: each region gets tiles proportional
-# to its byte size, but at least one tile so even the slivers show. The floor
-# replaces the old ad-hoc per-region "exaggeration" scaling.
-n_cols <- 20L
-n_rows <- 10L
-n_tiles <- n_cols * n_rows
-
-alloc_tiles <- function(sizes, total, min_tiles = 1L) {
-  tiles <- rep(min_tiles, length(sizes))     # everyone starts at the floor
-  extra <- total - sum(tiles)                # tiles left to hand out
-  ideal <- extra * sizes / sum(sizes)        # proportional, largest-remainder
-  base  <- floor(ideal)
-  tiles <- tiles + base
-  short <- extra - sum(base)                 # rounding shortfall
-  if (short > 0) {
-    take <- order(ideal - base, decreasing = TRUE)[seq_len(short)]
-    tiles[take] <- tiles[take] + 1L
-  }
-  tiles
-}
-
-regions$tiles <- alloc_tiles(regions$size, n_tiles)
-
-# One row per tile, filled in file order, then wrapped onto the grid reading
-# left-to-right, top-to-bottom.
-regions$region <- factor(regions$region, levels = regions$region)
-tile_region <- rep(regions$region, regions$tiles)
-idx <- seq_along(tile_region) - 1L
-tiles <- data.frame(
-  region = tile_region,
-  col    = idx %%  n_cols,
-  row    = idx %/% n_cols
-)
-
-# legend label: real size plus the tile count it maps to
-human <- function(b) ifelse(b >= 1e6, paste0(round(b / 1e6, 1), " MB"),
-                     ifelse(b >= 1e3, paste0(round(b / 1e3),  " KB"),
-                                      paste0(b, " B")))
-labels <- paste0(regions$region, " — ", human(regions$size))
-
-# One colourblind-safe categorical order (Okabe-Ito), shared with the page
-# figure below so the two read as one system.
-ivt_pal <- c("#0072B2", "#D55E00", "#009E73", "#E69F00", "#CC79A7", "#56B4E9")
-
-ggplot(tiles, aes(x = col, y = row, fill = region)) +
-  geom_tile(colour = "white", linewidth = 0.8, width = 0.95, height = 0.95) +
-  scale_y_reverse(NULL, breaks = NULL, expand = c(0, 0)) +
-  scale_x_continuous(NULL, breaks = NULL, expand = c(0, 0)) +
-  scale_fill_manual(values = ivt_pal, name = NULL, labels = labels) +
-  coord_equal() +
-  labs(title = "IVT file layout — Table 98-10-0023 (142 MB)",
-       subtitle = "One tile ≈ 0.5 % of the file; regions fill in file order (≥1 tile each)") +
-  theme_minimal(base_size = 11) +
-  theme(legend.position = "right", panel.grid = element_blank(),
-        plot.title.position = "plot")
-```
+\
+[`library`](https://rdrr.io/r/base/library.html)`(`[`ggplot2`](https://ggplot2.tidyverse.org)`)`\
+[`library`](https://rdrr.io/r/base/library.html)`(`[`dplyr`](https://dplyr.tidyverse.org)`)`\
+\
+`# Representative byte regions of the geography-straddle reference table`\
+`# 98-10-0023 (142,016,485 bytes), in file order. Every IVT follows this order.`\
+`regions`` ``<-`` `[`data.frame`](https://rdrr.io/r/base/data.frame.html)`(`\
+`  region ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``"Header"``, ``"Page directory"``, ``"Value pages (data)"``,`\
+`             ``"Geography codebook"``, ``"Footnotes"``, ``"Dimension blocks (Age/Gender)"``)``,`\
+`  size   ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``35950``, ``126800``, ``124122962``, ``17603000``, ``3000``, ``120485``)`\
+`)`\
+\
+`# Allocate a 20x10 = 200-tile waffle grid: each region gets tiles proportional`\
+`# to its byte size, but at least one tile so even the slivers show. The floor`\
+`# replaces the old ad-hoc per-region "exaggeration" scaling.`\
+`n_cols`` ``<-`` ``20L`\
+`n_rows`` ``<-`` ``10L`\
+`n_tiles`` ``<-`` ``n_cols`` ``*`` ``n_rows`\
+\
+`alloc_tiles`` ``<-`` ``function``(``sizes``, ``total``, ``min_tiles`` ``=`` ``1L``)`` ``{`\
+`  ``tiles`` ``<-`` `[`rep`](https://rdrr.io/r/base/rep.html)`(``min_tiles``, `[`length`](https://rdrr.io/r/base/length.html)`(``sizes``)``)``     ``# everyone starts at the floor`\
+`  ``extra`` ``<-`` ``total`` ``-`` `[`sum`](https://rdrr.io/r/base/sum.html)`(``tiles``)``                ``# tiles left to hand out`\
+`  ``ideal`` ``<-`` ``extra`` ``*`` ``sizes`` ``/`` `[`sum`](https://rdrr.io/r/base/sum.html)`(``sizes``)``        ``# proportional, largest-remainder`\
+`  ``base``  ``<-`` `[`floor`](https://rdrr.io/r/base/Round.html)`(``ideal``)`\
+`  ``tiles`` ``<-`` ``tiles`` ``+`` ``base`\
+`  ``short`` ``<-`` ``extra`` ``-`` `[`sum`](https://rdrr.io/r/base/sum.html)`(``base``)``                 ``# rounding shortfall`\
+`  ``if`` ``(``short`` ``>`` ``0``)`` ``{`\
+`    ``take`` ``<-`` `[`order`](https://rdrr.io/r/base/order.html)`(``ideal`` ``-`` ``base``, decreasing ``=`` ``TRUE``)``[`[`seq_len`](https://rdrr.io/r/base/seq.html)`(``short``)``]`\
+`    ``tiles``[``take``]`` ``<-`` ``tiles``[``take``]`` ``+`` ``1L`\
+`  ``}`\
+`  ``tiles`\
+`}`\
+\
+`regions``$``tiles`` ``<-`` ``alloc_tiles``(``regions``$``size``, ``n_tiles``)`\
+\
+`# One row per tile, filled in file order, then wrapped onto the grid reading`\
+`# left-to-right, top-to-bottom.`\
+`regions``$``region`` ``<-`` `[`factor`](https://rdrr.io/r/base/factor.html)`(``regions``$``region``, levels ``=`` ``regions``$``region``)`\
+`tile_region`` ``<-`` `[`rep`](https://rdrr.io/r/base/rep.html)`(``regions``$``region``, ``regions``$``tiles``)`\
+`idx`` ``<-`` `[`seq_along`](https://rdrr.io/r/base/seq.html)`(``tile_region``)`` ``-`` ``1L`\
+`tiles`` ``<-`` `[`data.frame`](https://rdrr.io/r/base/data.frame.html)`(`\
+`  region ``=`` ``tile_region``,`\
+`  col    ``=`` ``idx`` `[`%%`](https://rdrr.io/r/base/Arithmetic.html)`  ``n_cols``,`\
+`  row    ``=`` ``idx`` `[`%/%`](https://rdrr.io/r/base/Arithmetic.html)` ``n_cols`\
+`)`\
+\
+`# legend label: real size plus the tile count it maps to`\
+`human`` ``<-`` ``function``(``b``)`` `[`ifelse`](https://rdrr.io/r/base/ifelse.html)`(``b`` ``>=`` ``1e6``, `[`paste0`](https://rdrr.io/r/base/paste.html)`(`[`round`](https://rdrr.io/r/base/Round.html)`(``b`` ``/`` ``1e6``, ``1``)``, ``" MB"``)``,`\
+`                     `[`ifelse`](https://rdrr.io/r/base/ifelse.html)`(``b`` ``>=`` ``1e3``, `[`paste0`](https://rdrr.io/r/base/paste.html)`(`[`round`](https://rdrr.io/r/base/Round.html)`(``b`` ``/`` ``1e3``)``,  ``" KB"``)``,`\
+`                                      `[`paste0`](https://rdrr.io/r/base/paste.html)`(``b``, ``" B"``)``)``)`\
+`labels`` ``<-`` `[`paste0`](https://rdrr.io/r/base/paste.html)`(``regions``$``region``, ``" — "``, ``human``(``regions``$``size``)``)`\
+\
+`# One colourblind-safe categorical order (Okabe-Ito), shared with the page`\
+`# figure below so the two read as one system.`\
+`ivt_pal`` ``<-`` `[`c`](https://rdrr.io/r/base/c.html)`(``"#0072B2"``, ``"#D55E00"``, ``"#009E73"``, ``"#E69F00"``, ``"#CC79A7"``, ``"#56B4E9"``)`\
+\
+[`ggplot`](https://ggplot2.tidyverse.org/reference/ggplot.html)`(``tiles``, `[`aes`](https://ggplot2.tidyverse.org/reference/aes.html)`(``x ``=`` ``col``, y ``=`` ``row``, fill ``=`` ``region``)``)`` ``+`\
+`  `[`geom_tile`](https://ggplot2.tidyverse.org/reference/geom_tile.html)`(``colour ``=`` ``"white"``, linewidth ``=`` ``0.8``, width ``=`` ``0.95``, height ``=`` ``0.95``)`` ``+`\
+`  `[`scale_y_reverse`](https://ggplot2.tidyverse.org/reference/scale_continuous.html)`(``NULL``, breaks ``=`` ``NULL``, expand ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``0``, ``0``)``)`` ``+`\
+`  `[`scale_x_continuous`](https://ggplot2.tidyverse.org/reference/scale_continuous.html)`(``NULL``, breaks ``=`` ``NULL``, expand ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``0``, ``0``)``)`` ``+`\
+`  `[`scale_fill_manual`](https://ggplot2.tidyverse.org/reference/scale_manual.html)`(``values ``=`` ``ivt_pal``, name ``=`` ``NULL``, labels ``=`` ``labels``)`` ``+`\
+`  `[`coord_equal`](https://ggplot2.tidyverse.org/reference/coord_fixed.html)`(``)`` ``+`\
+`  `[`labs`](https://ggplot2.tidyverse.org/reference/labs.html)`(``title ``=`` ``"IVT file layout — Table 98-10-0023 (142 MB)"``,`\
+`       subtitle ``=`` ``"One tile ≈ 0.5 % of the file; regions fill in file order (≥1 tile each)"``)`` ``+`\
+`  `[`theme_minimal`](https://ggplot2.tidyverse.org/reference/ggtheme.html)`(``base_size ``=`` ``11``)`` ``+`\
+`  `[`theme`](https://ggplot2.tidyverse.org/reference/theme.html)`(``legend.position ``=`` ``"right"``, panel.grid ``=`` `[`element_blank`](https://ggplot2.tidyverse.org/reference/element.html)`(``)``,`\
+`        plot.title.position ``=`` ``"plot"``)`
 
 ![Waffle chart of the IVT byte layout on a 20-by-10 grid of 200 tiles
 filled in file order: header, page directory, the dominant value-pages
@@ -158,60 +154,58 @@ the widths of everything after them:
 
 Two real pages, byte-exact:
 
-``` r
-
-# Measured directly from the page directory of two corpus tables:
-# 98-10-0023 entry 1 (marker 88 01 20 08, float64, absent-mask tail) and
-# 98-10-0128 entry 3 (marker a2 01 03 09, int16, status-array tail).
-parts <- c("Page marker", "Presence bitmap", "Index bitmap",
-           "Value run", "Cell-status tail")
-
-page_parts <- data.frame(
-  page  = rep(c("98-10-0023, entry 1\n3,296 B · mask tail",
-                "98-10-0128, entry 3\n800 B · status array"), each = 5),
-  part  = factor(rep(parts, 2), levels = parts),
-  bytes = c(4, 256,  4, 2776, 256,
-            4, 256, 34,  138, 368)
-)
-
-page_parts <- page_parts |>
-  group_by(page) |>
-  mutate(share = bytes / sum(bytes)) |>
-  ungroup()
-
-# The value run keeps the colour the waffle gives "Value pages (data)": this
-# figure is a zoom into that region, so the region keeps its identity.
-page_pal <- c("Page marker" = ivt_pal[1], "Presence bitmap" = ivt_pal[2],
-              "Index bitmap" = ivt_pal[4], "Value run" = ivt_pal[3],
-              "Cell-status tail" = ivt_pal[5])
-
-# Label ink is chosen per fill, not per series, so the text stays legible.
-ink <- c("Page marker" = "white", "Presence bitmap" = "white",
-         "Index bitmap" = "grey15", "Value run" = "white",
-         "Cell-status tail" = "white")
-
-ggplot(page_parts, aes(x = share, y = page, fill = part)) +
-  # reverse = TRUE lays the segments left-to-right in FILE order;
-  # the 1.5pt surface gap keeps adjacent segments separable without a border hue
-  geom_col(width = 0.55, colour = "white", linewidth = 1.5,
-           position = position_stack(reverse = TRUE)) +
-  geom_text(aes(label = ifelse(share > 0.07, paste0(bytes, " B"), ""),
-                colour = part),
-            position = position_stack(vjust = 0.5, reverse = TRUE),
-            size = 3.1, fontface = "bold", show.legend = FALSE) +
-  scale_x_continuous(NULL, expand = c(0, 0),
-                     labels = function(x) paste0(x * 100, "%")) +
-  scale_y_discrete(NULL, limits = rev) +
-  scale_fill_manual(values = page_pal, name = NULL) +
-  scale_colour_manual(values = ink, guide = "none") +
-  labs(title = "Anatomy of one value page",
-       subtitle = paste("Regions in file order, as a share of the page.",
-                        "The 4-byte marker is too small to see here.")) +
-  theme_minimal(base_size = 11) +
-  theme(legend.position = "bottom", panel.grid = element_blank(),
-        axis.text.y = element_text(hjust = 0, lineheight = 1.1),
-        plot.title.position = "plot")
-```
+\
+`# Measured directly from the page directory of two corpus tables:`\
+`# 98-10-0023 entry 1 (marker 88 01 20 08, float64, absent-mask tail) and`\
+`# 98-10-0128 entry 3 (marker a2 01 03 09, int16, status-array tail).`\
+`parts`` ``<-`` `[`c`](https://rdrr.io/r/base/c.html)`(``"Page marker"``, ``"Presence bitmap"``, ``"Index bitmap"``,`\
+`           ``"Value run"``, ``"Cell-status tail"``)`\
+\
+`page_parts`` ``<-`` `[`data.frame`](https://rdrr.io/r/base/data.frame.html)`(`\
+`  page  ``=`` `[`rep`](https://rdrr.io/r/base/rep.html)`(`[`c`](https://rdrr.io/r/base/c.html)`(``"98-10-0023, entry 1\n3,296 B · mask tail"``,`\
+`                ``"98-10-0128, entry 3\n800 B · status array"``)``, each ``=`` ``5``)``,`\
+`  part  ``=`` `[`factor`](https://rdrr.io/r/base/factor.html)`(`[`rep`](https://rdrr.io/r/base/rep.html)`(``parts``, ``2``)``, levels ``=`` ``parts``)``,`\
+`  bytes ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``4``, ``256``,  ``4``, ``2776``, ``256``,`\
+`            ``4``, ``256``, ``34``,  ``138``, ``368``)`\
+`)`\
+\
+`page_parts`` ``<-`` ``page_parts`` ``|>`\
+`  `[`group_by`](https://dplyr.tidyverse.org/reference/group_by.html)`(``page``)`` ``|>`\
+`  `[`mutate`](https://dplyr.tidyverse.org/reference/mutate.html)`(``share ``=`` ``bytes`` ``/`` `[`sum`](https://rdrr.io/r/base/sum.html)`(``bytes``)``)`` ``|>`\
+`  `[`ungroup`](https://dplyr.tidyverse.org/reference/group_by.html)`(``)`\
+\
+`# The value run keeps the colour the waffle gives "Value pages (data)": this`\
+`# figure is a zoom into that region, so the region keeps its identity.`\
+`page_pal`` ``<-`` `[`c`](https://rdrr.io/r/base/c.html)`(``"Page marker"`` ``=`` ``ivt_pal``[``1``]``, ``"Presence bitmap"`` ``=`` ``ivt_pal``[``2``]``,`\
+`              ``"Index bitmap"`` ``=`` ``ivt_pal``[``4``]``, ``"Value run"`` ``=`` ``ivt_pal``[``3``]``,`\
+`              ``"Cell-status tail"`` ``=`` ``ivt_pal``[``5``]``)`\
+\
+`# Label ink is chosen per fill, not per series, so the text stays legible.`\
+`ink`` ``<-`` `[`c`](https://rdrr.io/r/base/c.html)`(``"Page marker"`` ``=`` ``"white"``, ``"Presence bitmap"`` ``=`` ``"white"``,`\
+`         ``"Index bitmap"`` ``=`` ``"grey15"``, ``"Value run"`` ``=`` ``"white"``,`\
+`         ``"Cell-status tail"`` ``=`` ``"white"``)`\
+\
+[`ggplot`](https://ggplot2.tidyverse.org/reference/ggplot.html)`(``page_parts``, `[`aes`](https://ggplot2.tidyverse.org/reference/aes.html)`(``x ``=`` ``share``, y ``=`` ``page``, fill ``=`` ``part``)``)`` ``+`\
+`  ``# reverse = TRUE lays the segments left-to-right in FILE order;`\
+`  ``# the 1.5pt surface gap keeps adjacent segments separable without a border hue`\
+`  `[`geom_col`](https://ggplot2.tidyverse.org/reference/geom_bar.html)`(``width ``=`` ``0.55``, colour ``=`` ``"white"``, linewidth ``=`` ``1.5``,`\
+`           position ``=`` `[`position_stack`](https://ggplot2.tidyverse.org/reference/position_stack.html)`(``reverse ``=`` ``TRUE``)``)`` ``+`\
+`  `[`geom_text`](https://ggplot2.tidyverse.org/reference/geom_text.html)`(`[`aes`](https://ggplot2.tidyverse.org/reference/aes.html)`(``label ``=`` `[`ifelse`](https://rdrr.io/r/base/ifelse.html)`(``share`` ``>`` ``0.07``, `[`paste0`](https://rdrr.io/r/base/paste.html)`(``bytes``, ``" B"``)``, ``""``)``,`\
+`                colour ``=`` ``part``)``,`\
+`            position ``=`` `[`position_stack`](https://ggplot2.tidyverse.org/reference/position_stack.html)`(``vjust ``=`` ``0.5``, reverse ``=`` ``TRUE``)``,`\
+`            size ``=`` ``3.1``, fontface ``=`` ``"bold"``, show.legend ``=`` ``FALSE``)`` ``+`\
+`  `[`scale_x_continuous`](https://ggplot2.tidyverse.org/reference/scale_continuous.html)`(``NULL``, expand ``=`` `[`c`](https://rdrr.io/r/base/c.html)`(``0``, ``0``)``,`\
+`                     labels ``=`` ``function``(``x``)`` `[`paste0`](https://rdrr.io/r/base/paste.html)`(``x`` ``*`` ``100``, ``"%"``)``)`` ``+`\
+`  `[`scale_y_discrete`](https://ggplot2.tidyverse.org/reference/scale_discrete.html)`(``NULL``, limits ``=`` ``rev``)`` ``+`\
+`  `[`scale_fill_manual`](https://ggplot2.tidyverse.org/reference/scale_manual.html)`(``values ``=`` ``page_pal``, name ``=`` ``NULL``)`` ``+`\
+`  `[`scale_colour_manual`](https://ggplot2.tidyverse.org/reference/scale_manual.html)`(``values ``=`` ``ink``, guide ``=`` ``"none"``)`` ``+`\
+`  `[`labs`](https://ggplot2.tidyverse.org/reference/labs.html)`(``title ``=`` ``"Anatomy of one value page"``,`\
+`       subtitle ``=`` `[`paste`](https://rdrr.io/r/base/paste.html)`(``"Regions in file order, as a share of the page."``,`\
+`                        ``"The 4-byte marker is too small to see here."``)``)`` ``+`\
+`  `[`theme_minimal`](https://ggplot2.tidyverse.org/reference/ggtheme.html)`(``base_size ``=`` ``11``)`` ``+`\
+`  `[`theme`](https://ggplot2.tidyverse.org/reference/theme.html)`(``legend.position ``=`` ``"bottom"``, panel.grid ``=`` `[`element_blank`](https://ggplot2.tidyverse.org/reference/element.html)`(``)``,`\
+`        axis.text.y ``=`` `[`element_text`](https://ggplot2.tidyverse.org/reference/element.html)`(``hjust ``=`` ``0``, lineheight ``=`` ``1.1``)``,`\
+`        plot.title.position ``=`` ``"plot"``)`
 
 ![Two horizontal stacked bars, each showing one value page's byte
 regions as shares of the page: page marker, presence bitmap, index
@@ -288,16 +282,14 @@ per language, kept in the dimension’s own directory. Where it sits there
 is declared too: a master-directory block lists, per dimension, the
 entry that holds it.
 
-``` r
-
-meta <- ivt_metadata(ivt_download("98100023"))
-data.frame(dimension = meta$dimension_names,
-           members   = meta$dimension_counts)
-#>                                                 dimension members
-#> 1                                               Geography   63404
-#> 2 Age (in single years), average age and median age (128)     128
-#> 3                                              Gender (3)       3
-```
+\
+`meta`` ``<-`` `[`ivt_metadata`](https://mountainmath.github.io/canivt/reference/ivt_metadata.md)`(`[`ivt_download`](https://mountainmath.github.io/canivt/reference/ivt_download.md)`(``"98100023"``)``)`\
+[`data.frame`](https://rdrr.io/r/base/data.frame.html)`(``dimension ``=`` ``meta``$``dimension_names``,`\
+`           members   ``=`` ``meta``$``dimension_counts``)`\
+`#>                                                 dimension members`\
+`#> 1                                               Geography   63404`\
+`#> 2 Age (in single years), average age and median age (128)     128`\
+`#> 3                                              Gender (3)       3`
 
 A dimension declares everything the decoder needs about it in two
 places:
@@ -383,13 +375,11 @@ Seven dimensions. The four innermost fill the presence record exactly:
 | Age of primary maintainer | 9 | 16 | directory |
 | Geography | 166 | 256 | directory |
 
-``` r
-
-# bits 7..1 of 0xFE flag the 7 tenure members; bit 0 is padding
-bitwAnd(bitwShiftR(0xFE, 7:1), 1L)
-#> [1] 1 1 1 1 1 1 1
-#> [1] 1 1 1 1 1 1 1
-```
+\
+`# bits 7..1 of 0xFE flag the 7 tenure members; bit 0 is padding`\
+[`bitwAnd`](https://rdrr.io/r/base/bitwise.html)`(`[`bitwShiftR`](https://rdrr.io/r/base/bitwise.html)`(``0xFE``, ``7``:``1``)``, ``1L``)`\
+`#> [1] 1 1 1 1 1 1 1`\
+`#> [1] 1 1 1 1 1 1 1`
 
 The page directory uses the same nesting one level up. It is **one**
 declared directory of 131,072 entry slots, in which each geography owns
@@ -450,17 +440,15 @@ corpus. Code `1` is each file’s own *nothing here*: filler at a padded
 grid position, the published symbol at a real cell — the grid decides
 which.
 
-``` r
-
-# the file's own legend, as read from its header
-canivt:::ivt_f2_status_legend(readBin(path, "raw", file.size(path)))
-#>    code symbol text_en
-#> 1     1 ..     Not available for a specific reference period
-#> 2     2 X      Suppressed to meet the confidentiality requirements …
-#> 3     3 ...    Not applicable
-#> 4     4 F      Too unreliable to be published
-#> 5     5 0 s    value rounded to 0 (zero) where there is a meaningful …
-```
+\
+`# the file's own legend, as read from its header`\
+`canivt``:::``ivt_f2_status_legend``(`[`readBin`](https://rdrr.io/r/base/readBin.html)`(``path``, ``"raw"``, `[`file.size`](https://rdrr.io/r/base/file.info.html)`(``path``)``)``)`\
+`#>    code symbol text_en`\
+`#> 1     1 ..     Not available for a specific reference period`\
+`#> 2     2 X      Suppressed to meet the confidentiality requirements …`\
+`#> 3     3 ...    Not applicable`\
+`#> 4     4 F      Too unreliable to be published`\
+`#> 5     5 0 s    value rounded to 0 (zero) where there is a meaningful …`
 
 Validated cell-exact against StatCan’s published tables on ten of them,
 in both directions — every published symbol matched by a code count and
@@ -471,13 +459,11 @@ no code without a symbol — including 98-10-0128’s 1.86 M flagged cells.
 **Both forms are decoded**, and together they are what lets the package
 hand back the *published* table rather than the store:
 
-``` r
-
-x <- read_ivt(path)     # the published grid, the default
-x$cells                 # every real coordinate: values, published zeros, and
-                        # flagged cells as `value = NA` + `symbol` / `status`
-attr(x$cells, "legend") # the file's own legend: code, symbol, EN and FR text
-```
+\
+`x`` ``<-`` `[`read_ivt`](https://mountainmath.github.io/canivt/reference/read_ivt.md)`(``path``)``     ``# the published grid, the default`\
+`x``$``cells``                 ``# every real coordinate: values, published zeros, and`\
+`                        ``` # flagged cells as `value = NA` + `symbol` / `status` ``\
+[`attr`](https://rdrr.io/r/base/attr.html)`(``x``$``cells``, ``"legend"``)`` ``# the file's own legend: code, symbol, EN and FR text`
 
 The completion rule is one sentence, and it is the block that licenses
 it: *an absent cell is the published zero unless its page’s cell-status
@@ -537,26 +523,24 @@ Text is **Windows-1252** — the `0x80–0x9F` block carries real
 punctuation, such as the curly apostrophe in `Tla'amin Lands` — and
 every record is length-prefixed.
 
-``` r
-
-# labelled long table; geography attributes are part of the default metadata
-tab <- read_ivt(ivt_download("98100023"))
-ivt_tidy(tab)
-#> # A tibble: 24,347,136 × 9
-#>    geo_label geo_name geo_uid        geo_level age   gender  value symbol status
-#>    <chr>     <chr>    <chr>          <chr>     <chr> <chr>   <dbl> <fct>  <fct> 
-#>  1 Canada    Canada   2021A000011124 Country   Tota… Total… 3.70e7 NA     NA    
-#>  2 Canada    Canada   2021A000011124 Country   Tota… Men+   1.82e7 NA     NA    
-#>  3 Canada    Canada   2021A000011124 Country   Tota… Women+ 1.88e7 NA     NA    
-#>  4 Canada    Canada   2021A000011124 Country   0 to… Total… 6.01e6 NA     NA    
-#>  5 Canada    Canada   2021A000011124 Country   0 to… Men+   3.09e6 NA     NA    
-#>  6 Canada    Canada   2021A000011124 Country   0 to… Women+ 2.93e6 NA     NA    
-#>  7 Canada    Canada   2021A000011124 Country   0 to… Total… 1.83e6 NA     NA    
-#>  8 Canada    Canada   2021A000011124 Country   0 to… Men+   9.39e5 NA     NA    
-#>  9 Canada    Canada   2021A000011124 Country   0 to… Women+ 8.92e5 NA     NA    
-#> 10 Canada    Canada   2021A000011124 Country   Unde… Total… 3.43e5 NA     NA    
-#> # ℹ 24,347,126 more rows
-```
+\
+`# labelled long table; geography attributes are part of the default metadata`\
+`tab`` ``<-`` `[`read_ivt`](https://mountainmath.github.io/canivt/reference/read_ivt.md)`(`[`ivt_download`](https://mountainmath.github.io/canivt/reference/ivt_download.md)`(``"98100023"``)``)`\
+[`ivt_tidy`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md)`(``tab``)`\
+`#> ``# A tibble: 24,347,136 × 9`\
+`#>    geo_label geo_name geo_uid        geo_level age   gender  value symbol status`\
+`#>    ``<chr>``     ``<chr>``    ``<chr>``          ``<chr>``     ``<chr>`` ``<chr>``   ``<dbl>`` ``<fct>``  ``<fct>`` `\
+`#> `` 1`` Canada    Canada   2021A000011124 Country   Tota… Total… 3.70``e``7 ``NA``     ``NA``    `\
+`#> `` 2`` Canada    Canada   2021A000011124 Country   Tota… Men+   1.82``e``7 ``NA``     ``NA``    `\
+`#> `` 3`` Canada    Canada   2021A000011124 Country   Tota… Women+ 1.88``e``7 ``NA``     ``NA``    `\
+`#> `` 4`` Canada    Canada   2021A000011124 Country   0 to… Total… 6.01``e``6 ``NA``     ``NA``    `\
+`#> `` 5`` Canada    Canada   2021A000011124 Country   0 to… Men+   3.09``e``6 ``NA``     ``NA``    `\
+`#> `` 6`` Canada    Canada   2021A000011124 Country   0 to… Women+ 2.93``e``6 ``NA``     ``NA``    `\
+`#> `` 7`` Canada    Canada   2021A000011124 Country   0 to… Total… 1.83``e``6 ``NA``     ``NA``    `\
+`#> `` 8`` Canada    Canada   2021A000011124 Country   0 to… Men+   9.39``e``5 ``NA``     ``NA``    `\
+`#> `` 9`` Canada    Canada   2021A000011124 Country   0 to… Women+ 8.92``e``5 ``NA``     ``NA``    `\
+`#> ``10`` Canada    Canada   2021A000011124 Country   Unde… Total… 3.43``e``5 ``NA``     ``NA``    `\
+`#> ``# ℹ 24,347,126 more rows`
 
 Footnotes carry a **scope**, and the file declares it:
 
@@ -578,20 +562,18 @@ The texts are tagged `Footnote N` / `Renvoi N`. Pre-DGUID files instead
 cite notes as `(N)` markers inside member labels, which are linked back
 to the members carrying them.
 
-``` r
-
-str(meta$footnotes[[1]])
-#> List of 7
-#>  $ language   : chr "en"
-#>  $ number     : int 1
-#>  $ text       : chr "Age 'Age' refers to the age of a person (or subject) of interest at last birthday (or relative to a specified, "| __truncated__
-#>  $ scope      : chr "dimension"
-#>  $ dimension  : chr "Age (in single years), average age and median age (128)"
-#>  $ member_id  : int NA
-#>  $ member_refs: int(0)
-length(meta$footnotes)
-#> [1] 8
-```
+\
+[`str`](https://rdrr.io/r/utils/str.html)`(``meta``$``footnotes``[[``1``]``]``)`\
+`#> List of 7`\
+`#>  $ language   : chr "en"`\
+`#>  $ number     : int 1`\
+`#>  $ text       : chr "Age 'Age' refers to the age of a person (or subject) of interest at last birthday (or relative to a specified, "| __truncated__`\
+`#>  $ scope      : chr "dimension"`\
+`#>  $ dimension  : chr "Age (in single years), average age and median age (128)"`\
+`#>  $ member_id  : int NA`\
+`#>  $ member_refs: int(0)`\
+[`length`](https://rdrr.io/r/base/length.html)`(``meta``$``footnotes``)`\
+`#> [1] 8`
 
 ## Older vintages and the `02` generation
 
@@ -609,26 +591,24 @@ Pre-2016 tables predate the 8-digit `.zip` endpoint
 [`ivt_download()`](https://mountainmath.github.io/canivt/reference/ivt_download.md)
 uses, so fetch them through their catalogue row:
 
-``` r
-
-row <- subset(statcan_ivt_catalogue(), catalogue == "1003011")
-leg <- read_ivt(statcan_ivt_download(row))   # 41,859 geographies, Age(110) × Sex(3)
-ivt_tidy(leg)
-#> # A tibble: 13,813,470 × 8
-#>    geo_label geo_name geo_uid single             sex         value symbol status
-#>    <chr>     <chr>    <chr>   <chr>              <chr>       <dbl> <fct>  <fct> 
-#>  1 Canada    Canada   00      Total - Age Groups Total - S… 2.73e7 NA     NA    
-#>  2 Canada    Canada   00      Total - Age Groups Male       1.35e7 NA     NA    
-#>  3 Canada    Canada   00      Total - Age Groups Female     1.38e7 NA     NA    
-#>  4 Canada    Canada   00      0-4 years          Total - S… 1.91e6 NA     NA    
-#>  5 Canada    Canada   00      0-4 years          Male       9.76e5 NA     NA    
-#>  6 Canada    Canada   00      0-4 years          Female     9.31e5 NA     NA    
-#>  7 Canada    Canada   00      Under 1            Total - S… 3.94e5 NA     NA    
-#>  8 Canada    Canada   00      Under 1            Male       2.02e5 NA     NA    
-#>  9 Canada    Canada   00      Under 1            Female     1.92e5 NA     NA    
-#> 10 Canada    Canada   00      1                  Total - S… 3.95e5 NA     NA    
-#> # ℹ 13,813,460 more rows
-```
+\
+`row`` ``<-`` `[`subset`](https://rdrr.io/r/base/subset.html)`(`[`statcan_ivt_catalogue`](https://mountainmath.github.io/canivt/reference/statcan_ivt_catalogue.md)`(``)``, ``catalogue`` ``==`` ``"1003011"``)`\
+`leg`` ``<-`` `[`read_ivt`](https://mountainmath.github.io/canivt/reference/read_ivt.md)`(`[`statcan_ivt_download`](https://mountainmath.github.io/canivt/reference/statcan_ivt_download.md)`(``row``)``)``   ``# 41,859 geographies, Age(110) × Sex(3)`\
+[`ivt_tidy`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md)`(``leg``)`\
+`#> ``# A tibble: 13,813,470 × 8`\
+`#>    geo_label geo_name geo_uid single             sex         value symbol status`\
+`#>    ``<chr>``     ``<chr>``    ``<chr>``   ``<chr>``              ``<chr>``       ``<dbl>`` ``<fct>``  ``<fct>`` `\
+`#> `` 1`` Canada    Canada   00      Total - Age Groups Total - S… 2.73``e``7 ``NA``     ``NA``    `\
+`#> `` 2`` Canada    Canada   00      Total - Age Groups Male       1.35``e``7 ``NA``     ``NA``    `\
+`#> `` 3`` Canada    Canada   00      Total - Age Groups Female     1.38``e``7 ``NA``     ``NA``    `\
+`#> `` 4`` Canada    Canada   00      0-4 years          Total - S… 1.91``e``6 ``NA``     ``NA``    `\
+`#> `` 5`` Canada    Canada   00      0-4 years          Male       9.76``e``5 ``NA``     ``NA``    `\
+`#> `` 6`` Canada    Canada   00      0-4 years          Female     9.31``e``5 ``NA``     ``NA``    `\
+`#> `` 7`` Canada    Canada   00      Under 1            Total - S… 3.94``e``5 ``NA``     ``NA``    `\
+`#> `` 8`` Canada    Canada   00      Under 1            Male       2.02``e``5 ``NA``     ``NA``    `\
+`#> `` 9`` Canada    Canada   00      Under 1            Female     1.92``e``5 ``NA``     ``NA``    `\
+`#> ``10`` Canada    Canada   00      1                  Total - S… 3.95``e``5 ``NA``     ``NA``    `\
+`#> ``# ℹ 13,813,460 more rows`
 
 **The `02 00 20 00` generation** covers older survey products — Health
 Statistics at a Glance (1999), the 1996 Census of Agriculture, the
@@ -649,13 +629,11 @@ practice:
 Values are complete numbers in the indicator’s own unit, with no decimal
 scale to apply; the unit is in the member’s description.
 
-``` r
-
-# Borealis-hosted; see vignette("borealis") for browsing and downloading
-path <- borealis_ivt_download(hits[1, ])   # hits from borealis_ivt_catalogue()
-hsg  <- read_ivt(path)
-ivt_tidy(hsg)
-```
+\
+`# Borealis-hosted; see vignette("borealis") for browsing and downloading`\
+`path`` ``<-`` `[`borealis_ivt_download`](https://mountainmath.github.io/canivt/reference/borealis_ivt_download.md)`(``hits``[``1``, ``]``)``   ``# hits from borealis_ivt_catalogue()`\
+`hsg``  ``<-`` `[`read_ivt`](https://mountainmath.github.io/canivt/reference/read_ivt.md)`(``path``)`\
+[`ivt_tidy`](https://mountainmath.github.io/canivt/reference/ivt_tidy.md)`(``hsg``)`
 
 The 1997–98 provincial Business Patterns extracts keep their industry
 members at scattered slots — in one file twenty at the bottom and two at

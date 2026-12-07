@@ -62,7 +62,6 @@ downloaded (e.g. offline).
 # (no error), so no try() is needed.
 # \donttest{
 tab <- ivt_read_table("98100044")
-#> Downloading <https://www150.statcan.gc.ca/n1/en/tbl/b2020/98100044.zip>
 if (!is.null(tab)) {
   ivt_write_parquet(tab, file.path(tempdir(), "98100044.parquet"))
   ivt_write_metadata(tab, file.path(tempdir(), "98100044_metadata"))

@@ -1,6 +1,6 @@
 # Changelog
 
-## canivt (development version)
+## canivt 0.6.0
 
 The package is described as what it is: a decoder of the `.ivt` file
 format. The title, README and help pages lead with the format; finding
@@ -73,7 +73,7 @@ Three limits that only files from outside the test corpus reached, found
 on the first non-Statistics Canada tables tried (the JODI world oil
 database) and on Statistics Canada extracts republished by the
 Government of Alberta. The 203-table corpus (nine new) decodes; the 194
-tables of 0.6.0 read as before.
+tables it held before read as they did.
 
 - **Pages of a table saved again after being cut down were dropped
   without a warning.** A page rewritten shorter keeps its old block, and
@@ -109,15 +109,15 @@ tables of 0.6.0 read as before.
   error that names the ones it does. A table declaring more than two
   languages is not supported.
 
-## canivt 0.6.0
+### Declared reads
 
 The reader now follows what each file declares about itself – its page
 directory, its dimensions’ members, labels, notes, groups and languages,
 and its geography – and the content scans and recoveries that used to
-stand in for those declarations are removed. Every table in the
-194-table corpus decodes, 193 of them with no fallback at all. Stored
-cell values are unchanged throughout; what changed is metadata, the
-Parquet layout and three arguments.
+stand in for those declarations are removed. Every table of the 194 then
+in the corpus decodes, 193 of them with no fallback at all. Stored cell
+values are unchanged throughout; what changed is metadata, the Parquet
+layout and three arguments.
 
 ### Breaking changes
 
