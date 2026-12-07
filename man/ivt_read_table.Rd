@@ -39,7 +39,7 @@ Convenience wrapper that \code{\link[=ivt_download]{ivt_download()}}s a table by
 # Downloads from Statistics Canada. Returns NULL with a warning if offline
 # (no error), so no try() is needed.
 \donttest{
-tab <- ivt_read_table("98100044")
+tab <- ivt_read_table("98100044", dest_dir = tempdir())
 if (!is.null(tab)) {
   ivt_write_parquet(tab, file.path(tempdir(), "98100044.parquet"))
   ivt_write_metadata(tab, file.path(tempdir(), "98100044_metadata"))

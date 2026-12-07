@@ -58,11 +58,14 @@
 #' # Downloads, decodes and caches. Returns NULL with a warning if offline
 #' # (no error), so no try() is needed.
 #' \donttest{
+#' # Keep the example out of a configured cache:
+#' old <- options(canivt.ivt_cache = tempdir(), canivt.data_cache = tempdir())
 #' ds <- get_statcan_ivt("98-10-0044-01")
 #' # `ds` is an Arrow connection; query it lazily and then collect:
 #' if (!is.null(ds) && requireNamespace("dplyr", quietly = TRUE)) {
 #'   print(dplyr::collect(head(ds)))
 #' }
+#' options(old)
 #' }
 #' @export
 get_statcan_ivt <- function(catalogue, labels = TRUE,
