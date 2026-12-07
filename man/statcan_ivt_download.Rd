@@ -36,10 +36,11 @@ Downloads an \code{.ivt}, or the \code{.zip} holding it, into the ivt cache and
 returns the local \code{.ivt} path.
 }
 \examples{
-# Downloads from Statistics Canada. Returns NULL with a warning if offline
-# (no error), so no try() is needed.
-\donttest{
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
+# Downloads from Statistics Canada, through a browser where `safeconduct`
+# is installed. Returns NULL with a warning if offline (no error), so no
+# try() is needed.
 url <- statcan_ivt_resolve_url("Alternative.cfm?PID=55701&EXT=IVT")
 path <- statcan_ivt_download(url, key = "97-570-X1981004", dest_dir = tempdir())
-}
+\dontshow{\}) # examplesIf}
 }

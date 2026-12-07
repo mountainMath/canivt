@@ -674,13 +674,12 @@ ivt_lookup_borealis <- function(catalogue, quiet = FALSE) {
 #' @param quiet Suppress the download message.
 #' @return Path to the local `.ivt` file, or `NULL` (invisibly, with a warning)
 #'   if the endpoint could not be reached.
-#' @examples
-#' # Downloads from Statistics Canada. Returns NULL with a warning if offline
-#' # (no error), so no try() is needed.
-#' \donttest{
+#' @examplesIf interactive()
+#' # Downloads from Statistics Canada, through a browser where `safeconduct`
+#' # is installed. Returns NULL with a warning if offline (no error), so no
+#' # try() is needed.
 #' url <- statcan_ivt_resolve_url("Alternative.cfm?PID=55701&EXT=IVT")
 #' path <- statcan_ivt_download(url, key = "97-570-X1981004", dest_dir = tempdir())
-#' }
 #' @export
 statcan_ivt_download <- function(download_url, key = NULL, dest_dir = NULL,
                                  overwrite = FALSE, quiet = FALSE) {

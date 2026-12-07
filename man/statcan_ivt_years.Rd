@@ -19,9 +19,10 @@ i.e. the list of census versions whose IVT products can be catalogued with
 \code{\link[=statcan_ivt_catalogue]{statcan_ivt_catalogue()}}.
 }
 \examples{
-# Scrapes the StatCan datasets index. Returns NULL with a warning if offline
-# (no error), so no try() is needed.
-\donttest{
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
+# Scrapes the StatCan datasets index, through a browser where `safeconduct`
+# is installed. Returns NULL with a warning if offline (no error), so no
+# try() is needed.
 statcan_ivt_years()
-}
+\dontshow{\}) # examplesIf}
 }
