@@ -121,7 +121,12 @@ to save the file at, where the next call picks it up.
 # Downloads, decodes and caches. Returns NULL with a warning if offline
 # (no error), so no try() is needed.
 # \donttest{
+# Keep the example out of a configured cache:
+old <- options(canivt.ivt_cache = tempdir(), canivt.data_cache = tempdir())
 ds <- get_statcan_ivt("98-10-0044-01")
+#> Downloading <https://www150.statcan.gc.ca/n1/en/tbl/b2020/98100044.zip>
+#> Decoding
+#> /private/var/folders/z4/gcjq2cd93p3bs5bgp8j2vv240000gp/T/RtmpRA0kUY/98-10-0044-01/98100044.ivt
 # `ds` is an Arrow connection; query it lazily and then collect:
 if (!is.null(ds) && requireNamespace("dplyr", quietly = TRUE)) {
   print(dplyr::collect(head(ds)))
@@ -138,5 +143,6 @@ if (!is.null(ds) && requireNamespace("dplyr", quietly = TRUE)) {
 #> # ℹ 11 more variables: alt_geo_code <chr>, pr_code <chr>, dqf_code <chr>,
 #> #   tnr_short_form <chr>, type <chr>, type_id <int>, collective <chr>,
 #> #   collective_id <int>, value <dbl>, symbol <fct>, status <fct>
+options(old)
 # }
 ```

@@ -36,7 +36,7 @@ the key matches no product).
 ``` r
 # Lists whatever is in the configured cache directories (empty when unset):
 list_ivt_cache()
-#> # A tibble: 233 × 10
+#> # A tibble: 232 × 10
 #>    kind    key               language catalogue   title census_year topic  bytes
 #>    <chr>   <chr>             <chr>    <chr>       <chr>       <int> <chr>  <dbl>
 #>  1 ivt     1003011           NA       1003011     E910…        1991 Age,… 2.67e7
@@ -49,6 +49,6 @@ list_ivt_cache()
 #>  8 ivt     94-581-XCB2006004 NA       94-581-XCB… Prof…        2006 Inco… 2.74e6
 #>  9 parquet 94-581-XCB2006004 en       94-581-XCB… Prof…        2006 Inco… 7.33e5
 #> 10 ivt     94-581-XCB2006007 NA       94-581-XCB… Prof…        2006 Inco… 4.38e6
-#> # ℹ 223 more rows
+#> # ℹ 222 more rows
 #> # ℹ 2 more variables: modified <dttm>, path <chr>
 ```

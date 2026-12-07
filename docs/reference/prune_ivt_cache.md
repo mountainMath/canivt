@@ -58,5 +58,5 @@ Invisibly, a tibble of the removed (or matched) files: `kind` (`"ivt"`,
 ``` r
 # Preview what a prune would remove without deleting anything:
 prune_ivt_cache(dry_run = TRUE)
-#> Would remove 261 files (5 Gb).
+#> Would remove 260 files (5 Gb).
 ```
