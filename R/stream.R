@@ -175,10 +175,14 @@ ivt_parquet_resort <- function(path, keys, rows_max, ...) {
   tmp <- paste0(path, ".unsorted")
   if (!file.rename(path, tmp))
     cli::cli_abort("Cannot rename {.path {path}} for the sorting pass.")
-  done <- FALSE
-  on.exit(if (done) unlink(tmp) else { unlink(path); file.rename(tmp, path) },
-          add = TRUE)
-  rd <- arrow::ParquetFileReader$create(tmp)
+  done <- FALSE; rd <- NULL
+  # the reader holds the first file open: let go of it before the file is
+  # removed or renamed back (Windows refuses either on an open file)
+  on.exit({
+    rd <- NULL; gc(verbose = FALSE)
+    if (done) unlink(tmp) else { unlink(path); file.rename(tmp, path) }
+  }, add = TRUE)
+  rd <- arrow::ParquetFileReader$create(tmp, mmap = FALSE)
   ci <- match(col, names(rd$GetSchema())) - 1L
   ng <- rd$num_row_groups
   ids <- lapply(seq_len(ng) - 1L, function(g)
