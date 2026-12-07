@@ -60,7 +60,11 @@ case two members of a dimension can share a label and are told apart by
 their ids. See \code{\link[=ivt_tidy]{ivt_tidy()}}.}
 
 \item{...}{Passed to \code{\link[arrow:write_parquet]{arrow::write_parquet()}}. Compression is zstd at level
-9 unless \code{compression} / \code{compression_level} are given.}
+9 unless \code{compression} / \code{compression_level} are given; member-id columns
+are written without dictionary encoding unless \code{use_dictionary} is; and
+column statistics are written for \code{geo_id}, the geography's identifier
+and name, the dimension labels and the values unless \code{write_statistics}
+is.}
 }
 \value{
 \code{path}, invisibly.
@@ -96,12 +100,12 @@ metadata, instead of on every row: the quality notes (by \code{dqf_code}), the
 area type (by \code{geo_level} and \code{geo_type_abbr}) and the other language's
 names. \code{\link[=ivt_parquet_geography]{ivt_parquet_geography()}} returns the complete geography table.
 
-Rows are written geography by geography, in member order, whatever the
-order of the dimensions in the \code{.ivt}: the geography's columns then form
-long runs, which makes the file several times smaller where the geography
-is the table's last dimension. A table without a geography is written in
-the order it decodes. A file too large to sort in memory is put in order
-by a second pass over the written file.
+Rows are written geography by geography, in member order, and within a
+geography with any large dimension (more than 255 members) varying slower
+than the small ones, whatever the order of the dimensions in the \code{.ivt}: columns then form long
+runs, which can make the file several times smaller. A table without a
+geography is written in the order it decodes. A file too large to sort in
+memory is put in order by a second pass over the written file.
 }
 \examples{
 path <- system.file("extdata", "98100044.ivt", package = "canivt")

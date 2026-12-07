@@ -309,23 +309,98 @@ ivt_parquet_args <- function(...) {
   args
 }
 
-# The Parquet file's rows are GEOGRAPHY-MAJOR: all rows of one geography
-# together, the geographies in member order, and within a geography the order
-# the decoder gave. The geography is the one dimension that carries many
-# columns (identifier, name, level, ...), each a function of `geo_id`; where
-# it is the fastest-varying dimension (the profile lineage) none of them forms
-# a run and the file is five to eight times the size. Sorting by member count
-# instead was measured and is worse: it moves a time dimension outward, which
-# costs 9-23% on time-series tables. A table without a geography is written
-# as decoded.
-ivt_parquet_geo_col <- function(x, labels = TRUE) {
-  if (is.null(x$cells[["geo"]])) return(NULL)
-  if (isTRUE(labels)) "geo_id" else "geo"
+# The integer columns -- the member ids, which are the table's coordinate --
+# are written PLAIN, not dictionary-encoded, unless the caller says. In the
+# published grid an id column is exactly periodic; as dictionary indices it is
+# bit-packed at a width that is not a whole byte, which hides the period from
+# the compressor (a 5,161-member dimension cycling inside the geography: 4x
+# larger). Measured on twelve tables: up to 31% smaller, at worst 1.4% larger,
+# read time unchanged. Label columns stay dictionary-encoded (plain is larger).
+ivt_parquet_dict <- function(df, args) {
+  if (!is.null(args[["use_dictionary"]])) return(args)
+  int <- if (inherits(df, "ArrowTabular"))
+    vapply(df$schema$fields, function(f) f$type$ToString() == "int32", NA)
+  else vapply(df, is.integer, NA)
+  args$use_dictionary <- stats::setNames(!int, names(df))
+  args
 }
 
-ivt_rows_geo_major <- function(td, col) {
-  if (is.null(col) || !is.unsorted(td[[col]])) return(td)
-  td[order(td[[col]], method = "radix"), , drop = FALSE]   # radix: stable
+# Column statistics (min / max per row group and page) are written only for
+# the columns a reader filters on: the geography id (the rows are sorted by
+# it, so its statistics are what lets a reader skip row groups), the
+# geography's identifier and name, the dimensions' label columns and the
+# value / symbol / status. Not for the data dimensions' member ids or the
+# geography's other attributes: 0.25-3.7% smaller on five tables. A file
+# written without labels (no `geo_id` column: the ids are all there is to
+# filter on) keeps them all, as does a caller who passes `write_statistics`.
+ivt_parquet_stats <- function(df, args) {
+  nm <- names(df)
+  if (!is.null(args[["write_statistics"]]) || !"geo_id" %in% nm) return(args)
+  int <- if (inherits(df, "ArrowTabular"))
+    vapply(df$schema$fields, function(f) f$type$ToString() == "int32", NA)
+  else vapply(df, is.integer, NA)
+  geo_attr <- startsWith(nm, "geo_") & !paste0(nm, "_id") %in% nm &
+    !grepl("(^|_)(uid|name)(_|$)", nm)
+  args$write_statistics <- stats::setNames(nm == "geo_id" | !(int | geo_attr), nm)
+  args
+}
+
+# Both column rules above.
+ivt_parquet_columns <- function(df, args)
+  ivt_parquet_stats(df, ivt_parquet_dict(df, args))
+
+# The row order of the Parquet file: GEOGRAPHY-MAJOR -- all rows of one
+# geography together, the geographies in member order -- and within a
+# geography the data dimensions in descriptor order, except that a LARGE
+# dimension (more than 255 members) goes outside the small ones, the largest
+# slowest. Both are about runs. The geography carries many columns
+# (identifier, name, level, ...), each a function of `geo_id`; where it is the
+# fastest-varying dimension (the profile lineage) none of them forms a run and
+# the file is five to eight times the size. Within a geography, a large
+# dimension that varies fastest changes its label on every row; moved outward
+# its label repeats once per cell of the smaller dimensions (Business
+# Patterns 2008, 929 industries inside employment size: 44% smaller;
+# 98100179, 331 mother tongues: 53%). Small dimensions are left as the file
+# has them: sorting them by member count too was measured 5-20% LARGER on
+# twelve census cross-tabulations (no dimension above 28 members) -- a label
+# of at most 255 values is a one-byte index whatever its period, and the
+# file's own order keeps the values' runs. No table in the corpus has a
+# dimension of 29 to 330 members next to a geography; 255 is where the index
+# stops fitting a byte. A table WITHOUT a geography is written as decoded:
+# sorting it by member count moves a time dimension outward and was measured
+# 9-23% larger on time-series tables.
+ivt_dim_sort_order <- function(n) {
+  big <- which(n > 255)
+  c(big[order(-n[big])], which(!n > 255))          # order(): ties keep their place
+}
+
+# Returns the key columns of `ivt_parquet_table()`'s table, or NULL.
+ivt_parquet_sort_keys <- function(x, labels = TRUE, dim_names = "slug",
+                                  language = "en", geo = NULL) {
+  cells <- x$cells
+  if (is.null(cells[["geo"]])) return(NULL)
+  datacols <- setdiff(names(cells), c("geo", "value", "symbol", "status"))
+  outnames <- ivt_data_colnames(datacols, x$metadata, dim_names, language)
+  if (!isTRUE(labels)) {
+    gcol <- "geo"; idn <- outnames
+  } else {
+    gcol <- "geo_id"
+    if (is.null(geo)) geo <- ivt_parquet_geo(x$metadata, language)
+    tail_cols <- intersect(c("value", "symbol", "status"), names(cells))
+    idn <- ivt_parquet_id_names(outnames, c("geo_id", names(geo$cols), tail_cols))
+  }
+  n <- vapply(Filter(function(d) !isTRUE(d$is_geography), x$metadata$dimensions),
+              function(d) as.numeric(d$count %||% NA), 0)
+  if (length(n) != length(idn) || anyNA(n)) return(gcol)
+  c(gcol, idn[ivt_dim_sort_order(n)])
+}
+
+ivt_rows_sorted <- function(td, keys) {
+  keys <- intersect(keys, names(td))
+  if (!length(keys)) return(td)
+  o <- do.call(order, c(unname(as.list(td[keys])), list(method = "radix")))
+  if (!is.unsorted(o)) return(td)
+  td[o, , drop = FALSE]
 }
 
 # A footer entry as r2parquet writes one: a single value as it is, anything

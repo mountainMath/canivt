@@ -27,12 +27,12 @@
 #' area type (by `geo_level` and `geo_type_abbr`) and the other language's
 #' names. [ivt_parquet_geography()] returns the complete geography table.
 #'
-#' Rows are written geography by geography, in member order, whatever the
-#' order of the dimensions in the `.ivt`: the geography's columns then form
-#' long runs, which makes the file several times smaller where the geography
-#' is the table's last dimension. A table without a geography is written in
-#' the order it decodes. A file too large to sort in memory is put in order
-#' by a second pass over the written file.
+#' Rows are written geography by geography, in member order, and within a
+#' geography with any large dimension (more than 255 members) varying slower
+#' than the small ones, whatever the order of the dimensions in the `.ivt`: columns then form long
+#' runs, which can make the file several times smaller. A table without a
+#' geography is written in the order it decodes. A file too large to sort in
+#' memory is put in order by a second pass over the written file.
 #'
 #' @param x An `ivt` object from [read_ivt()], or the path to an `.ivt` file.
 #'   A file is decoded and written a chunk at a time, so a table larger than
@@ -65,7 +65,11 @@
 #'   case two members of a dimension can share a label and are told apart by
 #'   their ids. See [ivt_tidy()].
 #' @param ... Passed to [arrow::write_parquet()]. Compression is zstd at level
-#'   9 unless `compression` / `compression_level` are given.
+#'   9 unless `compression` / `compression_level` are given; member-id columns
+#'   are written without dictionary encoding unless `use_dictionary` is; and
+#'   column statistics are written for `geo_id`, the geography's identifier
+#'   and name, the dimension labels and the values unless `write_statistics`
+#'   is.
 #' @return `path`, invisibly.
 #' @seealso [ivt_parquet_metadata()], [ivt_parquet_geography()],
 #'   [ivt_coordinate()], [collect_ivt()]
@@ -113,9 +117,13 @@ ivt_write_parquet <- function(x, path = NULL, labels = TRUE, members = FALSE,
   tab <- ivt_parquet_table(x, labels = labels, dim_names = dim_names,
                            language = language, geo = geo,
                            unique_labels = unique_labels)
-  tab <- ivt_rows_geo_major(tab, ivt_parquet_geo_col(x, labels))
+  tab <- ivt_rows_sorted(tab, ivt_parquet_sort_keys(x, labels = labels,
+                                                    dim_names = dim_names,
+                                                    language = language,
+                                                    geo = geo))
   do.call(arrow::write_parquet,
-          c(list(ivt_arrow_with_kv(tab, kv), path), ivt_parquet_args(...)))
+          c(list(ivt_arrow_with_kv(tab, kv), path),
+            ivt_parquet_columns(tab, ivt_parquet_args(...))))
   if (isTRUE(members)) {
     mem <- ivt_lang_declare(
       ivt_members_impl(x, dim_names = dim_names, language = language,

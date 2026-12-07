@@ -100,7 +100,7 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
   }, add = TRUE)
 
   nrows <- 0
-  gcol <- NULL; geo_major <- TRUE; geo_last <- -Inf
+  keys <- NULL; geo_major <- TRUE; geo_last <- -Inf
   for (i in seq_along(plan)) {
     x <- ivt_chunk_ivt(raw, lay, meta, family, file, plan[[i]])
     td <- if (wide) ivt_parquet_table(x, labels = labels, dim_names = dim_names,
@@ -110,15 +110,16 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
                              language = language,
                              unique_labels = unique_labels)
     if (i == 1L && is.function(hook$first)) hook$first(x, geo)
-    # The Parquet file is geography-major (parquet.R). A chunk is sorted in
-    # memory; chunks that do not follow one another in geography order are
-    # put right in a second pass over the written file, below.
+    # The Parquet file's row order (parquet.R). A chunk is sorted in memory;
+    # chunks that do not follow one another in geography order are put right
+    # in a second pass over the written file, below.
     if (pq && nrow(td)) {
-      gcol <- ivt_parquet_geo_col(x, labels)
-      if (!is.null(gcol)) {
-        td <- ivt_rows_geo_major(td, gcol)
-        geo_major <- geo_major && td[[gcol]][[1L]] >= geo_last
-        geo_last <- td[[gcol]][[nrow(td)]]
+      keys <- ivt_parquet_sort_keys(x, labels = labels, dim_names = dim_names,
+                                    language = language, geo = geo)
+      if (!is.null(keys)) {
+        td <- ivt_rows_sorted(td, keys)
+        geo_major <- geo_major && td[[keys[[1L]]]][[1L]] >= geo_last
+        geo_last <- td[[keys[[1L]]]][[nrow(td)]]
       }
     }
     nrows <- nrows + nrow(td)
@@ -158,18 +159,19 @@ ivt_write_stream <- function(file, path, format, labels, members, missing,
   if (is.function(hook$rows)) hook$rows(nrows)
   if (!geo_major) {
     ivt_sink_close(sink)
-    ivt_parquet_resort(path, gcol, chunk_cells, ...)
+    ivt_parquet_resort(path, keys, chunk_cells, ...)
   }
   invisible(path)
 }
 
 # The second pass of a streamed Parquet conversion whose chunks were not in
-# geography order: the file is rewritten geography-major, `rows_max` rows at a
-# time, each batch a run of consecutive geography ids gathered from every row
-# group in file order -- so the rows of one geography keep the order they had,
-# which is what a stable sort of the whole table gives. The schema, and with
-# it the key-value metadata, is the first file's.
-ivt_parquet_resort <- function(path, col, rows_max, ...) {
+# geography order: the file is rewritten in the order of `keys` (the geography
+# id first), `rows_max` rows at a time, each batch a run of consecutive
+# geography ids gathered from every row group and sorted by all the keys --
+# which is what sorting the whole table gives. The schema, and with it the
+# key-value metadata, is the first file's.
+ivt_parquet_resort <- function(path, keys, rows_max, ...) {
+  col <- keys[[1L]]
   tmp <- paste0(path, ".unsorted")
   if (!file.rename(path, tmp))
     cli::cli_abort("Cannot rename {.path {path}} for the sorting pass.")
@@ -199,7 +201,9 @@ ivt_parquet_resort <- function(path, col, rows_max, ...) {
         parts[[length(parts) + 1L]] <- rd$ReadRowGroup(g - 1L)$Take(keep - 1L)
     }
     tb <- do.call(arrow::concat_tables, parts)
-    tb <- tb$Take(order(as.vector(tb[[col]]), method = "radix") - 1L)
+    o <- do.call(order, c(lapply(keys, function(k) as.vector(tb[[k]])),
+                          list(method = "radix")))
+    tb <- tb$Take(o - 1L)
     ivt_sink_write(sink, tb)
     rm(tb, parts); gc(verbose = FALSE)
   }
@@ -278,7 +282,7 @@ ivt_sink_write <- function(e, df, kv = NULL) {
     # carries.
     props <- do.call(arrow::ParquetWriterProperties$create,
                      c(list(column_names = names(df)),
-                       do.call(ivt_parquet_args, e$args)))
+                       ivt_parquet_columns(df, do.call(ivt_parquet_args, e$args))))
     e$writer <- arrow::ParquetFileWriter$create(tbl$schema, e$stream,
                                                 properties = props)
   }

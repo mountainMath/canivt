@@ -281,14 +281,33 @@ test_that("zstd is written at level 9 unless the caller says otherwise", {
   expect_null(a[["compression_level"]])
 })
 
-test_that("rows are geography-major, and a table without a geography is left alone", {
-  td <- tibble::tibble(geo_id = rep(1:3, times = 4), k = rep(1:4, each = 3),
+test_that("rows are sorted by the keys, and a table without keys is left alone", {
+  td <- tibble::tibble(geo_id = rep(1:3, times = 4), k = rep(4:1, each = 3),
                        value = as.numeric(1:12))
-  s <- ivt_rows_geo_major(td, "geo_id")
+  s <- ivt_rows_sorted(td, c("geo_id", "k"))
   expect_identical(s$geo_id, rep(1:3, each = 4))
-  expect_identical(s$k, rep(1:4, times = 3))           # stable within a geography
-  expect_identical(ivt_rows_geo_major(td, NULL), td)
-  expect_identical(ivt_rows_geo_major(s, "geo_id"), s)
+  expect_identical(s$k, rep(1:4, times = 3))
+  expect_identical(ivt_rows_sorted(td, NULL), td)
+  expect_identical(ivt_rows_sorted(s, c("geo_id", "k")), s)
+})
+
+test_that("the sort keys are the geography, then the large data dimensions, then the rest", {
+  x <- read_ivt(system.file("extdata", "98100044.ivt", package = "canivt"))
+  k <- ivt_parquet_sort_keys(ivt_slot_meta(x))
+  n <- vapply(Filter(function(d) !isTRUE(d$is_geography), x$metadata$dimensions),
+              function(d) d$count, 0)
+  expect_identical(k[[1]], "geo_id")
+  expect_length(k, length(n) + 1L)
+  o <- tempfile(fileext = ".parquet"); on.exit(unlink(o), add = TRUE)
+  ivt_write_parquet(x, o)
+  d <- as.data.frame(arrow::read_parquet(o))
+  expect_true(all(k %in% names(d)))
+  expect_false(is.unsorted(do.call(order, unname(d[k]))))
+  expect_identical(ivt_dim_sort_order(c(3, 300, 12, 929, 300, 255)),
+                   c(4L, 2L, 5L, 1L, 3L, 6L))
+  expect_identical(ivt_dim_sort_order(c(11, 28, 3)), 1:3)
+  x$cells$geo <- NULL
+  expect_null(ivt_parquet_sort_keys(x))
 })
 
 test_that("the sorting pass of a streamed file equals a stable sort of the table", {
@@ -306,11 +325,52 @@ test_that("the sorting pass of a streamed file equals a stable sort of the table
     ivt_sink_write(sink, td[(i - 1L) * 1000L + 1:1000, ],
                    kv = if (i == 1L) list(canivt = "{\"layout\":1}"))
   ivt_sink_close(sink)
-  ivt_parquet_resort(p, "geo_id", 700)
+  ivt_parquet_resort(p, c("geo_id", "k"), 700)
   back <- arrow::read_parquet(p)
   expect_identical(as.data.frame(back),
-                   as.data.frame(td[order(td$geo_id, method = "radix"), ]))
+                   as.data.frame(td[order(td$geo_id, td$k), ]))
   expect_gt(arrow::ParquetFileReader$create(p)$num_row_groups, 5L)
   expect_identical(arrow::open_dataset(p)$schema$metadata$canivt, "{\"layout\":1}")
   expect_false(file.exists(paste0(p, ".unsorted")))
+})
+
+test_that("id columns are written plain, labels dictionary-encoded, on both write paths", {
+  skip_if_not_installed("arrow")
+  f <- system.file("extdata", "98100044.ivt", package = "canivt")
+  a <- tempfile(fileext = ".parquet"); b <- tempfile(fileext = ".parquet")
+  on.exit(unlink(c(a, b)), add = TRUE)
+  ivt_write_parquet(read_ivt(f), a)
+  ivt_write_parquet(f, b)
+  expect_identical(arrow::read_parquet(a), arrow::read_parquet(b))
+  expect_identical(file.size(a), file.size(b))
+  td <- tibble::tibble(geo_id = 1:3, name = c("a", "b", "c"), value = c(1, 2, 3))
+  expect_identical(ivt_parquet_dict(td, list())$use_dictionary,
+                   c(geo_id = FALSE, name = TRUE, value = TRUE))
+  expect_identical(ivt_parquet_dict(arrow::as_arrow_table(td), list())$use_dictionary,
+                   c(geo_id = FALSE, name = TRUE, value = TRUE))
+  expect_false(ivt_parquet_dict(td, list(use_dictionary = FALSE))$use_dictionary)
+})
+
+test_that("statistics are written for the filter columns only", {
+  td <- tibble::tibble(geo_id = 1:3, geo_uid = c("a", "b", "c"), geo_name = geo_uid,
+                       geo_name_fr = geo_uid, geo_level = geo_uid, geo_sort = 1:3,
+                       geo_zone = geo_uid, geo_zone_id = 1:3, age = geo_uid,
+                       age_id = 1:3, value = c(1, 2, 3))
+  want <- c(geo_id = TRUE, geo_uid = TRUE, geo_name = TRUE, geo_name_fr = TRUE,
+            geo_level = FALSE, geo_sort = FALSE, geo_zone = TRUE, geo_zone_id = FALSE,
+            age = TRUE, age_id = FALSE, value = TRUE)
+  expect_identical(ivt_parquet_stats(td, list())$write_statistics, want)
+  expect_identical(ivt_parquet_stats(arrow::as_arrow_table(td), list())$write_statistics, want)
+  expect_null(ivt_parquet_stats(td[-1], list())$write_statistics)
+  expect_false(ivt_parquet_stats(td, list(write_statistics = FALSE))$write_statistics)
+  f <- system.file("extdata", "98100044.ivt", package = "canivt")
+  p <- vapply(1:4, function(i) tempfile(fileext = ".parquet"), "")
+  on.exit(unlink(p), add = TRUE)
+  ivt_write_parquet(read_ivt(f), p[1]); ivt_write_parquet(f, p[2])
+  ivt_write_parquet(f, p[3], write_statistics = TRUE)
+  ivt_write_parquet(f, p[4], write_statistics = FALSE)
+  s <- file.size(p)
+  expect_identical(s[1], s[2])
+  expect_lt(s[1], s[3]); expect_gt(s[1], s[4])
+  expect_identical(arrow::read_parquet(p[1]), arrow::read_parquet(p[3]))
 })
