@@ -120,6 +120,47 @@ test_that("a challenged read on a challenging host is retried in a fresh browser
   expect_equal(calls, IVT_READ_TRIES)
 })
 
+test_that("a refusal safeconduct raises is retried like a returned 403 (safeconduct #6)", {
+  skip_if_not_installed("safeconduct")
+  # safeconduct >= 0.1.2 raises a read refused with the check, rather than
+  # returning it as a 403 response.
+  refused <- function(reason, status = 403L)
+    structure(class = c("safeconduct_not_passed", "safeconduct_error", "error", "condition"),
+              list(message = "answered its read with the browser check again",
+                   call = NULL, reason = reason, status = status))
+  outcomes <- list(refused("challenged"), refused("blocked"), NULL)
+  calls <- 0L
+  local_mocked_bindings(
+    read_page = function(url, ...) {
+      calls <<- calls + 1L
+      e <- outcomes[[min(calls, length(outcomes))]]
+      if (!is.null(e)) stop(e)
+      list(url = url, status_code = 200L, type = "text/html", headers = list(),
+           content = charToRaw("<html></html>"))
+    },
+    .package = "safeconduct")
+
+  # two refusals, then the page
+  msgs <- capture_messages(resp <- ivt_read_page("https://www12.statcan.gc.ca/x"))
+  expect_length(msgs, 2L)
+  expect_match(msgs[1], "answered 403; retrying with a fresh browser")
+  expect_equal(resp$status_code, 200L)
+  expect_equal(calls, 3L)
+
+  # the tries run out: the refusal comes back as the 403 it used to be, so
+  # the file route still ends on the escorted download
+  calls <- 0L; outcomes <- list(refused("challenged"))
+  resp <- suppressMessages(ivt_read_page("https://www12.statcan.gc.ca/x"))
+  expect_equal(resp$status_code, 403L)
+  expect_equal(calls, IVT_READ_TRIES)
+
+  # a check not passed at the host's root is not a refusal of the read: raised
+  calls <- 0L; outcomes <- list(refused("timeout", NULL))
+  expect_error(ivt_read_page("https://www12.statcan.gc.ca/x"),
+               class = "safeconduct_not_passed")
+  expect_equal(calls, 1L)
+})
+
 test_that("on a challenging host a file is the bytes of an in-page read, a page answer is refused", {
   skip_if_not_installed("safeconduct")
   local_mocked_bindings(ivt_has_safeconduct = function() TRUE)

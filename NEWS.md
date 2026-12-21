@@ -1,3 +1,10 @@
+# canivt 0.6.1
+
+* A Statistics Canada read that safeconduct 0.1.2 or later refuses with its
+  browser check is retried in a fresh browser, as before. safeconduct now
+  raises such a refusal as an error rather than returning it as an HTTP 403
+  response, which ended the retries at the first refusal (safeconduct #6).
+
 # canivt 0.6.0
 
 The package is described as what it is: a decoder of the `.ivt` file format.

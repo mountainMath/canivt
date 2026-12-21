@@ -17,6 +17,7 @@ canivt_*.tar.gz
 inst/doc
 doc/
 Meta/
+CRAN-SUBMISSION
 
 .DS_Store
 

@@ -127,7 +127,7 @@ The [cancensus package](https://mountainmath.github.io/cancensus/) ties into the
 If you wish to cite canivt:
 
   von Bergmann, J. (2026). canivt: Read '.ivt' Data Tables and Convert Them to
-  'Parquet' and 'CSV'. R package version 0.6.0.
+  'Parquet' and 'CSV'. R package version 0.6.1.
 
 A BibTeX entry for LaTeX users is
 
@@ -136,7 +136,7 @@ A BibTeX entry for LaTeX users is
     author = {Jens {von Bergmann}},
     title = {canivt: Read '.ivt' Data Tables and Convert Them to 'Parquet' and 'CSV'},
     year = {2026},
-    note = {R package version 0.6.0},
+    note = {R package version 0.6.1},
     url = {https://mountainmath.github.io/canivt/}
   }
 ```

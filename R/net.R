@@ -262,18 +262,40 @@ ivt_file_is_html <- function(path) {
 # browser check (403) or a rate limit (429), up to `IVT_READ_TRIES` times; the
 # last answer is returned whatever it is, so the caller's status handling is
 # unchanged. Elsewhere it is a single plain-first read.
+#
+# safeconduct 0.1.1 returned a read the host refused with its check as an
+# ordinary 403 response; from 0.1.2 it raises `safeconduct_not_passed` with
+# `reason` "challenged" (or "blocked" for a block page) and the status in
+# `status` (safeconduct #6). Both are a refusal to retry here, so the raised
+# one is turned into the 403 response it used to be (`ivt_refusal_response()`).
+# A check not passed at the host's root (`reason` "timeout") is not a refusal
+# of the read and is still raised.
 IVT_READ_TRIES <- 6L
 
 ivt_read_page <- function(url) {
   tries <- if (ivt_host_needs_browser(url)) IVT_READ_TRIES else 1L
   resp <- NULL
   for (i in seq_len(tries)) {
-    resp <- safeconduct::read_page(url, quiet = TRUE)
+    resp <- tryCatch(safeconduct::read_page(url, quiet = TRUE),
+                     safeconduct_not_passed = function(e) {
+                       if (!isTRUE(e$reason %in% c("challenged", "blocked"))) stop(e)
+                       ivt_refusal_response(url, e)
+                     })
     if (!isTRUE(resp$status_code %in% c(403L, 429L))) break
     if (i < tries)
       cli::cli_inform("{.val {ivt_url_host(url)}} answered {resp$status_code}; retrying with a fresh browser ({i + 1}/{tries}).")
   }
   resp
+}
+
+# A read safeconduct raised as refused, as the response safeconduct 0.1.1
+# returned for it: the refusal's status (403 when it carries none), and no
+# body, which callers never used. `type` is text/html, as a check page is.
+ivt_refusal_response <- function(url, e) {
+  status <- suppressWarnings(as.integer(e$status %||% 403L))
+  if (length(status) != 1L || is.na(status)) status <- 403L
+  list(url = url, status_code = status, type = "text/html", headers = list(),
+       content = raw())
 }
 
 # `Download.cfm?PID=` answering with the datasets index is a server state that

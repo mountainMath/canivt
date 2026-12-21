@@ -1,6 +1,6 @@
 Package: canivt
 Title: Read '.ivt' Data Tables and Convert Them to 'Parquet' and 'CSV'
-Version: 0.6.0
+Version: 0.6.1
 Authors@R:
     person("Jens", "von Bergmann", , "jens@mountainmath.ca", role = c("aut", "cre", "cph"))
 Description: Decodes data tables stored in the undocumented '.ivt' file format, the multidimensional table files that statistical agencies such as Statistics Canada distribute for the 'Beyond 20/20' table browser, into tidy data frames. Converts them faithfully to 'Parquet' files, or to an archive of 'CSV' files that also encode the metadata. Helper functions find and download the tables Statistics Canada publishes under its Open Licence (<https://www.statcan.gc.ca/en/reference/licence>) and those held by the 'Borealis' Dataverse.
